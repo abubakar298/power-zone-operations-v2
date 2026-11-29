@@ -141,7 +141,15 @@ export function authHttp(service: AuthService, config: Config) {
     const s = req.authSession!;
     if (!equalSecrets(req.get("X-CSRF-Token") ?? "", s.csrfToken))
       throw new HttpError(403, "Refresh and try again.");
-    await service.changePassword(s.user, req.body, req.ip ?? "unknown");
+    const who = { id: s.user.id, email: s.user.email };
+    try {
+      await service.changePassword(s.user, req.body, req.ip ?? "unknown");
+    } catch (e) {
+      // The reason is logged; the passwords never are.
+      if (e instanceof HttpError) await service.repository.logSecurity(e.status === 429 ? "password-change.locked" : "password-change.failed", who, e.message, req, e.status);
+      throw e;
+    }
+    await service.repository.logSecurity("password-change", who, "All sessions signed out.", req, 200);
     res.clearCookie(cookieName, options);
     res.json({
       message: "Password changed. Sign in again with your new password.",
