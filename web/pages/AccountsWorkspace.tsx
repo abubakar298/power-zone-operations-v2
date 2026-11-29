@@ -40,6 +40,7 @@ import { quotationDisplayRows } from "../../server/commercial/quotation-rows.js"
 import { orderCustomerScopeLines } from "../../server/commercial/customer-scope.js";
 import { DocumentPreview } from "../components/AccountsDocumentPreview.js";
 import { CustomerPoStatus } from "../components/LateCustomerPo.js";
+import { AccountsCustomerPoAction, AccountsCustomerPoItem, AccountsCustomerPoPreview } from "../components/AccountsCustomerPo.js";
 import {
   ClosureCostTables,
   installationDays,
@@ -662,9 +663,9 @@ export function AccountsWorkspace({
                   ...received.map((r:any)=>({kind:'inventory',r})),
                   ...data.closures.filter((r:any)=>r.stage!=='Closed').map((r:any)=>({kind:'closure',r})),
                 ],({r}:any)=>recordedTimestamp(r)).map(({kind,r}:any)=><tr key={kind+':'+r.id}>
-                  <td>{kind==='sample'?`${r.site_name} · UBL ${r.branch_code} · ${r.configuration}`:kind==='ipo'?<>{r.number}<br/>{r.snapshot.siteName}<CustomerPoStatus recordId={r.snapshot.workflowRecordId} followUp={r.customerPoFollowUp&&{...r.customerPoFollowUp,approvalEvidenceType:r.snapshot.input?.evidenceType}}/></>:jobLabel(kind==='closure'?r.snapshot:r)}</td>
+                  <td>{kind==='sample'?`${r.site_name} · UBL ${r.branch_code} · ${r.configuration}`:kind==='ipo'?<div className="accounts-ipo-po-documents"><div>{r.number}<small>{r.snapshot.siteName}</small><CustomerPoStatus showNumber={false} recordId={r.snapshot.workflowRecordId} followUp={r.customerPoFollowUp&&{...r.customerPoFollowUp,approvalEvidenceType:r.snapshot.input?.evidenceType}}/></div><AccountsCustomerPoItem po={r.customerPo}/></div>:jobLabel(kind==='closure'?r.snapshot:r)}</td>
                   <td>{kind==='sample'?(r.kind==='IPO / PT review sample'?(r.review_decision??'Sample—awaiting Accounts approval'):r.stage):kind==='ipo'?(r.accountsReview?.decision??'IPO received'):kind==='inventory'?'Inventory approved · awaiting PT entry':r.stage}</td>
-                  <td>{kind==='sample'?<Button onClick={()=>{setSamplePreview(r);setSelected(undefined);setTab('IPO Review');window.scrollTo(0,0);}}>Review IPO &amp; PT</Button>:kind==='ipo'?<Button onClick={()=>void openIpo(r.id)}>Review IPO</Button>:kind==='inventory'?<Button onClick={()=>navigate('Inventory PT Entries')}>Enter approved documents in PT</Button>:<Button onClick={()=>void openJob(r.job_key)}>{r.stage==='Awaiting Management'?'View submitted closure':'Continue closure'}</Button>}</td>
+                  <td>{kind==='sample'?<Button onClick={()=>{setSamplePreview(r);setSelected(undefined);setTab('IPO Review');window.scrollTo(0,0);}}>Review IPO &amp; PT</Button>:kind==='ipo'?<div className="pz-action-row accounts-ipo-po-actions"><Button onClick={()=>void openIpo(r.id)}>Review IPO</Button><AccountsCustomerPoAction po={r.customerPo} ipoNumber={r.number}/></div>:kind==='inventory'?<Button onClick={()=>navigate('Inventory PT Entries')}>Enter approved documents in PT</Button>:<Button onClick={()=>void openJob(r.job_key)}>{r.stage==='Awaiting Management'?'View submitted closure':'Continue closure'}</Button>}</td>
                 </tr>)}
               </PagedTableBody>
             </table>
@@ -736,16 +737,23 @@ export function AccountsWorkspace({
                 {recentFirst(filtered).map((i: any) => (
                   <tr key={i.id}>
                     <td>
-                      {i.number}
-                      <br />
-                      {i.snapshot.siteName}
-                      <CustomerPoStatus recordId={i.snapshot.workflowRecordId} followUp={i.customerPoFollowUp&&{...i.customerPoFollowUp,approvalEvidenceType:i.snapshot.input?.evidenceType}}/>
+                      <div className="accounts-ipo-po-documents">
+                        <div>
+                          {i.number}
+                          <small>{i.snapshot.siteName}</small>
+                          <CustomerPoStatus showNumber={false} recordId={i.snapshot.workflowRecordId} followUp={i.customerPoFollowUp&&{...i.customerPoFollowUp,approvalEvidenceType:i.snapshot.input?.evidenceType}}/>
+                        </div>
+                        <AccountsCustomerPoItem po={i.customerPo}/>
+                      </div>
                     </td>
                     <td>{i.accountsReview?.decision ?? "Received"}</td>
                     <td>
-                      <Button onClick={() => void openIpo(i.id)}>
-                        {i.snapshot.approvedCommercialSource?.type === 'framework' ? 'Compare agreement & IPO' : 'Compare approved quote & IPO'}
-                      </Button>
+                      <div className="pz-action-row accounts-ipo-po-actions">
+                        <Button onClick={() => void openIpo(i.id)}>
+                          {i.snapshot.approvedCommercialSource?.type === 'framework' ? 'Compare agreement & IPO' : 'Compare approved quote & IPO'}
+                        </Button>
+                        <AccountsCustomerPoAction po={i.customerPo} ipoNumber={i.number}/>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -876,6 +884,7 @@ export function AccountsWorkspace({
                   title={"IPO and PT " + selected.ipo.number}
                   url={"/api/orders/" + selected.ipo.id + "/ipo.pdf"}
                 />
+                <AccountsCustomerPoPreview po={selected.customerPo} ipoNumber={selected.ipo.number}/>
               </section></div>
               <section id="accounts-review-actions" className="accounts-list-panel accounts-ipo-review-actions"><header className="accounts-panel-heading"><h3>Accounts decision</h3><span>{selected.history[0]?.decision??'Awaiting review'}</span></header>
               {selected.history[0]?.decision !== "Verified" && (
