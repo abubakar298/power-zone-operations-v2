@@ -31,6 +31,11 @@ export function coordinatorHttp(
     if (!key.success) throw new HttpError(400, "Select a project.");
     res.json(await repo.project(req.authSession!.user.id, key.data));
   });
+  r.get("/approved-without-management", async (req, res) => {
+    if (!["Admin", "Management"].includes(req.authSession!.user.role))
+      throw new HttpError(403, "This list is for Management.");
+    res.json({ quotations: await repo.approvedWithoutManagement() });
+  });
   r.get("/", async (req, res) => {
     const scope = req.query.scope ?? "mine";
     if (scope !== "mine" && scope !== "team")

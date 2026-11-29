@@ -1,7 +1,7 @@
 import { closeRevisionRequest } from './revision-closures.js';
 import { retireBoqRevision } from './boq-retirements.js';
 import {requireUnarchivedQuotation} from '../commercial/archives.js';
-import {loadDocumentListMetadata} from '../documents/list-metadata.js';
+import {loadDocumentListMetadata,snapshotListMetadata} from '../documents/list-metadata.js';
 import {finalizeCustomerBoq} from '../boq/lifecycle.js';
 import {archivedDocumentIds} from '../maintenance/archived-documents.js';
 import { Decimal } from "decimal.js";
@@ -54,6 +54,30 @@ export class CoordinatorRepository {
         ),
       ),
     };
+  }
+  /**
+   * Quotations that reached Ready to Send without a Management decision (a Coordinator's
+   * approval within the standard discount allowance, or a recorded external instruction).
+   * View-only, so Management still sees every quotation; it changes no approval rule.
+   */
+  async approvedWithoutManagement() {
+    const archived = await archivedDocumentIds(this.pool);
+    const rows = (await this.pool.query(`
+ SELECT q.id,'Sale confirmation' AS kind,q.number AS reference,q.snapshot->>'siteName' AS site,q.snapshot->'customer'->>'name' AS customer,
+  q.snapshot AS document_snapshot,COALESCE(b.snapshot#>>'{survey,family}','solar-hybrid') AS family,
+  e.created_at AS approved_at,u.display_name AS approved_by,
+  CASE WHEN EXISTS(SELECT 1 FROM external_document_approvals x WHERE x.quotation_id=q.id) THEN 'External instruction recorded' ELSE 'Within approved discount' END AS approval_route,
+  EXISTS(SELECT 1 FROM quotation_dispatch_records d WHERE d.quotation_id=q.id) AS sent
+ FROM coordination_events e JOIN quotation_versions q ON q.id=e.quotation_id JOIN users u ON u.id=e.created_by LEFT JOIN boq_revisions b ON b.id=q.boq_revision_id
+ WHERE e.kind='Approved' AND u.role NOT IN('Admin','Management')
+ UNION ALL
+ SELECT p.id,'C&I proposal',v.number,v.snapshot->>'siteName',v.snapshot->'customer'->>'name',v.snapshot,'cni',a.created_at,u.display_name,
+  'External instruction recorded',EXISTS(SELECT 1 FROM quotation_dispatch_records d WHERE d.cni_version_id=v.id)
+ FROM cni_proposal_actions a JOIN cni_proposal_versions v ON v.id=a.version_id JOIN cni_proposals p ON p.id=v.proposal_id JOIN users u ON u.id=a.created_by
+ WHERE a.action='Approved' AND u.role NOT IN('Admin','Management')`)).rows;
+    return rows
+      .filter((r: any) => !archived.has(r.id))
+      .map(({ document_snapshot, family, ...r }: any) => ({ ...r, ...snapshotListMetadata(document_snapshot, family) }));
   }
   async overview(actor: string, team: boolean, includeTraining = false) {
     const archived = await archivedDocumentIds(this.pool);
