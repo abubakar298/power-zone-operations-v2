@@ -107,7 +107,7 @@ export function ProcurementShell({ session, onLogout, onReturn, onOpenAccounts, 
           <Button variant="primary" onClick={createDraft}>Create request</Button>
           {canSwitchToOperations && <OperationsProcurementSwitcher area="procurement" />}
           <ManagementHeaderSwitcher session={session} value="operations" operationsArea="procurement" />
-          <WorkspaceAccountMenu name={session.user.displayName} label="Procurement" disabled={signingOut}
+          <WorkspaceAccountMenu name={session.user.displayName} csrfToken={session.csrfToken} label="Procurement" disabled={signingOut}
             onSignOut={onReturn ?? (() => void logout())} signOutLabel={onReturn ? "Return to Management" : undefined} />
         </div>
       </header>

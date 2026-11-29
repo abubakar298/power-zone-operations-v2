@@ -26,6 +26,8 @@ const setup = credentials.extend({
   displayName: z.string().trim().min(2).max(100),
   setupToken: z.string().min(1).max(256),
 });
+/** Shortest password accepted when a user sets or changes their own password. */
+export const minimumPasswordLength = 12;
 export const publicUser = (u: User) => ({
   id: u.id,
   email: u.email,
@@ -76,33 +78,35 @@ export class AuthService {
       throw new HttpError(409, "Administrator setup is already complete.");
   }
 
+  /** Any signed-in user changes their own password; every session ends, so they sign in again with the new one (owner, 29 Nov 2026). */
   async changePassword(user: User, body: unknown, ip: string) {
     await this.throttle(ip, `change-password:${user.id}`, 10);
+    const field = z.string().max(128);
     const parsed = z
-      .object({
-        currentPassword: z.string().min(1).max(128),
-        newPassword: z.string().min(12).max(128),
-      })
+      .object({ currentPassword: field, newPassword: field, confirmPassword: field })
       .strict()
       .safeParse(body);
     if (!parsed.success)
-      throw new HttpError(
-        400,
-        "Enter your current password and a new password of 12–128 characters.",
-      );
+      throw new HttpError(400, "Enter your current password, a new password and the new password again.");
+    const { currentPassword, newPassword, confirmPassword } = parsed.data;
+    if (!currentPassword) throw new HttpError(400, "Enter your current password.");
+    if (newPassword.length < minimumPasswordLength)
+      throw new HttpError(400, `Your new password must be at least ${minimumPasswordLength} characters long.`);
+    if (newPassword !== confirmPassword)
+      throw new HttpError(400, "The two new passwords do not match. Type the same new password in both boxes.");
     const stored = await this.repository.findUser(user.email);
     if (
       !stored ||
       stored.id !== user.id ||
-      !(await verifyPassword(parsed.data.currentPassword, stored.password_hash))
+      !(await verifyPassword(currentPassword, stored.password_hash))
     )
       throw new HttpError(400, "Your current password is incorrect.");
-    if (parsed.data.currentPassword === parsed.data.newPassword)
-      throw new HttpError(400, "Choose a different new password.");
+    if (currentPassword === newPassword)
+      throw new HttpError(400, "Your new password must be different from your current password.");
     await this.repository.changePassword(
       user.id,
       stored.password_hash,
-      await hashPassword(parsed.data.newPassword),
+      await hashPassword(newPassword),
     );
   }
 

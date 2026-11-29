@@ -23,6 +23,7 @@ import { WorkspaceBoundary } from "../components/WorkspaceBoundary.js";
 import { api, ApiError, type Session, type User } from "../api.js";
 import { Brand } from "../components/Brand.js";
 import { Icon } from "../components/Icon.js";
+import { ChangePasswordDialog, ChangePasswordForm } from "../components/ChangePassword.js";
 
 const Design = lazy(() =>
   import("./Design.js").then((module) => ({ default: module.Design })),
@@ -175,6 +176,7 @@ export function Dashboard({
   const [pricingRequestId, setPricingRequestId] = useState<string|undefined>(()=>quotationLink('revisionRequest'));
   const [verified, setVerified] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false),
+    [changingPassword, setChangingPassword] = useState(false),
     [mobileOpen, setMobileOpen] = useState(false);
   const [view, setView] = useState<
     | "ubl-workflow"
@@ -1033,11 +1035,11 @@ export function Dashboard({
                 </button>
                 <button
                   onClick={() => {
-                    navigate("account");
-                    window.dispatchEvent(new Event("pz:change-password"));
+                    setMenuOpen(false);
+                    setChangingPassword(true);
                   }}
                 >
-                  Change Password
+                  Change password
                 </button>
                 </>}
                 <button onClick={logout} disabled={busy}>
@@ -1045,6 +1047,12 @@ export function Dashboard({
                   {busy ? "Signing out…" : "Sign out"}
                 </button>
               </div>
+            )}
+            {changingPassword && (
+              <ChangePasswordDialog
+                csrfToken={session.csrfToken}
+                onClose={() => setChangingPassword(false)}
+              />
             )}
           </div>
         </header>
@@ -1532,7 +1540,7 @@ export function Dashboard({
                   </section>
                   <section className="detail-panel next-panel">
                     <h2>Change password</h2>
-                    <PasswordChange session={session} onChanged={onLogout} />
+                    <ChangePasswordForm csrfToken={session.csrfToken} />
                     <span className="eyebrow">ACCOUNT ACCESS</span>
                     <h2>Your workspace, securely connected.</h2>
                     <p>
@@ -1553,83 +1561,6 @@ export function Dashboard({
         </main>
       </div>
     </div>
-  );
-}
-
-export function PasswordChange({
-  session,
-  onChanged,
-}: {
-  session: Session;
-  onChanged: () => void;
-}) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        setError("");
-        if (f.get("newPassword") !== f.get("confirmPassword")) {
-          setError("The new passwords must match.");
-          return;
-        }
-        setBusy(true);
-        try {
-          await api("/auth/change-password", {
-            body: {
-              currentPassword: f.get("currentPassword"),
-              newPassword: f.get("newPassword"),
-            },
-            csrf: session.csrfToken,
-          });
-          onChanged();
-        } catch (error) {
-          setError((error as Error).message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <label>
-        Current password
-        <input
-          name="currentPassword"
-          type="password"
-          autoComplete="current-password"
-          required
-          maxLength={128}
-        />
-      </label>
-      <label>
-        New password
-        <input
-          name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={12}
-          maxLength={128}
-        />
-      </label>
-      <label>
-        Confirm new password
-        <input
-          name="confirmPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={12}
-          maxLength={128}
-        />
-      </label>
-      <p>Changing your password signs out your existing sessions.</p>
-      <Button type="submit" loading={busy}>
-        Change password
-      </Button>
-      {error && <p role="alert">{error}</p>}
-    </form>
   );
 }
 
