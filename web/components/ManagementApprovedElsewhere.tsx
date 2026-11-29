@@ -21,7 +21,7 @@ export function useApprovedElsewhere(userId:string){
 }
 
 export function ApprovedElsewhereBucket({count,selected,onSelect}:{count?:number;selected:boolean;onSelect:()=>void}){
- return <button type="button" className={`stage-card${selected?' selected':''}`} aria-expanded={selected} aria-controls="management-approved-elsewhere" onClick={onSelect}><span>Quotations approved without you</span><strong>{count??'—'}</strong><small>For your information · no approval needed</small></button>;
+ return <button type="button" className={`stage-card${selected?' selected':''}`} aria-expanded={selected} aria-controls="management-approved-elsewhere" onClick={onSelect}><span>Approved without you</span><strong>{count??'—'}</strong><small>Quotations for your information · no approval needed</small></button>;
 }
 
 export function ApprovedElsewhereList({rows,error,onOpen,onClose}:{rows?:ApprovedElsewhere[];error:string;onOpen:(task:any)=>void;onClose:()=>void}){
