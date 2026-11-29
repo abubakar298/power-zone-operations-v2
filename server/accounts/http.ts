@@ -155,6 +155,11 @@ export function accountsHttp(
       ),
     ),
   );
+  r.get("/ipos/:id/customer-po", async (req, res) => {
+    const f = await repo.customerPoFile(req.authSession!.user.id, parse(z.uuid(), req.params.id));
+    res.set({"Content-Type": f.mime, "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.filename)}`,
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"}).send(f.content);
+  });
   r.post("/ipo-reviews", async (req, res) =>
     res.json(
       await repo.review(

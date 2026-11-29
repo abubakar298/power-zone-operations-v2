@@ -414,3 +414,9 @@
 .accounts-documents .physical-documents-site-list li{display:grid;gap:2px}
 .accounts-documents .physical-documents-site-actions{display:grid;gap:8px}
 .accounts-documents .physical-documents-site-actions .ob-actions{flex-wrap:wrap}
+/* Customer PO next to its IPO (29 Nov 2026): each document is its own top-aligned block, description underneath. */
+.accounts-ipo-po-documents{display:grid;gap:10px;justify-items:start}
+.accounts-customer-po-item>span{display:block;font-weight:500}
+.accounts-ui .accounts-next-actions .accounts-ipo-po-actions{justify-content:flex-end}
+.accounts-ipo-po-actions{align-items:flex-start;flex-wrap:wrap;gap:6px}
+.accounts-ipo-source-preview .accounts-customer-po-missing,.accounts-ipo-source-preview .ipo-document-preview+.ipo-document-preview{margin-top:16px}

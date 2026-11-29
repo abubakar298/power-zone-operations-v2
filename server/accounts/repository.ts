@@ -22,6 +22,7 @@ import { ublIpoSample } from "../ubl/ipo-sample.js";
 import { DepartmentRepository } from "../departments/repository.js";
 import {projectOperationsClosureEvidence,operationsClosureEvidenceFile} from './operations-evidence.js';
 import {customerPoFollowUps} from '../project-workflow/late-customer-po.js';
+import {ipoCustomerPos,ipoCustomerPoFile} from './ipo-customer-po.js';
 export const phases = [
   "Solar Panels",
   "Structure",
@@ -120,6 +121,7 @@ export class AccountsRepository {
     ).rows;
     const identities = await new InventoryRepository(this.pool).jobs(actor);
     const poFollowUps = await customerPoFollowUps(this.pool, ipo.map((i: any) => i.snapshot?.workflowRecordId));
+    const customerPos = await ipoCustomerPos(this.pool, ipo.map((i: any) => i.id));
     return {
       qcMaterialJobs: (await qcMaterialHandoffs(this.pool)).map(r=>({id:'qc:'+r.siteId,job_key:r.jobKey,job_id:r.ipo,site_name:r.siteName,created_at:r.receivedAt,qcMaterialSource:r,ptRecorded:false})),
       reviewSamples: (
@@ -133,6 +135,7 @@ export class AccountsRepository {
         ...i,
         accountsReview: reviews.find((r) => r.ipo_id === i.id),
         customerPoFollowUp: poFollowUps.get((i as any).snapshot?.workflowRecordId) ?? null,
+        customerPo: customerPos.get(i.id) ?? null,
       })),
       closures: closures.map((c) => ({
         ...c,
@@ -223,6 +226,7 @@ export class AccountsRepository {
         D(i.snapshot.peachtree.ipoPayable).eq(a.total)));
     return {
       ipo: i,
+      customerPo: (await ipoCustomerPos(this.pool, [id])).get(id) ?? null,
       quotation: q,
       agreement,
       approvedBasisLabel: agreement ? "approved agreement" : "approved quotation",
@@ -620,6 +624,11 @@ export class AccountsRepository {
     );
     return { id };
     });
+  }
+  /** View only: the customer PO file next to an IPO Accounts has received. */
+  async customerPoFile(actor: string, ipoId: string) {
+    await this.access(actor);
+    return ipoCustomerPoFile(this.pool, ipoId);
   }
   async evidenceFile(actor: string, id: string) {
     await this.access(actor);
