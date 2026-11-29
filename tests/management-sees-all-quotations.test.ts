@@ -3,7 +3,7 @@ import {createElement} from 'react';import {renderToStaticMarkup} from 'react-do
 import {testDatabase} from './database.js';
 import {createDashboardSamples} from '../server/coordinator/samples.js';
 import {CoordinatorRepository} from '../server/coordinator/repository.js';
-import {ApprovedElsewhereList,ApprovedElsewhereBucket} from '../web/components/ManagementApprovedElsewhere.js';
+import {ApprovedElsewhereList} from '../web/components/ManagementApprovedElsewhere.js';
 
 test('Management sees quotations a Coordinator approved without them, and not the ones Management approved',async()=>{
  const db=await testDatabase();try{
@@ -33,6 +33,5 @@ test('Management sees quotations a Coordinator approved without them, and not th
   const html=renderToStaticMarkup(createElement(ApprovedElsewhereList,{rows,error:'',onOpen:()=>{},onClose:()=>{}}));
   assert.match(html,/SR#/);assert.match(html,/Sample Coordinator · Within approved discount/);assert.match(html,/Ready to Send/);assert.match(html,/Review quotation/);
   assert.doesNotMatch(html,/>Approve</,'view only: no approve button');
-  assert.match(renderToStaticMarkup(createElement(ApprovedElsewhereBucket,{count:1,selected:false,onSelect:()=>{}})),/no approval needed/);
  }finally{await db.close();}
 });

@@ -20,14 +20,11 @@ export function useApprovedElsewhere(userId:string){
  return {rows,error};
 }
 
-export function ApprovedElsewhereBucket({count,selected,onSelect}:{count?:number;selected:boolean;onSelect:()=>void}){
- return <button type="button" className={`stage-card${selected?' selected':''}`} aria-expanded={selected} aria-controls="management-approved-elsewhere" onClick={onSelect}><span>Approved without you</span><strong>{count??'—'}</strong><small>Quotations for your information · no approval needed</small></button>;
-}
 
 export function ApprovedElsewhereList({rows,error,onOpen,onClose}:{rows?:ApprovedElsewhere[];error:string;onOpen:(task:any)=>void;onClose:()=>void}){
  const [search,setSearch]=useState('');
  const visible=(rows??[]).filter(q=>[q.customer,q.site,q.reference,q.solutionType,q.documentAmount,q.approved_by].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
- return <section id="management-approved-elsewhere" className="pz-stack" aria-label="Quotations approved without Management">
+ return <section className="pz-stack" aria-label="Quotations approved without Management">
   <p className="pz-caption">Coordination approved these within the approved discount, or on a recorded customer or Management instruction. They went straight to Ready to Send. Nothing here needs your approval.</p>
   <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or approver"/></label><Button variant="neutral" onClick={()=>{setSearch('');onClose();}}>Back to approvals</Button></div>
   {error&&<p role="alert" className="form-error">This list could not refresh: {error}</p>}
