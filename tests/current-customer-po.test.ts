@@ -22,4 +22,6 @@ test("the Store link check accepts the customer PO attached after the IPO was is
   // A board not yet updated (PO attached before this change) still matches the IPO's own PO.
   assert.equal(checkMaterialSourceLink({ ...site, customerPo: "POF262715099" }, [{ ...ipo, attachedPoNumber: "POF262715043" }]).status, "eligible");
   assert.equal(checkMaterialSourceLink({ ...site, customerPo: "OTHER-PO" }, [{ ...ipo, attachedPoNumber: "POF262715043" }]).status, "po-mismatch");
+  // An exact live handoff with no PO on either side stays eligible (no PO is not a mismatch).
+  assert.equal(checkMaterialSourceLink({ ...site, customerPo: "" }, [{ ...ipo, poNumber: "" }], false, true).status, "eligible");
 });

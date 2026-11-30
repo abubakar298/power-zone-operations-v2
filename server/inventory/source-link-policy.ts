@@ -16,7 +16,7 @@ export function checkMaterialSourceLink(site:RegisteredMaterialSite,ipos:IssuedM
  // The board may show the IPO's PO or, once Coordination attached one later, that PO (older sites keep the IPO's).
  const ipoPos=[ipo.poNumber,ipo.attachedPoNumber].map(text).filter(Boolean);
  if((!text(site.customerPo)||!ipoPos.length)&&!(exactLiveHandoff&&!text(site.customerPo)&&!ipoPos.length))return {...base,status:'missing-po'};
- if(!ipoPos.includes(text(site.customerPo)))return {...base,status:'po-mismatch'};
+ if(ipoPos.length&&!ipoPos.includes(text(site.customerPo)))return {...base,status:'po-mismatch'};
  if(!text(site.name)||text(site.name)!==text(ipo.siteName))return {...base,status:'site-name-review'};
  return {...base,status:'eligible'};
 }
