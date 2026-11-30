@@ -31,6 +31,8 @@ import { Field } from "../ui/Field.js";
 import { decimalDisplay, wholeMoney as money } from "../numbers.js";
 import { InventoryWorkspace } from "./InventoryWorkspace.js";
 import {accountsReturnCheckDue} from "../workspaces/accounts-refresh.js";
+// MBL invoice tracking loads only when opened.
+const MblInvoices = lazy(() => import("./MblInvoices.js").then((module) => ({ default: module.MblInvoices })));
 const Departments = lazy(() =>
   import("./Departments.js").then((module) => ({ default: module.Departments })),
 );
@@ -179,7 +181,7 @@ export function AccountsWorkspace({
   const latest = job?.history[0];
   const revisionReason = latest?.stage === "Returned for Revision" ? closureDecisionNote(latest.snapshot) : null;
   const readonly = latest?.stage==="Closed"||latest?.stage==="Awaiting Management"&&!editingSubmitted;
-  const workspaceNeeded = !['Material Costing & PT Entry','Project Tracking','Programme Dashboard','Project Sites','Physical Documents','Receivables','Invoicing','Invoices to Submit','Payments to Record','Project checkpoints','Inventory Reconciliations','Approved Documents'].includes(tab);
+  const workspaceNeeded = !['Material Costing & PT Entry','Project Tracking','Programme Dashboard','Project Sites','Physical Documents','Receivables','Invoicing','Invoices to Submit','Payments to Record','MBL Invoices','Project checkpoints','Inventory Reconciliations','Approved Documents'].includes(tab);
   const reportsNeeded = ['My Workspace','Inventory PT Entries','Inventory Recorded in PT','Job Closure'].includes(tab);
   const loadGeneration = useRef(0);
   const actorContext = `${session.user.id}:${session.user.role}`;
@@ -603,7 +605,7 @@ export function AccountsWorkspace({
       {!managementReview && <div className="pz-action-row">
         {['Job Closure','Awaiting Management','Closed Jobs'].includes(tab)&&!job&&<Field id="closure-status" label="Job status"><select id="closure-status" value={tab} onChange={e=>navigate(e.target.value)}><option value="Job Closure">Ready / In preparation</option><option>Awaiting Management</option><option value="Closed Jobs">Closed</option></select></Field>}
       </div>}
-      {!["My Workspace","Physical Documents","IPOs Received","IPOs Recorded in PT","Approved Documents","Inventory PT Entries","Inventory Recorded in PT","Job Closure","Awaiting Management","Closed Jobs","Project Sites","Programme Dashboard","Project Tracking","Payments to Record","IPO Review","Invoicing","Receivables"].includes(tab)&&<h2>{tab==="My Workspace"?"Work queues":tab}</h2>}
+      {!["My Workspace","Physical Documents","IPOs Received","IPOs Recorded in PT","Approved Documents","Inventory PT Entries","Inventory Recorded in PT","Job Closure","Awaiting Management","Closed Jobs","Project Sites","Programme Dashboard","Project Tracking","Payments to Record","MBL Invoices","IPO Review","Invoicing","Receivables"].includes(tab)&&<h2>{tab==="My Workspace"?"Work queues":tab}</h2>}
       {doDocument&&<AccountsRecordDialog title="Site documents" reference={doDocument.record.number??jobLabel(doDocument.record)} subtitle={doDocument.record.site_name??doDocument.record.snapshot?.siteName} onClose={()=>{inventoryDocumentRequest.current++;setDoDocument(undefined);}}><section className="accounts-record-section"><h3>{doDocument.record.site_name??doDocument.record.snapshot?.siteName??jobLabel(doDocument.record)}</h3><p>Signed source documents and report attachments for this site only. Reconciliation and PT entry are separate actions.</p></section><section className="accounts-record-section"><h3>Approved documents</h3>{doDocument.loading?<p role="status">Loading site documents…</p>:doDocument.error?<p role="alert" className="form-error">{doDocument.error}</p>:(doDocument.files?.length||doDocument.signedFiles?.length)?<ul className="accounts-file-list">{(doDocument.signedFiles??[]).map((file:any)=><li key={file.id}><span>{file.kind}<small>{file.filename} · {file.source}</small></span><EvidencePreview url={file.downloadUrl} title={file.kind} filename={file.filename}/></li>)}{(doDocument.files??[]).map((file:any)=><li key={file.id}><span>{file.filename}</span><EvidencePreview url={'/api/inventory-reconciliation/files/'+file.id} title={file.filename} filename={file.filename}/></li>)}</ul>:<p>No signed source files or attachments have been uploaded for this site. Its imported reconciliation data is a separate report, not a signed document.</p>}</section></AccountsRecordDialog>}
       {ptDocument&&<AccountsRecordDialog title="Record PT Entry" reference={ptDocument.number??jobLabel(ptDocument)} onClose={()=>void closePtEntry()}><p>Confirm the document has been entered in PT, then save its reference here.</p><div className="pz-form-grid"><Field id="pt-entry-reference" label="PT reference (required)"><input id="pt-entry-reference" value={ptEntryReference} onChange={e=>setPtEntryReference(e.target.value)}/></Field><Field id="pt-entry-date" label="Entry date (required)"><input id="pt-entry-date" type="date" value={ptEntryDate} onChange={e=>setPtEntryDate(e.target.value)}/></Field></div><Field id="pt-entry-notes" label="PT entry notes"><textarea id="pt-entry-notes" value={ptEntryNotes} onChange={e=>setPtEntryNotes(e.target.value)}/></Field><Button variant="primary" loading={busy} onClick={()=>void savePtEntry()}>{ptDocument.kind==='Inventory'?'Save PT entry & Prepare Job Closure':'Save PT entry'}</Button>{error&&errorAction==='pt-entry'&&<p role="alert" className="form-error">{error}</p>}</AccountsRecordDialog>}
       {["Programme Dashboard","Project Tracking"].includes(tab) && <><div className="pz-action-row"><Button variant="neutral" onClick={()=>{setProgrammeSiteKey(undefined);navigate('Project Sites');}}>Site history</Button></div><ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes" onOpenSite={row=>{if(row.recordKey?.startsWith('ipo:'))void openIpo(row.recordKey.slice(4));else{setProgrammeSiteKey(row.sourceKey);navigate('Project Sites');}}}/></>}
@@ -613,6 +615,7 @@ export function AccountsWorkspace({
       {tab === "Approved Documents" && <AccountsCustomerDocuments/>}
       {tab === 'Material Costing & PT Entry' && <AccountsMaterialCosting onRecorded={async(row:any)=>{await load();if(row.report?.job_key&&!isDeliveryOnlyDo(row.report))await openJob(row.report.job_key);}}/>}
       {tab === "Payments to Record" && <><Button variant="neutral" onClick={()=>navigate("My Workspace")}>Back to Dashboard</Button><AccountsPayments/></>}
+      {tab === "MBL Invoices" && <MblInvoices session={session}/>}
       {tab === "Project checkpoints" && (
         <ProjectCheckpoints session={session} mode="Accounts" />
       )}
