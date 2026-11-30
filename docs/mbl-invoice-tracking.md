@@ -1,6 +1,6 @@
 # MBL invoice tracking
 
-Accounts → Dashboard → **Invoicing & Payments → MBL invoices**. Admin, Management and Accounts only.
+Sidebar → **MBL invoices** (Accounts; Admin and Management find it under "Accounts workspace"). Admin, Management and Accounts only.
 
 Tracks invoices handed in at Meezan Bank (MBL) by the MBL stamp date, sends notify-only emails to MBL
 (submission confirmation, follow-ups, weekly summary) and keeps every weekly summary PDF.
