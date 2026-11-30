@@ -651,7 +651,7 @@ export function Dashboard({
             <>
               <div className="nav-label">WORKSPACE</div>{(session.user.role==='Inventory'&&inventoryDispatcher)&&<nav aria-label="Inventory material workflow">{[['Material issuance','/inventory/materials'],['Parent DOs','/inventory/parent-dos'],['Reconciliations','/inventory/reconciliations'],['Gate passes','/inventory/gate-passes'],['Warehouse transfers','/inventory/transfers'],['Replacements','/inventory/replacements']].map(([title,path])=><button key={path} onClick={()=>location.assign(path)}><Icon name="file"/><span>{title}</span></button>)}</nav>}
               <nav aria-label="Main navigation">
-                {session.user.role==='Accounts'&&[['Dashboard','My Workspace'],['IPOs Received','IPOs Received'],['Approved supplier purchases','Approved supplier purchases'],['Document Library','Approved Documents'],['Material Costing & PT Entry','Material Costing & PT Entry'],['Job Closure','Job Closure'],['Physical Documents','Physical Documents'],['Project Tracking','Project Tracking']].map(([title,page])=><button key={page} className={(accountsContext||accountsPage)===page?'nav-active':''} onClick={()=>openAccountsPage(page)}><Icon name={staffNavigationIcon(title)}/><span>{title}</span></button>)}
+                {session.user.role==='Accounts'&&[['Dashboard','My Workspace'],['IPOs Received','IPOs Received'],['Approved supplier purchases','Approved supplier purchases'],['Document Library','Approved Documents'],['Material Costing & PT Entry','Material Costing & PT Entry'],['Job Closure','Job Closure'],['Physical Documents','Physical Documents'],['Project Tracking','Project Tracking'],['MBL invoices','MBL Invoices']].map(([title,page])=><button key={page} className={(accountsContext||accountsPage)===page?'nav-active':''} onClick={()=>openAccountsPage(page)}><Icon name={staffNavigationIcon(title)}/><span>{title}</span></button>)}
                 {session.user.role!=='Accounts'&&<button
                   className={view === "dashboard" ? "nav-active" : ""}
                   aria-current={view === "dashboard" ? "page" : undefined}
@@ -874,11 +874,17 @@ export function Dashboard({
                   session.user.role,
                 ) && (
                   <button
-                    className={view === "finance" ? "nav-active" : ""}
+                    className={view === "finance" && accountsPage !== "MBL Invoices" ? "nav-active" : ""}
                     onClick={() => navigate("finance")}
                   >
                     <Icon name="file" />
                     Accounts workspace
+                  </button>
+                )}
+                {["Admin", "Management"].includes(session.user.role) && (
+                  <button className={view === "finance" && accountsPage === "MBL Invoices" ? "nav-active" : ""} aria-current={view === "finance" && accountsPage === "MBL Invoices" ? "page" : undefined} onClick={() => openAccountsPage("MBL Invoices")}>
+                    <Icon name="ledger" />
+                    MBL invoices
                   </button>
                 )}
               </div>

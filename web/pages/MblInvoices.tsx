@@ -46,7 +46,7 @@ export function MblInvoices({session}:{session:Session}){
   ['settings','Settings',mode?(mode.delivery==='live'?'Live':'Test'):'…',mode?`${mode.send==='review'?'Review mode':'Auto mode'} · ${mode.contactsReady?'recipients set':'recipients not set'}`:'Loading'],
  ];
  return <section className="mbl-invoices">
-  <p className="pz-caption mbl-intro">Meezan Bank invoices by MBL stamp date, notify-only follow-ups and the weekly summary.</p>
+  <header className="mbl-heading"><h2>MBL invoices</h2><p className="pz-caption">Meezan Bank invoices by MBL stamp date, notify-only follow-ups and the weekly summary.</p></header>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {mode&&<ModeNotice mode={mode}/>}
   <div className="stage-grid workspace-buckets mbl-buckets" role="group" aria-label="MBL invoice tracking">

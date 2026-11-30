@@ -1,6 +1,7 @@
 /* MBL invoice tracking (Accounts). Portal tokens only; nothing here restyles other screens. */
 .mbl-invoices{display:grid;gap:var(--pz-space-5);min-width:0}
-.mbl-invoices .mbl-intro{margin:0}
+.mbl-invoices .mbl-heading h2{font-size:20px;font-weight:600;margin:0 0 4px}
+.mbl-invoices .mbl-heading p{margin:0}
 .mbl-invoices .mbl-buckets{margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
 .mbl-mode{max-width:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0;padding:12px 16px;border:1px solid var(--pz-border);border-left:4px solid var(--pz-primary);border-radius:var(--pz-radius-control);background:var(--pz-secondary-bg);font-size:var(--pz-text-sm);line-height:1.5;color:var(--pz-text)}
 .mbl-mode--live{border-left-color:var(--pz-warning);background:var(--pz-warning-bg)}
