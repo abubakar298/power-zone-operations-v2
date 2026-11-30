@@ -1,6 +1,6 @@
 import type {Pool} from 'pg';
 import {HttpError} from '../http/errors.js';
-import type {AccountsCustomerPo} from '../../shared/accounts-customer-po.js';
+import {approvalTypes,type AccountsCustomerPo,type ApprovalType,type CustomerDocumentType} from '../../shared/accounts-customer-po.js';
 
 /**
  * The customer PO document Accounts sees next to each IPO (owner request, 29 November 2026).
@@ -8,7 +8,7 @@ import type {AccountsCustomerPo} from '../../shared/accounts-customer-po.js';
  *  1. a PO attached later by Coordination (project_late_customer_pos, latest version);
  *  2. the PO uploaded when the sale was confirmed (project_po_receipts → project_workflow_files);
  *  3. the PO uploaded on the older order screen (customer_purchase_orders → customer_po_documents).
- * A site confirmed on email or WhatsApp approval has no PO file until one is attached later.
+ * A site confirmed on email or WhatsApp approval shows that approval until a customer PO is attached later.
  */
 type Source = {kind: 'late' | 'receipt' | 'order'; fileId: string; recordId?: string};
 type Row = {
@@ -38,25 +38,24 @@ const lookup = `SELECT i.id,i.snapshot->>'workflowRecordId' AS record_id,
 const clean = (v: string | null | undefined) => {const t = String(v ?? '').trim();return t && !/^n\/?a$/i.test(t) ? t : null;};
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : null);
 
-/** Picks the current PO file for one IPO. Pure, so it can be tested without a database. */
+/** Picks the current document for one IPO. Pure, so it can be tested without a database.
+ * Shows whatever Atif uploaded when confirming the sale, labelled by its type (Customer PO, Email approval or
+ * WhatsApp approval; owner request, 30 Nov 2026). A customer PO attached later replaces an approval. */
 export function resolveCustomerPo(row: Row): {po: AccountsCustomerPo; source: Source | null} {
   const url = `/api/accounts-workspace/ipos/${row.id}/customer-po`;
   if (row.late_file)
-    return {po: {poNumber: clean(row.late_number), poDate: day(row.late_date), filename: row.late_filename, available: true, note: null, url},
+    return {po: {documentType: 'Customer PO', reference: clean(row.late_number), date: day(row.late_date), filename: row.late_filename, available: true, url},
       source: {kind: 'late', fileId: row.late_file, recordId: row.late_record ?? undefined}};
-  const approval = [row.receipt_type, row.ipo_evidence_type].find((t) => t && t !== 'Customer PO');
-  const poNumber = clean(row.receipt_reference && !approval ? row.receipt_reference : null) ?? clean(row.ipo_po_number) ?? clean(row.order_number);
-  const poDate = day(row.receipt_date) ?? day(row.ipo_po_date);
-  if (row.receipt_file && !approval)
-    return {po: {poNumber, poDate, filename: row.receipt_filename, available: true, note: null, url},
+  const approval = [row.receipt_type, row.ipo_evidence_type].find((t): t is ApprovalType => approvalTypes.includes(t as ApprovalType));
+  const documentType: CustomerDocumentType = approval ?? 'Customer PO';
+  const reference = approval ? clean(row.receipt_reference) : clean(row.receipt_reference) ?? clean(row.ipo_po_number) ?? clean(row.order_number);
+  const date = day(row.receipt_date) ?? day(row.ipo_po_date);
+  if (row.receipt_file)
+    return {po: {documentType, reference, date, filename: row.receipt_filename, available: true, url},
       source: {kind: 'receipt', fileId: row.receipt_file, recordId: row.receipt_record ?? undefined}};
   if (row.order_file && !approval)
-    return {po: {poNumber, poDate, filename: row.order_filename, available: true, note: null, url}, source: {kind: 'order', fileId: row.order_file}};
-  return {
-    po: {poNumber: approval ? null : poNumber, poDate: approval ? null : poDate, filename: null, available: false, url: null,
-      note: approval ? `PO not uploaded · site confirmed on ${approval}` : 'PO not uploaded'},
-    source: null,
-  };
+    return {po: {documentType, reference, date, filename: row.order_filename, available: true, url}, source: {kind: 'order', fileId: row.order_file}};
+  return {po: {documentType, reference, date, filename: null, available: false, url: null}, source: null};
 }
 
 async function rows(pool: Pool, ipoIds: string[]) {
@@ -75,10 +74,10 @@ export async function ipoCustomerPoFile(pool: Pool, ipoId: string) {
   if (!received) throw new HttpError(404, 'IPO not received by Accounts.');
   const [row] = await rows(pool, [ipoId]);
   const source = row && resolveCustomerPo(row).source;
-  if (!source) throw new HttpError(404, 'The customer PO has not been uploaded for this site.');
+  if (!source) throw new HttpError(404, 'No customer PO or approval document has been uploaded for this site.');
   const file = source.kind === 'order'
     ? (await pool.query('SELECT filename,mime,content FROM customer_po_documents WHERE id=$1', [source.fileId])).rows[0]
     : (await pool.query('SELECT filename,mime,content FROM project_workflow_files WHERE id=$1 AND record_id=$2', [source.fileId, source.recordId])).rows[0];
-  if (!file) throw new HttpError(404, 'The customer PO file was not found.');
+  if (!file) throw new HttpError(404, 'The customer document file was not found.');
   return file as {filename: string; mime: string; content: Buffer};
 }
