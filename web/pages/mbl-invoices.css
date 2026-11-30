@@ -1,0 +1,58 @@
+/* MBL invoice tracking (Accounts). Portal tokens only; nothing here restyles other screens. */
+.mbl-invoices{display:grid;gap:var(--pz-space-5);min-width:0}
+.mbl-invoices .mbl-intro{margin:0}
+.mbl-invoices .mbl-buckets{margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.mbl-mode{max-width:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0;padding:12px 16px;border:1px solid var(--pz-border);border-left:4px solid var(--pz-primary);border-radius:var(--pz-radius-control);background:var(--pz-secondary-bg);font-size:var(--pz-text-sm);line-height:1.5;color:var(--pz-text)}
+.mbl-mode--live{border-left-color:var(--pz-warning);background:var(--pz-warning-bg)}
+.mbl-totals{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:var(--pz-space-4) var(--pz-space-6);margin:0 0 var(--pz-space-5)}
+.mbl-totals dt{font-size:var(--pz-text-xs);color:var(--pz-muted)}
+.mbl-totals dd{margin:4px 0 2px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.mbl-totals small{color:var(--pz-muted)}
+.mbl-filters{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:var(--pz-space-4);align-items:start;margin-bottom:var(--pz-space-4)}
+.mbl-status-filter{display:flex;flex-wrap:wrap;gap:var(--pz-space-2);padding-top:22px}
+.mbl-status-filter .pz-button[aria-pressed=true]{background:var(--pz-selected-bg);border-color:var(--pz-selected-border)}
+/* Main item on the first line, its description directly underneath; cells stay top-aligned (AGENTS.md). */
+.mbl-table{width:100%;min-width:720px;border-collapse:collapse;font-size:var(--pz-text-sm)}
+.mbl-table--wide{min-width:1080px}
+.mbl-table td>strong,.mbl-table .mbl-nowrap,.mbl-table td .pz-status,.mbl-row-actions .pz-button{white-space:nowrap}
+.mbl-table th{text-align:left;font-size:var(--pz-text-xs);font-weight:600;color:var(--pz-muted);padding:10px 12px;border-bottom:1px solid var(--pz-border);white-space:nowrap}
+.mbl-table td{vertical-align:top;padding:12px;border-bottom:1px solid var(--pz-border);line-height:1.5}
+.mbl-table td>strong,.mbl-table td>.mbl-primary{display:block;min-height:1.5em}
+.mbl-table td small{display:block;color:var(--pz-muted);line-height:1.45;overflow-wrap:anywhere}
+.mbl-table td .pz-status{display:inline-block}
+.mbl-table td:first-child{width:3.5em;color:var(--pz-muted);font-variant-numeric:tabular-nums}
+.mbl-table .mbl-removed td{color:var(--pz-muted)}
+.mbl-table .mbl-removed td .pz-numeric{text-decoration:line-through}
+.mbl-row-actions{flex-wrap:nowrap;gap:var(--pz-space-2)}
+.mbl-invoices .accounts-record-section>.pz-caption,.mbl-invoices .accounts-list-panel>.pz-caption{margin:0 0 var(--pz-space-4);line-height:1.6}
+.mbl-invoices .accounts-file-list{list-style:none;margin:var(--pz-space-4) 0 0;padding:0;display:grid;gap:var(--pz-space-2)}
+.mbl-invoices .accounts-file-list li{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--pz-space-3);font-size:var(--pz-text-sm)}
+.mbl-invoices .accounts-file-list li small{display:block;color:var(--pz-muted)}
+.mbl-row-actions .evidence-preview{display:contents}
+.mbl-alert{color:var(--pz-danger);font-weight:600}
+.mbl-tbc{color:var(--pz-warning);font-weight:600}
+.mbl-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mbl-check{display:flex;gap:12px;align-items:flex-start;margin:0 0 var(--pz-space-4);font-size:var(--pz-text-sm);cursor:pointer}
+.mbl-check input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.mbl-check span>strong,.mbl-choice label span>strong{display:block;font-weight:600}
+.mbl-check small,.mbl-choice small{display:block;color:var(--pz-muted);line-height:1.5}
+.mbl-choice{border:1px solid var(--pz-border);border-radius:var(--pz-radius-control);padding:12px 16px;margin:0;display:grid;gap:12px}
+.mbl-choice legend{font-size:var(--pz-text-sm);font-weight:600;padding:0 4px}
+.mbl-choice label{display:flex;gap:12px;align-items:flex-start;font-size:var(--pz-text-sm);cursor:pointer}
+.mbl-choice input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.mbl-inline-upload{display:flex;flex-wrap:wrap;gap:var(--pz-space-3);align-items:flex-start;margin-top:var(--pz-space-4)}
+.mbl-inline-upload>.pz-field{flex:1 1 280px;margin:0}
+.mbl-inline-upload>.pz-button{margin-top:22px}
+.mbl-confirm{border:1px solid var(--pz-danger);background:var(--pz-danger-bg);border-radius:var(--pz-radius-control);padding:var(--pz-space-4);margin:var(--pz-space-4) 0}
+.mbl-warning{border-color:var(--pz-warning);background:var(--pz-warning-bg)}
+.mbl-warning h2{font-size:18px;margin:0 0 8px}
+.mbl-warning p{font-size:var(--pz-text-sm);line-height:1.6}
+.mbl-settings{display:grid;gap:var(--pz-space-5)}
+.mbl-settings textarea{width:100%;resize:vertical}
+.mbl-save{position:static}
+.mbl-activity{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:var(--pz-text-sm)}
+.mbl-activity li{display:grid;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--pz-border)}
+.mbl-activity small{color:var(--pz-muted)}
+.mbl-preview-frame{width:100%;height:min(70vh,760px);border:1px solid var(--pz-border);border-radius:var(--pz-radius-control);background:var(--pz-canvas)}
+@media(max-width:1000px){.mbl-invoices .mbl-buckets{grid-template-columns:repeat(2,minmax(0,1fr))}.mbl-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.mbl-filters{grid-template-columns:1fr}.mbl-status-filter{padding-top:0}.mbl-totals{grid-template-columns:1fr}.mbl-facts{grid-template-columns:1fr}.mbl-row-actions{flex-wrap:wrap}}

@@ -31,6 +31,8 @@ import { Field } from "../ui/Field.js";
 import { decimalDisplay, wholeMoney as money } from "../numbers.js";
 import { InventoryWorkspace } from "./InventoryWorkspace.js";
 import {accountsReturnCheckDue} from "../workspaces/accounts-refresh.js";
+// MBL invoice tracking loads only when opened.
+const MblInvoices = lazy(() => import("./MblInvoices.js").then((module) => ({ default: module.MblInvoices })));
 const Departments = lazy(() =>
   import("./Departments.js").then((module) => ({ default: module.Departments })),
 );
@@ -179,7 +181,7 @@ export function AccountsWorkspace({
   const latest = job?.history[0];
   const revisionReason = latest?.stage === "Returned for Revision" ? closureDecisionNote(latest.snapshot) : null;
   const readonly = latest?.stage==="Closed"||latest?.stage==="Awaiting Management"&&!editingSubmitted;
-  const workspaceNeeded = !['Material Costing & PT Entry','Project Tracking','Programme Dashboard','Project Sites','Physical Documents','Receivables','Invoicing','Invoices to Submit','Payments to Record','Project checkpoints','Inventory Reconciliations','Approved Documents'].includes(tab);
+  const workspaceNeeded = !['Material Costing & PT Entry','Project Tracking','Programme Dashboard','Project Sites','Physical Documents','Receivables','Invoicing','Invoices to Submit','Payments to Record','MBL Invoices','Project checkpoints','Inventory Reconciliations','Approved Documents'].includes(tab);
   const reportsNeeded = ['My Workspace','Inventory PT Entries','Inventory Recorded in PT','Job Closure'].includes(tab);
   const loadGeneration = useRef(0);
   const actorContext = `${session.user.id}:${session.user.role}`;
@@ -197,6 +199,9 @@ export function AccountsWorkspace({
     refresh();window.addEventListener('focus',returned);document.addEventListener('visibilitychange',returned);
     return()=>{active=false;generation++;window.removeEventListener('focus',returned);document.removeEventListener('visibilitychange',returned);};
   },[tab,actorContext]);
+  // MBL invoice tracking card: items with MBL and not yet paid.
+  const [mblCount,setMblCount]=useState<number|null>(null);
+  useEffect(()=>{if(tab!=='My Workspace')return;let active=true;void api<{totals:{pendingCount:number}}>('/mbl-invoices').then(v=>{if(active)setMblCount(v.totals.pendingCount);}).catch(()=>{if(active)setMblCount(null);});return()=>{active=false;};},[tab,actorContext]);
   useEffect(()=>{if(tab!=='My Workspace')return;let active=true,request=0,lastStartedAt:number|undefined;const refresh=()=>{const current=++request;lastStartedAt=Date.now();void api<{count:number}>('/accounts-workspace/material-costing?summary=1').then(v=>{if(active&&current===request)setApprovedDocumentCount(v.count);}).catch(()=>{if(active&&current===request)setApprovedDocumentCount(null);});};setApprovedDocumentCount(null);refresh();const returned=()=>{if(accountsReturnCheckDue(lastStartedAt,Date.now()))refresh();};window.addEventListener('focus',returned);return()=>{active=false;window.removeEventListener('focus',returned);};},[tab,actorContext]);
   async function load() {
     if (!workspaceNeeded && !reportsNeeded) return;
@@ -613,6 +618,7 @@ export function AccountsWorkspace({
       {tab === "Approved Documents" && <AccountsCustomerDocuments/>}
       {tab === 'Material Costing & PT Entry' && <AccountsMaterialCosting onRecorded={async(row:any)=>{await load();if(row.report?.job_key&&!isDeliveryOnlyDo(row.report))await openJob(row.report.job_key);}}/>}
       {tab === "Payments to Record" && <><Button variant="neutral" onClick={()=>navigate("My Workspace")}>Back to Dashboard</Button><AccountsPayments/></>}
+      {tab === "MBL Invoices" && <><Button variant="neutral" onClick={()=>navigate("My Workspace")}>Back to Dashboard</Button><MblInvoices session={session}/></>}
       {tab === "Project checkpoints" && (
         <ProjectCheckpoints session={session} mode="Accounts" />
       )}
@@ -641,6 +647,7 @@ export function AccountsWorkspace({
               {[
               ['Invoices to Submit',invoiceQueueCount??(queueCountError?'—':'…'),'Invoices to Submit',queueCountError?'Count unavailable · open queue':'Delivery and completion invoices'],
               ['Payments to Record',paymentQueueCount??(queueCountError?'—':'…'),'Payments to Record',queueCountError?'Count unavailable · open queue':'Awaiting payment and receipt details'],
+              ['MBL invoices',mblCount??'—','MBL Invoices','With MBL · follow-ups and weekly summary'],
               ].map(([label,count,destination,hint])=><Button key={String(label)} variant="neutral" className="stage-card" onClick={()=>navigate(String(destination))}><strong>{count}</strong><span>{label}</span><small>{hint}</small></Button>)}
             </div>
           </section>

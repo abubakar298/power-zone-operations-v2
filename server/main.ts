@@ -1,4 +1,5 @@
 import {IpoEmailWorker} from './ipo-email/worker.js';
+import {MblInvoicesRepository} from './mbl-invoices/repository.js';
 import {NotificationsRepository} from "./notifications/repository.js";
 import {notificationWorker} from "./notifications/worker.js";
 import { archiveConfirmedTestWorkflow } from "./maintenance/archive-test-workflow.js";
@@ -60,6 +61,11 @@ const ipoEmails=new IpoEmailWorker(pool);
 const processIpoEmails=notificationWorker(()=>ipoEmails.deliverOne(delivery),()=>console.error('IPO document email processing interrupted.'));
 const ipoEmailTimer=setInterval(()=>{void processIpoEmails();},30000);
 ipoEmailTimer.unref();
+// MBL invoice tracking: weekly summary (with catch-up), due follow-ups and, only in Auto mode, sending.
+const mblInvoices=new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey});
+const processMblInvoices=notificationWorker(()=>mblInvoices.sweep(),()=>console.error(JSON.stringify({event:'mbl_invoices.sweep.interrupted'})));
+const mblTimer=setInterval(()=>{void processMblInvoices();},60000);
+mblTimer.unref();
 // Cloudflare R2, step 1 (off unless DOCUMENT_STORAGE=r2): uploads still save to
 // the database as before; this copies new ones to R2 shortly after, read back
 // and checked. Nothing in the database is changed or removed.
@@ -95,6 +101,7 @@ function shutdown() {
   clearInterval(emails);
   clearInterval(notificationTimer);
   clearInterval(ipoEmailTimer);
+  clearInterval(mblTimer);
   if (documentCopyTimer) clearInterval(documentCopyTimer);
   const timeout = setTimeout(() => {
     console.error("Shutdown timed out.");

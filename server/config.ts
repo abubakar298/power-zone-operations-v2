@@ -36,6 +36,9 @@ const schema = z.object({
     .string()
     .regex(/^[a-fA-F0-9]{64}$/)
     .optional(),
+  // Seals the MBL invoice tracking mailbox app password (any long random value, e.g. Render's "Generate").
+  // Empty means the module cannot store a password, so it cannot send.
+  MBL_EMAIL_SECRET_KEY: z.string().min(32).max(512).optional(),
   // Cloudflare R2 copies of stored files. "database" (default) = unchanged.
   // "r2" = new uploads are also copied to R2 shortly after they are saved.
   // Kept as free text so a typo can never stop the site from starting.
@@ -68,6 +71,7 @@ export interface Config {
   emailReplyTo?: string;
   emailFromName?: string;
   emailEncryptionKey?: string;
+  mblEmailSecretKey?: string;
   documentStorage?: "database" | "r2";
   r2?: R2Config;
   /** Set when DOCUMENT_STORAGE=r2 but the R2 settings are invalid: the site still starts, without R2. */
@@ -153,6 +157,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     emailReplyTo: e.EMAIL_REPLY_TO,
     emailFromName: e.EMAIL_FROM_NAME,
     emailEncryptionKey: e.EMAIL_TOKEN_ENCRYPTION_KEY,
+    mblEmailSecretKey: e.MBL_EMAIL_SECRET_KEY,
     documentStorage: r2 ? "r2" : "database",
     r2,
     documentStorageProblem,

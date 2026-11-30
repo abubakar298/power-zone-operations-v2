@@ -34,6 +34,8 @@ import { NotificationsRepository } from "./notifications/repository.js";
 import { notificationsHttp } from "./notifications/http.js";
 import { financialVisibility } from "./http/cost-visibility.js";
 import {friendlyExportNames} from './documents/download-http.js';
+import {mblInvoicesHttp} from './mbl-invoices/http.js';
+import {MblInvoicesRepository} from './mbl-invoices/repository.js';
 import { cniHttp } from "./commercial/cni-http.js";
 import { DesignRepository } from "./design/repository.js";
 import { backupsHttp } from "./backups/http.js";
@@ -255,6 +257,8 @@ export function createApp(
       new OperationsBoardRepository(pool),
     ),
   );
+  // MBL invoice tracking (Accounts). Its router checks role and CSRF before reading uploads.
+  app.use('/api/mbl-invoices',mblInvoicesHttp(new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey,billing:actor=>new AccountsSourceRegisters(pool).billing(actor)}),sessionForWorkspace));
   app.use('/api/operations-board',operationsBoardHttp(new OperationsBoardRepository(pool),sessionForWorkspace));
   app.use(express.json({ limit: "8kb" }));
   app.get("/api/health", async (_req, res) => {
