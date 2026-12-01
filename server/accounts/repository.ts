@@ -7,6 +7,7 @@ import {historicalApprovedOrder} from '../ubl/historical-approved-order.js';
 import {agreedBoqPvWatts} from '../../shared/closure-pv-watts.js';
 import {lockActiveActor} from '../auth/actor-lock.js';
 import { phaseCostComparison } from "./phase-comparison.js";
+import { ipoLineDiscountsFollowPolicy } from "./ipo-line-discounts.js";
 import {recordPtEntry,ptEntrySchema} from './pt-entries.js';
 import { cableInvoiceAdjustment } from "../inventory/reconciliation.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -217,9 +218,7 @@ export class AccountsRepository {
       D(approved).eq(a.total) &&
       sum("total").eq(a.total) &&
       sum("allocatedDiscount").eq(a.originalDiscount) &&
-      a.lines
-        .filter((l: any) => l.taxRate === "10")
-        .every((l: any) => D(l.allocatedDiscount).isZero()) &&
+      ipoLineDiscountsFollowPolicy(a, q?.snapshot) &&
       (!agreement || (agreementAmountsMatch && sum("beforeTax").eq(a.subtotal) && sum("tax").eq(a.tax) &&
         D(a.subtotal).add(a.tax).eq(a.total) &&
         !!i.snapshot.peachtree?.phases && i.snapshot.peachtree.phases.reduce((s:Decimal,p:any)=>s.add(p.amount),D("0")).eq(i.snapshot.peachtree.taxMode === "Tax Included" ? a.total : a.subtotal) &&
