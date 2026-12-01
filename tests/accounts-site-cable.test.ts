@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {siteKeys,withSiteCable} from '../shared/accounts-site-cable.js';
+import {paymentCategoryOptions,siteKeys,withSiteCable} from '../shared/accounts-site-cable.js';
 import {recoveryFilteredRows} from '../shared/recovery-report.js';
 import {invoiceFieldTotal} from '../web/components/invoice-field-total.js';
 
@@ -58,5 +58,12 @@ test('unrecorded amounts are counted as missing, never guessed',()=>{
 test('recovery PDF follows the combined category and customer filter',()=>{
  const rows=[ups('1','CHP-1'),cable('1','CHP-1'),ups('2','CHP-2','100.00',MBL),solar('4','CHP-4'),internet('1')];
  assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups+cable',customer:UBL},1)),['1','cable:1']);
+ assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups'},1)),['1','2']);
+});
+
+test('Category filter offers the four UPS/Solar options first, then the other categories',()=>{
+ assert.deepEqual(paymentCategoryOptions.map(([,label])=>label),['UPS only','UPS + Extra Cable','Solar only','Solar + Extra Cable','Delivery Only','Extra Cable','Internet']);
+ // "UPS only" is every UPS invoice (sites with and without cable), never the cable itself.
+ const rows=[ups('1','CHP-1'),ups('2','CHP-2'),cable('2','CHP-2')];
  assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups'},1)),['1','2']);
 });

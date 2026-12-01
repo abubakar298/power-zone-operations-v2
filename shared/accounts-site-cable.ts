@@ -1,4 +1,4 @@
-import {invoiceCategory} from './accounts-invoice-display.js';
+import {invoiceCategories,invoiceCategory} from './accounts-invoice-display.js';
 type Row=Record<string,any>;
 
 /** Category "UPS + Extra Cable" / "Solar + Extra Cable" on Payments to Record (Salaas, via the owner, 1 Dec 2026):
@@ -7,6 +7,9 @@ type Row=Record<string,any>;
 export const siteCableCategories=[['ups+cable','UPS + Extra Cable'],['solar+cable','Solar + Extra Cable']] as const;
 export type SiteCableCategory=typeof siteCableCategories[number][0];
 export const isSiteCableCategory=(value:unknown):value is SiteCableCategory=>siteCableCategories.some(([id])=>id===value);
+/** Category options on Payments to Record, in this order. "UPS only" / "Solar only" are all of those invoices without
+ * extra cable (every site, with or without cable); the "+ Extra Cable" options add the extra-cable invoices of those sites. */
+export const paymentCategoryOptions:readonly (readonly [string,string])[]=[['ups','UPS only'],['ups+cable','UPS + Extra Cable'],['solar','Solar only'],['solar+cable','Solar + Extra Cable'],...invoiceCategories.filter(([id])=>id!=='ups'&&id!=='solar')];
 export const siteCableMain=(category:SiteCableCategory)=>category==='ups+cable'?'ups':'solar';
 
 const ipoKey=(value:unknown)=>String(value??'').split(' · ')[0].trim().toUpperCase().replace(/\s+/g,'');
