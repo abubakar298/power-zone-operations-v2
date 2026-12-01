@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {testDatabase} from './database.js';
 import {OperationsBoardRepository} from '../server/operations-board/repository.js';
 import {intimationSchema} from '../server/operations-board/intimations.js';
-import {boardBucket,boardCounts} from '../web/pages/operations-board/types.js';
+import {boardBucket,boardCounts,matchesSiteSearch} from '../web/pages/operations-board/types.js';
 import {blockedDays,blockedFor} from '../shared/operations-intimation.js';
 
 const intimation={id:'i',intimatedOn:'2026-11-28',channel:'whatsapp' as const,reason:'site-not-ready' as const,detail:'',recordedBy:'Moaz',recordedAt:'2026-11-28T10:00:00Z'};
@@ -22,6 +22,19 @@ test('board counts: a blocked site moves to Intimated but Blocked; other sites a
  // Without records, every count is exactly the stage count it was before this card existed.
  const plain=sites.map(({intimation:_,...s})=>s);
  assert.deepEqual(boardCounts(plain),{total:9,received:2,awaiting:2,delivered:1,completed:2,cancelled:2});
+});
+
+test('a search changes the card counts to the matching sites only; an empty search counts every site',()=>{
+ const site=(id:string,ipo:string,stage:string,extra:Record<string,unknown>={})=>({id,name:'Branch '+id,ipo,stage,...extra});
+ const sites=[site('a','CHP-163','received'),site('b','CHP-163','awaiting',{intimation}),site('c','CHP-163','received',{cancelled:true}),site('d','CHP-200','received'),site('e','IPO-9','awaiting',{customerPo:'POF-163-77'}),site('f','IPO-10','delivered',{installation:false,customer:'Meezan'})];
+ const counts=(search:string)=>boardCounts(sites.filter(s=>matchesSiteSearch(s,search)));
+ // IPO number, customer PO, customer name and site name are all searched, ignoring case.
+ assert.deepEqual(counts('163'),{total:4,received:1,intimated:1,cancelled:1,awaiting:1});
+ assert.deepEqual(counts('chp-200'),{total:1,received:1});
+ assert.deepEqual(counts('meezan'),{total:1,completed:1});
+ assert.deepEqual(counts('branch d'),{total:1,received:1});
+ assert.deepEqual(counts('no such site'),{total:0});
+ assert.deepEqual(counts(''),boardCounts(sites));
 });
 
 test('blocked time is counted in whole Pakistan days from the intimation date',()=>{
