@@ -83,7 +83,7 @@ export class OperationsBoardRepository{
  }
  async deliveryDispatches(actor:string,id:string){const site=await this.site(actor,id);return {dispatches:await siteDispatchChoices(this.pool,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId)};}
  async site(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {...r.snapshot,version:r.version};}
- /** Client intimated but the work is blocked (migration 320): history for one site. */
+ /** Client intimated but the work is blocked (migration 321): history for one site. */
  async intimations(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {history:await intimationHistory(this.pool,id)};}
  private async intimationChange<T>(actor:string,id:string,change:(c:PoolClient,name:string,site:WorkflowSite)=>Promise<T>){
   return transaction(this.pool,async c=>{

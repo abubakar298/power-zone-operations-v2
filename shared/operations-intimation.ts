@@ -2,7 +2,7 @@
  * "Intimated but Blocked" (Operations board, 1 December 2026): the client has asked Operations
  * to deliver or start installation, but a blocker stops the work being aligned or assigned.
  * While a record is open the site shows under its own card; clearing it returns the site to its
- * normal stage. Records and clearances are kept in append-only tables (migration 320).
+ * normal stage. Records and clearances are kept in append-only tables (migration 321).
  */
 export const intimationReasons=[
  ['site-not-ready','Site not ready'],
