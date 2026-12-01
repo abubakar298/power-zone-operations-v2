@@ -14,6 +14,7 @@ import {validateBatch,type BatchSnapshot} from './batches.js';
 import {activeSiteAlerts} from './delays.js';
 import {boardFileDownloadContext} from './file-download-name.js';
 import {siteCancellationBlockers,siteIssuedDos,siteIssuedDoNumbers,cancelSite,requireNotCancelled} from './site-cancellation.js';
+import {openIntimations,intimationHistory,recordIntimation,clearIntimation,intimationEditors,type intimationSchema,type clearIntimationSchema} from './intimations.js';
 import {cancelDoForCancelledDelivery} from '../inventory/unsigned-do.js';
 import {batchStopChange,batchStopChangeHistory,cancelledDeliveryDosNote,issuedDosNote} from './batch-stop-change.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -61,7 +62,8 @@ export class OperationsBoardRepository{
   const qc=access.kind==='qc'||access.qcDelegated===true;
   const completed=qc?scoped.filter(r=>r.snapshot.installation===true&&!r.snapshot.cancelled&&siteBucketForBatch(r.snapshot)==='completed'):[];
   const pending=await sitesAwaitingQcUsage(this.pool,completed.map(r=>({id:r.site_id,ipo:r.snapshot.ipo??''})));
-  return {sites:scoped.map(r=>({...r.snapshot,version:r.version,updatedAt:r.created_at,qcUsagePending:pending.has(r.site_id)})),access};
+  const intimated=await openIntimations(this.pool,scoped.map(r=>r.site_id));
+  return {sites:scoped.map(r=>({...r.snapshot,version:r.version,updatedAt:r.created_at,qcUsagePending:pending.has(r.site_id),...(intimated.has(r.site_id)?{intimation:intimated.get(r.site_id)}:{})})),access};
  }
  /** Physical Documents: originals Accounts has confirmed receiving (every original in the document batch). Read only. */
  async accountsReceipts(actor:string){
@@ -81,6 +83,19 @@ export class OperationsBoardRepository{
  }
  async deliveryDispatches(actor:string,id:string){const site=await this.site(actor,id);return {dispatches:await siteDispatchChoices(this.pool,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId)};}
  async site(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {...r.snapshot,version:r.version};}
+ /** Client intimated but the work is blocked (migration 320): history for one site. */
+ async intimations(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {history:await intimationHistory(this.pool,id)};}
+ private async intimationChange<T>(actor:string,id:string,change:(c:PoolClient,name:string,site:WorkflowSite)=>Promise<T>){
+  return transaction(this.pool,async c=>{
+   await lockActiveActor(c,actor);
+   const a=await this.access(actor,c),row=await this.current(c,id,true);this.scope(a,row.snapshot);
+   if(!intimationEditors.includes(a.kind))throw new HttpError(403,'Only the Operations head, team leads or Management can record or clear this.');
+   if(isArchivedLegacySolar({...row.snapshot,id}))throw new HttpError(409,'Archived legacy Solar sites are read-only. History and documents remain available.');
+   return change(c,a.name,workflowSiteSchema.parse(row.snapshot));
+  });
+ }
+ async recordIntimation(actor:string,id:string,input:z.infer<typeof intimationSchema>){return this.intimationChange(actor,id,async(c,name,site)=>({intimation:await recordIntimation(c,actor,name,id,site,input)}));}
+ async clearIntimation(actor:string,id:string,intimationId:string,input:z.infer<typeof clearIntimationSchema>){return this.intimationChange(actor,id,c=>clearIntimation(c,actor,id,intimationId,input));}
  /** View-only BOQ details (items and quantities) for accounts granted in migration 306. */
  async boqViewer(actor:string){return isBoqViewer(this.pool,actor);}
  async siteBoq(actor:string,id:string){if(!await isBoqViewer(this.pool,actor))throw new HttpError(403,'BOQ details are not available for this account.');const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return siteBoqDetails(this.pool,actor,id,r.snapshot);}
