@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {paymentCategoryOptions,siteKeys,withSiteCable} from '../shared/accounts-site-cable.js';
+import {paymentCategoryOptions,siteKeys,withSiteCable,withoutSiteCable} from '../shared/accounts-site-cable.js';
 import {recoveryFilteredRows} from '../shared/recovery-report.js';
 import {invoiceFieldTotal} from '../web/components/invoice-field-total.js';
 
@@ -63,7 +63,15 @@ test('recovery PDF follows the combined category and customer filter',()=>{
 
 test('Category filter offers the four UPS/Solar options first, then the other categories',()=>{
  assert.deepEqual(paymentCategoryOptions.map(([,label])=>label),['UPS only','UPS + Extra Cable','Solar only','Solar + Extra Cable','Delivery Only','Extra Cable','Internet']);
- // "UPS only" is every UPS invoice (sites with and without cable), never the cable itself.
- const rows=[ups('1','CHP-1'),ups('2','CHP-2'),cable('2','CHP-2')];
- assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups'},1)),['1','2']);
+});
+
+test('UPS only / Solar only list only sites with no extra-cable invoice, paid cable included',()=>{
+ const awaiting=[ups('1','CHP-1'),ups('2','CHP-2'),ups('3','CHP-3'),solar('4','CHP-4'),solar('5','CHP-5'),cable('5','CHP-5')];
+ // CHP-3's cable invoice is already paid, so it is only in all invoices; CHP-3 still has cable.
+ const all=[...awaiting,cable('2','CHP-2'),cable('3','CHP-3','0.00')];
+ assert.deepEqual(ids(withoutSiteCable(awaiting,'ups-only',all)),['1']);
+ assert.deepEqual(ids(withoutSiteCable(awaiting,'solar-only',all)),['4']);
+ assert.deepEqual(ids(recoveryFilteredRows(awaiting,{category:'ups-only'},1,all)),['1']);
+ // UPS + Extra Cable still lists every UPS site (12 sites, 4 with cable: all 12 appear), so it includes UPS only.
+ assert.deepEqual(ids(withSiteCable(awaiting,'ups+cable',all).rows).filter(id=>!id.startsWith('cable:')),['1','2','3']);
 });
