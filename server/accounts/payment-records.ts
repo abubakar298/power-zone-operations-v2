@@ -1,4 +1,5 @@
 import {withAccountsIpo} from '../../shared/accounts-site-reference.js';
+import {copyMeezanPayment} from '../mbl-invoices/from-billing.js';
 import {applySeparatedInvoiceEvents} from './invoice-components.js';
 import{invoiceCorrections,applyInvoiceCorrections}from'./invoice-correction-state.js';
 import{applyMeezanInvoiceValues}from'./meezan-invoice-values.js';
@@ -45,6 +46,8 @@ export async function recordPayment(pool:Pool,actor:string,input:z.infer<typeof 
   const row=(await db.query('INSERT INTO accounts_payment_records(id,source_row_id,source_version,transaction_id,payment_date,snapshot,request,request_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
    [randomUUID(),input.sourceRowId,input.sourceVersion,input.transactionId,input.paymentDate,source,input,input.requestKey,actor])).rows[0];
   await db.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.payment-record:'+row.id]);
+  // Paid in full: the matching MBL invoice gets its remaining balance as received (MBL invoice tracking).
+  await copyMeezanPayment(db,actor,{billingRecordId:row.id,billingRowId:input.sourceRowId,customer:source.customer,invoice:source.invoice,amount:null,paidOn:input.paymentDate,reference:input.transactionId});
   return row;
  });
 }

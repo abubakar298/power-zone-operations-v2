@@ -46,3 +46,51 @@ export async function trackMeezanSubmission(c:PoolClient,actor:string,s:BillingS
   return {created:0};
  }
 }
+
+/** A payment recorded in Accounts → Billing for a Meezan invoice is added to the matching MBL item, so its
+ * balance and follow-ups follow Billing (user request, 1 December 2026). The item is the one linked to the
+ * Billing row, else the one with the same invoice number. `amount` null means "paid in full" (Billing's
+ * transaction details for an invoice already known to be paid): the item's remaining balance is used.
+ * A payment already entered by hand with the same date, amount and reference is not added again. */
+export interface BillingPayment {
+ billingRecordId:string;
+ billingRowId:string;
+ customer:string;
+ invoice:string|null|undefined;
+ amount:string|null;
+ paidOn:string;
+ reference:string;
+}
+export async function copyMeezanPayment(c:PoolClient,actor:string,p:BillingPayment){
+ if(p.customer!=='Meezan Bank Limited')return {copied:false};
+ await c.query('SAVEPOINT mbl_payment_from_billing');
+ try{
+  const numbers=String(p.invoice??'').split(/\s*\/\s*/).map(n=>n.trim().toLowerCase()).filter(Boolean);
+  const items=(await c.query(`SELECT id,amount::text AS amount,invoice_pending FROM mbl_invoices WHERE billing_row_id=$1
+   UNION SELECT id,amount::text,invoice_pending FROM mbl_invoices WHERE billing_row_id IS NULL AND lower(btrim(invoice_number))=ANY($2::text[])`,[p.billingRowId,numbers])).rows;
+  if(items.length!==1||items[0].invoice_pending||items[0].amount==null){await c.query('RELEASE SAVEPOINT mbl_payment_from_billing');return {copied:false};}
+  const item=items[0];
+  await c.query('SELECT id FROM mbl_invoices WHERE id=$1 FOR UPDATE',[item.id]);
+  const settled=new Decimal((await c.query(`SELECT COALESCE(sum(p.amount+p.tax_withheld),0)::text AS s FROM mbl_invoice_payments p LEFT JOIN mbl_invoice_payment_removals r ON r.payment_id=p.id WHERE p.invoice_id=$1 AND r.payment_id IS NULL`,[item.id])).rows[0].s);
+  const amount=p.amount==null?Decimal.max(0,new Decimal(item.amount).minus(settled)):new Decimal(p.amount);
+  const reference=p.reference.trim().slice(0,120);
+  const same=(await c.query(`SELECT 1 FROM mbl_invoice_payments p LEFT JOIN mbl_invoice_payment_removals r ON r.payment_id=p.id WHERE p.invoice_id=$1 AND r.payment_id IS NULL AND p.received_on=$2 AND p.amount=$3 AND lower(btrim(p.reference))=lower($4)`,[item.id,p.paidOn,amount.toFixed(2),reference])).rowCount;
+  if(amount.lte(0)||same){await c.query('RELEASE SAVEPOINT mbl_payment_from_billing');return {copied:false};}
+  // The Billing record's own id is the request key: one Billing payment is copied once.
+  const done=await c.query(`INSERT INTO mbl_invoice_payments(id,invoice_id,received_on,amount,tax_withheld,reference,note,request_key,entered_by) VALUES($1,$2,$3,$4,0,$5,'Recorded in Accounts → Billing',$6,$7) ON CONFLICT(request_key) DO NOTHING`,
+   [randomUUID(),item.id,p.paidOn,amount.toFixed(2),reference,p.billingRecordId,actor]);
+  if(done.rowCount){
+   await c.query('INSERT INTO mbl_invoice_activity(invoice_id,action,detail,actor) VALUES($1,$2,$3,$4)',[item.id,'Payment added from Accounts → Billing',JSON.stringify({receivedOn:p.paidOn,amount:amount.toFixed(2),reference}),actor]);
+   if(settled.plus(amount).gte(item.amount)){
+    const gone=await c.query(`UPDATE mbl_email_log SET status='discarded',discarded_at=now(),discarded_by=$2,error='Not sent: the item is paid.' WHERE invoice_id=$1 AND kind='follow-up' AND status IN('queued','failed')`,[item.id,actor]);
+    if(gone.rowCount)await c.query('INSERT INTO mbl_invoice_activity(invoice_id,action,detail,actor) VALUES($1,$2,$3,$4)',[item.id,'Follow-up discarded',JSON.stringify({reason:'Paid'}),actor]);
+   }
+  }
+  await c.query('RELEASE SAVEPOINT mbl_payment_from_billing');
+  return {copied:!!done.rowCount};
+ }catch{
+  await c.query('ROLLBACK TO SAVEPOINT mbl_payment_from_billing');
+  console.error(JSON.stringify({event:'mbl_invoices.payment_from_billing.skipped'}));
+  return {copied:false};
+ }
+}

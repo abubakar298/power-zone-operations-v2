@@ -4,6 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {testDatabase} from './database.js';
 import {AccountsSourceRegisters} from '../server/accounts/source-registers.js';
 import {recordInvoiceSubmission} from '../server/accounts/invoice-entries.js';
+import {recordInvoiceReceipt} from '../server/accounts/invoice-receipts.js';
+import {paymentRegisterData} from '../server/accounts/payment-records.js';
 import {MblInvoicesRepository,type MailTransport} from '../server/mbl-invoices/repository.js';
 
 const pkt=(date:string,time:string)=>new Date(Date.parse(`${date}T${time}:00+05:00`));
@@ -43,5 +45,21 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   assert.deepEqual((await db.pool.query(`SELECT kind FROM mbl_email_log ORDER BY created_at`)).rows.map(r=>r.kind),['submission','follow-up']);
   assert.equal((await repo.list(ids.Accounts)).totals.needsScan,0);
   assert.equal(sent.length,0,'Review mode still sends nothing by itself');
+
+  // Payments recorded in Billing reach the MBL invoice: part paid, then paid (and its waiting follow-up is dropped).
+  const receipt=async(amount:string,transactionId:string,paymentDate:string)=>{
+   const row=(await paymentRegisterData(db.pool)).awaiting.find(r=>r.id==='system:Meezan Bank Limited:27-90145')!;
+   return recordInvoiceReceipt(db.pool,ids.Accounts,{sourceRowId:row.id,sourceVersion:1,receiptVersion:row.receiptVersion,amount,paymentDate,transactionId,requestKey:randomUUID()},new Date('2026-11-30T05:00:00Z'));
+  };
+  await receipt('300000','FICTIONAL-TRANSFER-1','2026-11-28');
+  let item2=(await repo.detail(ids.Accounts,id)).item;
+  assert.equal(item2.status,'Part paid');assert.equal(item2.balance,'360000.00');
+  assert.deepEqual(item2.payments.map((p:any)=>[p.received_on,p.amount,p.reference,p.note]),[['2026-11-28','300000.00','FICTIONAL-TRANSFER-1','Recorded in Accounts → Billing']]);
+  await receipt('360000','FICTIONAL-TRANSFER-2','2026-11-29');
+  item2=(await repo.detail(ids.Accounts,id)).item;
+  assert.equal(item2.status,'Paid');
+  assert.deepEqual((await db.pool.query(`SELECT status FROM mbl_email_log WHERE kind='follow-up'`)).rows.map(r=>r.status),['discarded']);
+  clock=pkt('2026-12-30','10:00');await repo.sweep();
+  assert.equal((await db.pool.query(`SELECT count(*)::int n FROM mbl_email_log WHERE kind='follow-up'`)).rows[0].n,1,'paid: no more follow-ups');
  }finally{await db.close();}
 });
