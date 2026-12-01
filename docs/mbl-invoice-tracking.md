@@ -3,7 +3,8 @@
 Sidebar → **MBL invoices** (Accounts; Admin and Management find it under "Accounts workspace"). Admin, Management and Accounts only.
 
 Tracks invoices handed in at Meezan Bank (MBL) by the MBL stamp date, sends notify-only emails to MBL
-(submission confirmation, follow-ups, weekly summary) and keeps every weekly summary PDF.
+(at most one daily "invoices submitted" email and one weekly status email, never one per invoice) and keeps every
+weekly summary PDF.
 Brief: Muaz (Accounts), November 2026.
 
 ## How it fits Accounts → Billing
@@ -23,12 +24,14 @@ own tables (`mbl_*`, migration 318). Each item can be **linked** to its Meezan r
 | Send mode | **Review**: every email waits in the Outbox until someone presses Send |
 | Delivery | **Test**: emails go only to "Our internal CC list", never to MBL |
 | MBL To / CC | empty |
-| Follow-up emails | off |
-| Weekly summary email | off (the PDF is still made and kept every week) |
+| Daily submission email | off |
+| Weekly status email | off (the PDF is still made and kept every week) |
+| Reply-To | empty (replies go to the sender mailbox) |
+| Holidays | none |
 | Sender | `Ai.Coordinator@powerzone.pk` through smtp.gmail.com:465 |
 
-In Live mode, follow-ups and the weekly email are only made once MBL To addresses exist. Turning on Live
-follow-ups shows how many overdue follow-ups will be made at once and asks before saving.
+No email is made without someone safe to receive it: our internal CC list in Test mode, MBL To addresses in
+Live. Starting Live emails shows what the first weekly status email will cover and asks before saving.
 
 ## One-time server setup (Render)
 
@@ -42,12 +45,18 @@ Add one environment variable to the web service, then **Save and deploy**:
 
 - Status, in order: Invoice pending → Paid (received + tax withheld ≥ amount) → Part paid → With MBL → Draft.
   Days with MBL = days since the stamp date; over 30 is highlighted. No due dates.
-- Follow-ups: first 15 days after the stamp date, then every 7 days after the last one actually sent
-  (or discarded). Monday–Friday 09:00–18:00 PKT only. Skipped for invoice-pending, paused and paid items.
-  Each follow-up replies in the item's email thread and attaches the stamped copy. Each (item, stage, mode)
-  is made once (`dedupe_key`), and an item never has two follow-ups waiting.
-- Weekly summary: every Friday 16:00 PKT (editable) for the 7 days to that day; if the server was off, made
-  at the next start up to 6 days late. "Make it now" adds an extra one for the 7 days to today.
+- Batched emails (user decision, 1 December 2026): MBL gets at most two kinds of email, on working days only
+  (Monday–Friday, not a date in Settings → Holidays; a weekly email due on a holiday goes the next working day).
+- **Daily submission email** (default 10:00 PKT): one email listing every invoice whose stamp date and scan were
+  recorded since the last one, with their stamped copies. No email on days with nothing new. One per day and mode
+  (key `digest:<date>:<mode>`); an invoice is never in two daily emails.
+- **Weekly status email** (Settings: day and time; Tuesday 10:00 PKT suggested): the weekly summary PDF, three
+  figures and every unpaid invoice with MBL, oldest first. Stamped copies are attached for raised, unpaused invoices
+  with MBL for "Attach stamped copies after" days (default 15), within about 15 MB; the rest are "available on request".
+  If the server was off, it is made at the next start up to 6 days late. "Make it now" adds an extra summary.
+- Each kind replies in its own email conversation. Reply-To (Settings) sends any MBL reply to a named Accounts person.
+- Pause on an invoice keeps it listed but stops attaching its stamped copy. Older per-invoice emails (from before
+  this change) can still be sent or discarded from the Outbox; no new ones are made.
 - Emails never contain links, buttons or bank/payment details.
 - Changing the sender mailbox removes the saved password (the new mailbox owner enters theirs).
 
