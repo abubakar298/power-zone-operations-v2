@@ -22,130 +22,107 @@ function harness(pool:any,start:Date){
  const repo=new MblInvoicesRepository(pool,{secretKey,transport,now:()=>clock,billing:async()=>({rows:[{id:'billing:27-20145',customer:'Meezan Bank Limited',invoice:'27-20145',site:'MZN branch',amount:'660000.00'},{id:'billing:ubl',customer:'United Bank Limited',invoice:'27-1'}]})});
  return {repo,sent,at:(d:Date)=>{clock=d;}};
 }
-const settingsInput=(s:any,patch:Record<string,unknown>)=>({version:s.version,mblTo:s.mbl_to,mblCc:s.mbl_cc,internalCc:s.internal_cc,signature:s.signature,firstFollowUpDays:s.first_follow_up_days,followUpEveryDays:s.follow_up_every_days,followUpsEnabled:s.follow_ups_enabled,weeklyEnabled:s.weekly_enabled,summaryWeekday:s.summary_weekday,summaryTime:s.summary_time,sendMode:s.send_mode,deliveryMode:s.delivery_mode,senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:s.smtp_port,footerAddress:s.footer_address,footerUan:s.footer_uan,...patch});
+const settingsInput=(s:any,patch:Record<string,unknown>)=>({version:s.version,mblTo:s.mbl_to,mblCc:s.mbl_cc,internalCc:s.internal_cc,signature:s.signature,firstFollowUpDays:s.first_follow_up_days,followUpEveryDays:s.follow_up_every_days,followUpsEnabled:s.follow_ups_enabled,weeklyEnabled:s.weekly_enabled,summaryWeekday:s.summary_weekday,summaryTime:s.summary_time,sendMode:s.send_mode,deliveryMode:s.delivery_mode,senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:s.smtp_port,footerAddress:s.footer_address,footerUan:s.footer_uan,digestEnabled:s.digest_enabled,digestTime:s.digest_time,holidays:s.holidays,replyTo:s.reply_to,...patch});
 const emails=async(pool:any,where=''):Promise<any[]>=>(await pool.query(`SELECT kind,stage,mode,status,to_addresses,cc_addresses,dedupe_key FROM mbl_email_log ${where} ORDER BY created_at,dedupe_key`)).rows;
 
-test('ships safe: Review mode, Test delivery, no MBL contacts, follow-ups and weekly email off, Ai.Coordinator sender',async()=>{
+test('ships safe: Review mode, Test delivery, no MBL contacts, daily and weekly emails off, Ai.Coordinator sender',async()=>{
  const db=await testDatabase();try{
   const s=(await db.pool.query('SELECT * FROM mbl_settings')).rows[0];
-  assert.deepEqual([s.send_mode,s.delivery_mode,s.mbl_to,s.mbl_cc,s.follow_ups_enabled,s.weekly_enabled,s.sender_address,s.smtp_host,s.smtp_port,s.first_follow_up_days,s.follow_up_every_days,s.summary_weekday,s.summary_time],['review','test',[],[],false,false,'Ai.Coordinator@powerzone.pk','smtp.gmail.com',465,15,7,5,'16:00']);
+  assert.deepEqual([s.send_mode,s.delivery_mode,s.mbl_to,s.mbl_cc,s.follow_ups_enabled,s.weekly_enabled,s.sender_address,s.smtp_host,s.smtp_port,s.first_follow_up_days,s.follow_up_every_days,s.summary_weekday,s.summary_time,s.digest_enabled,s.digest_time,s.reply_to],['review','test',[],[],false,false,'Ai.Coordinator@powerzone.pk','smtp.gmail.com',465,15,7,5,'16:00',false,'10:00','']);
   assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_invoices')).rows[0].n,0,'no business records are inserted');
  }finally{await db.close();}
 });
 
-test('Review mode gates every email; Test mode reaches only internal addresses; follow-ups are never made twice',async()=>{
+async function submitted(h:ReturnType<typeof harness>,actor:string,number:string,stampDate:string,extra:Record<string,unknown>={}){
+ const {id}=await h.repo.create(actor,{invoiceNumber:number,poReference:'1219999001',branch:'Branch '+number,description:'',amount:'660000',issueDate:null,invoicePending:false,...extra} as any);
+ const d=await h.repo.detail(actor,id);
+ await h.repo.recordSubmission(actor,id,{version:d.item.version,submittedOn:stampDate,submittedBy:'',method:'By hand',stamped:{...pdf,filename:number+' stamped.pdf'}});
+ return id;
+}
+
+test('daily submission email: one batched email a working day, never one per invoice, never twice, internal only in Test mode',async()=>{
  const db=await testDatabase();try{
-  const u=await users(db.pool),h=harness(db.pool,pkt('2026-11-03','10:00'));
-  const {id}=await h.repo.create(u.Accounts,{invoiceNumber:'27-20145',poReference:'1210037986',branch:'CHP-338-11/60',description:'6 kW lithium battery',amount:'660000',issueDate:'2026-10-30',invoicePending:false,billingRowId:'billing:27-20145'});
-  await assert.rejects(h.repo.create(u.Accounts,{invoiceNumber:' 27-20145 ',poReference:'',branch:'',description:'',amount:'1',issueDate:null,invoicePending:false}),/already tracked/);
-  await assert.rejects(h.repo.create(u.Accounts,{invoiceNumber:'27-9',poReference:'',branch:'',description:'',amount:'1',issueDate:null,invoicePending:false,billingRowId:'billing:ubl'}),/not a Meezan/);
+  const u=await users(db.pool),h=harness(db.pool,pkt('2026-12-01','09:00'));
   await assert.rejects(h.repo.create(u.Accounts,{invoiceNumber:null,poReference:'',branch:'',description:'',amount:null,issueDate:null,invoicePending:false}),/invoice number and amount/);
-  let d=await h.repo.detail(u.Accounts,id);
-  await assert.rejects(h.repo.recordSubmission(u.Accounts,id,{version:d.item.version,submittedOn:'2026-11-02',submittedBy:'',method:'By hand',stamped:null}),/stamped copy/);
-  const r=await h.repo.recordSubmission(u.Accounts,id,{version:d.item.version,submittedOn:'2026-11-02',submittedBy:'',method:'By hand',stamped:pdf});
-  assert.equal(r.emailQueued,true);
-  assert.deepEqual((await emails(db.pool)).map(e=>[e.kind,e.mode,e.status,e.to_addresses]),[['submission','test','queued',[]]]);
-  // No password yet and no internal list: nothing can be sent.
-  const [submission]=(await db.pool.query(`SELECT id FROM mbl_email_log WHERE kind='submission'`)).rows;
-  await assert.rejects(h.repo.send(u.Accounts,submission.id),/internal CC/);
+  await submitted(h,u.Accounts,'27-90001','2026-11-30');
+  await submitted(h,u.Accounts,'27-90002','2026-12-01');
+  assert.equal((await emails(db.pool)).length,0,'recording a submission makes no email by itself');
   let s=await h.repo.settings(u.Accounts);
-  assert.equal(JSON.stringify(s).includes('smtp_password_sealed'),false);
-  await h.repo.saveSettings(u.Accounts,settingsInput(s,{internalCc:['accounts@pz.example'],mblTo:['ap@mbl.example'],mblCc:['admin@mbl.example'],followUpsEnabled:true}));
-  assert.deepEqual((await emails(db.pool)).map(e=>e.to_addresses),[['accounts@pz.example']],'queued emails follow the new settings');
-  await assert.rejects(h.repo.send(u.Accounts,submission.id),/password/);
+  await h.repo.saveSettings(u.Accounts,settingsInput(s,{internalCc:['accounts@pz.example'],mblTo:['ap@mbl.example'],digestEnabled:true,replyTo:'muaz@pz.example'}));
   await h.repo.setPassword(u.Accounts,{password:'abcd efgh ijkl mnop'});
   const sealed=(await db.pool.query('SELECT smtp_password_sealed FROM mbl_settings')).rows[0].smtp_password_sealed;
   assert.ok(sealed&&!sealed.includes('abcd'),'stored sealed, never in plain text');
-  assert.equal((await h.repo.settings(u.Accounts)).passwordSet,true);
-
-  // Day 15 is 2026-11-17 (Tuesday). Before it, nothing; on it, outside 09:00–18:00, nothing.
-  h.at(pkt('2026-11-16','10:00'));await h.repo.sweep();
-  h.at(pkt('2026-11-17','08:30'));await h.repo.sweep();
-  assert.equal((await emails(db.pool,`WHERE kind='follow-up'`)).length,0);
-  h.at(pkt('2026-11-17','10:00'));await h.repo.sweep();await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up'`)).map(e=>[e.stage,e.mode,e.status,e.to_addresses,e.cc_addresses]),[[1,'test','queued',['accounts@pz.example'],[]]],'one follow-up, internal only');
+  h.at(pkt('2026-12-01','09:59'));await h.repo.sweep();
+  assert.equal((await emails(db.pool)).length,0,'not before 10:00 PKT');
+  h.at(pkt('2026-12-01','10:00'));await h.repo.sweep();await h.repo.sweep();
+  assert.deepEqual((await emails(db.pool)).map(e=>[e.kind,e.mode,e.status,e.to_addresses,e.cc_addresses]),[['digest','test','queued',['accounts@pz.example'],[]]],'one email, internal only (the MBL address is never used in Test mode)');
+  assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_email_items')).rows[0].n,2);
   assert.equal(h.sent.length,0,'Review mode: the sweep sends nothing');
-
-  // A person presses Send: submission first, then the follow-up replies in its thread.
-  await h.repo.send(u.Accounts,submission.id);
-  const [followUp]=(await db.pool.query(`SELECT id FROM mbl_email_log WHERE kind='follow-up'`)).rows;
-  await h.repo.send(u.Accounts,followUp.id);
-  assert.equal(h.sent.length,2);
-  for(const m of h.sent){assert.deepEqual(m.recipients,['accounts@pz.example']);assert.doesNotMatch(m.mime,/mbl\.example/);assert.equal(m.password,'abcdefghijklmnop');}
-  const rows=(await db.pool.query(`SELECT kind,status,message_id,in_reply_to,subject FROM mbl_email_log ORDER BY created_at`)).rows;
-  assert.deepEqual(rows.map(x=>x.status),['test','test']);
-  assert.equal(rows[1].in_reply_to,rows[0].message_id);assert.match(rows[1].subject,/^Re: Invoice 27-20145 \| MBL CHP-338-11\/60 \| PKR 660,000\.00$/);
-  assert.match(h.sent[1].mime,/Content-Disposition: attachment; filename="27-20145 stamped\.pdf"/);
-  await assert.rejects(h.repo.send(u.Accounts,followUp.id),/no longer waiting/,'never sent twice');
-
-  // Next one 7 days after the last sent: 2026-11-24.
-  h.at(pkt('2026-11-23','17:00'));await h.repo.sweep();
-  h.at(pkt('2026-11-24','09:15'));await h.repo.sweep();await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up'`)).map(e=>[e.stage,e.status]),[[1,'test'],[2,'queued']]);
-  // Paused or paid items lose their waiting follow-up and get no new ones.
-  d=await h.repo.detail(u.Accounts,id);
-  await h.repo.setPaused(u.Accounts,id,{version:d.item.version,paused:true});
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up'`)).map(e=>e.status),['test','discarded']);
-  h.at(pkt('2026-12-02','10:00'));await h.repo.sweep();
-  assert.equal((await emails(db.pool,`WHERE kind='follow-up'`)).length,2);
-  d=await h.repo.detail(u.Accounts,id);
-  await h.repo.setPaused(u.Accounts,id,{version:d.item.version,paused:false});
-  await h.repo.addPayment(u.Accounts,id,{receivedOn:'2026-12-01',amount:'600000',taxWithheld:'60000',reference:'Fictional receipt',note:'',requestKey:randomUUID()});
-  assert.equal((await h.repo.detail(u.Accounts,id)).item.status,'Paid');
-  h.at(pkt('2026-12-09','10:00'));await h.repo.sweep();
-  assert.equal((await emails(db.pool,`WHERE kind='follow-up'`)).length,2,'paid items are skipped');
-  assert.equal(h.sent.length,2);
-  const activity=(await h.repo.detail(u.Accounts,id)).activity.map((a:any)=>a.action);
-  for(const a of ['Created','Linked to Accounts → Billing','Stamped copy uploaded','Submission recorded','Follow-ups paused','Payment added'])assert.ok(activity.includes(a),a);
+  const [first]=(await db.pool.query(`SELECT id FROM mbl_email_log WHERE kind='digest'`)).rows;
+  await h.repo.send(u.Accounts,first.id);
+  assert.equal(h.sent.length,1);assert.deepEqual(h.sent[0].recipients,['accounts@pz.example']);assert.doesNotMatch(h.sent[0].mime,/mbl\.example/);
+  assert.match(h.sent[0].mime,/\r\nReply-To: muaz@pz\.example\r\n/);assert.equal(h.sent[0].password,'abcdefghijklmnop');
+  assert.equal((h.sent[0].mime.match(/Content-Disposition: attachment; filename="27-9000[12] stamped\.pdf"/g)??[]).length,2,'both stamped copies attached');
+  await assert.rejects(h.repo.send(u.Accounts,first.id),/no longer waiting/,'never sent twice');
+  // Recorded later the same day: waits for the next working day; the holiday on 2 December is skipped.
+  h.at(pkt('2026-12-01','11:00'));await submitted(h,u.Accounts,'27-90003','2026-12-01');await h.repo.sweep();
+  assert.equal((await emails(db.pool,`WHERE kind='digest'`)).length,1);
+  s=await h.repo.settings(u.Accounts);await h.repo.saveSettings(u.Accounts,settingsInput(s,{holidays:['2026-12-02']}));
+  h.at(pkt('2026-12-02','10:30'));await h.repo.sweep();
+  assert.equal((await emails(db.pool,`WHERE kind='digest'`)).length,1,'no email on a holiday');
+  h.at(pkt('2026-12-03','10:00'));await h.repo.sweep();
+  const second=(await db.pool.query(`SELECT e.id,array_agg(i.invoice_number) AS numbers FROM mbl_email_log e JOIN mbl_email_items x ON x.email_id=e.id JOIN mbl_invoices i ON i.id=x.invoice_id WHERE e.dedupe_key='digest:2026-12-03:test' GROUP BY e.id`)).rows[0];
+  assert.deepEqual(second.numbers,['27-90003'],'only the new one');
+  await h.repo.send(u.Accounts,second.id);
+  const rows=(await db.pool.query(`SELECT message_id,in_reply_to,subject FROM mbl_email_log WHERE kind='digest' ORDER BY sent_at`)).rows;
+  assert.equal(rows[1].in_reply_to,rows[0].message_id,'one ongoing conversation');assert.equal(rows[1].subject,'Re: Power Zone invoices submitted to MBL');
+  // A day with nothing new makes no email.
+  h.at(pkt('2026-12-04','10:00'));await h.repo.sweep();
+  assert.equal((await emails(db.pool,`WHERE kind='digest'`)).length,2);
+  assert.equal((await emails(db.pool,`WHERE kind IN('submission','follow-up')`)).length,0,'no per-invoice emails at all');
  }finally{await db.close();}
 });
 
-test('going Live warns about overdue follow-ups first; Live without contacts makes none; Auto mode sends only in hours',async()=>{
+test('weekly status email: one email for everything with MBL; stamped copies for old, unpaused, unpaid invoices; Live asks first',async()=>{
  const db=await testDatabase();try{
-  const u=await users(db.pool),h=harness(db.pool,pkt('2026-11-30','11:00'));
-  const ids=[];
-  for(const [n,date] of [['27-20145','2026-10-15'],['27-20149','2026-11-25']]as const){
-   const {id}=await h.repo.create(u.Accounts,{invoiceNumber:n,poReference:'1210037986',branch:'B '+n,description:'',amount:'660000',issueDate:null,invoicePending:false});
-   const d=await h.repo.detail(u.Accounts,id);await h.repo.recordSubmission(u.Accounts,id,{version:d.item.version,submittedOn:date,submittedBy:'',method:'By hand',stamped:pdf});ids.push(id);
-  }
-  const pending=await h.repo.create(u.Accounts,{invoiceNumber:null,poReference:'DC-9136',branch:'Genset site',description:'Meezan 30 kVA genset',amount:null,issueDate:null,invoicePending:true});
-  const pd=await h.repo.detail(u.Accounts,pending.id);
-  assert.equal((await h.repo.recordSubmission(u.Accounts,pending.id,{version:pd.item.version,submittedOn:'2026-10-01',submittedBy:'',method:'By hand',stamped:pdf})).emailQueued,false,'invoice pending: no emails');
+  const u=await users(db.pool),h=harness(db.pool,pkt('2026-11-30','12:00'));
+  const old=await submitted(h,u.Accounts,'27-90010','2026-10-15');
+  await submitted(h,u.Accounts,'27-90011','2026-11-25');
+  const paused=await submitted(h,u.Accounts,'27-90012','2026-10-20');
+  const pd=await h.repo.detail(u.Accounts,paused);await h.repo.setPaused(u.Accounts,paused,{version:pd.item.version,paused:true});
+  await h.repo.create(u.Accounts,{invoiceNumber:null,poReference:'DC-1',branch:'Genset site',description:'genset',amount:null,issueDate:null,invoicePending:true});
   await h.repo.setPassword(u.Accounts,{password:'abcdefghijklmnop'});
   let s=await h.repo.settings(u.Accounts);
-  // Live, follow-ups on, but no MBL contacts: nothing is made.
-  await h.repo.saveSettings(u.Accounts,settingsInput(s,{deliveryMode:'live',followUpsEnabled:true,internalCc:['accounts@pz.example']}));
-  await h.repo.sweep();
-  assert.equal((await emails(db.pool,`WHERE kind='follow-up'`)).length,0);
+  await h.repo.saveSettings(u.Accounts,settingsInput(s,{internalCc:['accounts@pz.example'],weeklyEnabled:true,summaryWeekday:2,summaryTime:'10:00'}));
+  h.at(pkt('2026-12-01','10:00'));await h.repo.sweep();await h.repo.sweep();
+  const weekly=(await db.pool.query(`SELECT id,subject,attachments,dedupe_key,to_addresses FROM mbl_email_log WHERE kind='weekly'`)).rows;
+  assert.equal(weekly.length,1);assert.equal(weekly[0].dedupe_key,'weekly:2026-12-01:test');assert.equal(weekly[0].subject,'Power Zone invoices with MBL | Weekly status');
+  assert.deepEqual(weekly[0].attachments.map((a:any)=>a.type),['summary','file'],'summary PDF + only the old, unpaused, raised invoice');
+  assert.deepEqual((await db.pool.query(`SELECT i.invoice_number FROM mbl_email_items x JOIN mbl_invoices i ON i.id=x.invoice_id`)).rows.map(r=>r.invoice_number),['27-90010']);
+  assert.match(String((await db.pool.query(`SELECT text_body FROM mbl_email_log WHERE kind='weekly'`)).rows[0].text_body),/27-90011/,'newer invoices are still listed');
+  assert.equal(h.sent.length,0);
+  // Going Live with MBL contacts asks first and lists what the first weekly email covers.
   s=await h.repo.settings(u.Accounts);
-  const warn=await h.repo.saveSettings(u.Accounts,settingsInput(s,{mblTo:['ap@mbl.example']})) as any;
-  assert.equal(warn.saved,false);assert.equal(warn.needsConfirmation,true);
-  assert.deepEqual(warn.overdue.map((o:any)=>o.invoiceNumber),['27-20145'],'only the overdue item (the pending one is skipped)');
-  assert.equal(warn.waiting,2,'two submission confirmations are waiting');
+  const warn=await h.repo.saveSettings(u.Accounts,settingsInput(s,{deliveryMode:'live',mblTo:['ap@mbl.example']})) as any;
+  assert.equal(warn.saved,false);
+  assert.deepEqual(warn.overdue.map((o:any)=>[o.invoiceNumber,o.attached]).sort(),[['27-90010',true],['27-90011',false],['27-90012',false]]);
   assert.deepEqual((await h.repo.settings(u.Accounts)).mbl_to,[],'nothing saved before the warning is accepted');
-  assert.equal((await h.repo.saveSettings(u.Accounts,{...settingsInput(s,{mblTo:['ap@mbl.example']}),acknowledgeQueue:true}) as any).saved,true);
-  assert.deepEqual((await emails(db.pool,`WHERE kind='submission'`)).map(e=>[e.mode,e.to_addresses,e.cc_addresses]),[['live',['ap@mbl.example'],['accounts@pz.example']],['live',['ap@mbl.example'],['accounts@pz.example']]]);
-  await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up'`)).map(e=>[e.stage,e.mode,e.status,e.to_addresses]),[[1,'live','queued',['ap@mbl.example']]]);
-  assert.equal(h.sent.length,0,'still Review mode');
-  // A live follow-up is refused outside working hours even by hand.
-  const [f]=(await db.pool.query(`SELECT id FROM mbl_email_log WHERE kind='follow-up'`)).rows;
-  h.at(pkt('2026-12-05','11:00'));
-  await assert.rejects(h.repo.send(u.Accounts,f.id),/Monday to Friday/);
-  // Auto mode: on Saturday only the submission confirmations go; the follow-up waits for Monday.
-  s=await h.repo.settings(u.Accounts);
-  await h.repo.saveSettings(u.Accounts,settingsInput(s,{sendMode:'auto'}));
-  await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool)).map(e=>[e.kind,e.status]),[['submission','sent'],['submission','sent'],['follow-up','queued']]);
-  h.at(pkt('2026-12-07','09:05'));await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up'`)).map(e=>e.status),['sent']);
-  assert.equal(h.sent.length,3);
-  for(const m of h.sent)assert.deepEqual(m.recipients,['ap@mbl.example','accounts@pz.example']);
-  // Back to Test: automatic emails waiting for Live are discarded and only internal addresses are used.
-  s=await h.repo.settings(u.Accounts);
-  await h.repo.saveSettings(u.Accounts,settingsInput(s,{deliveryMode:'test',sendMode:'review'}));
-  h.at(pkt('2026-12-08','10:00'));await h.repo.sweep();
-  assert.deepEqual((await emails(db.pool,`WHERE kind='follow-up' AND mode='test'`)).map(e=>[e.stage,e.to_addresses]),[[1,['accounts@pz.example']]],'only 27-20145 is due on 8 December (27-20149 is due on the 10th)');
+  await h.repo.saveSettings(u.Accounts,{...settingsInput(s,{deliveryMode:'live',mblTo:['ap@mbl.example'],sendMode:'auto'}),acknowledgeQueue:true});
+  assert.deepEqual((await emails(db.pool,`WHERE kind='weekly'`)).map(e=>[e.mode,e.status]),[['test','discarded']],'the Test email is not re-addressed to MBL');
+  h.at(pkt('2026-12-01','10:05'));await h.repo.sweep();
+  assert.deepEqual((await emails(db.pool,`WHERE kind='weekly' AND mode='live'`)).map(e=>[e.status,e.to_addresses,e.cc_addresses]),[['sent',['ap@mbl.example'],['accounts@pz.example']]],'Auto mode sends it once');
+  assert.equal(h.sent.length,1);assert.deepEqual(h.sent[0].recipients,['ap@mbl.example','accounts@pz.example']);
+  // Next Tuesday is a holiday: Wednesday instead. The paid invoice drops out of the attachments.
+  h.at(pkt('2026-12-04','12:00'));
+  await h.repo.addPayment(u.Accounts,old,{receivedOn:'2026-12-04',amount:'660000',taxWithheld:'0',reference:'Fictional',note:'',requestKey:randomUUID()});
+  s=await h.repo.settings(u.Accounts);await h.repo.saveSettings(u.Accounts,settingsInput(s,{holidays:['2026-12-08']}));
+  h.at(pkt('2026-12-08','10:30'));await h.repo.sweep();
+  assert.equal((await emails(db.pool,`WHERE kind='weekly' AND mode='live'`)).length,1);
+  h.at(pkt('2026-12-09','10:00'));await h.repo.sweep();
+  const next=(await db.pool.query(`SELECT attachments,in_reply_to,status FROM mbl_email_log WHERE dedupe_key='weekly:2026-12-08:live'`)).rows[0];
+  assert.equal(next.status,'sent');assert.ok(next.in_reply_to,'replies in the weekly conversation');
+  assert.deepEqual(next.attachments.map((a:any)=>a.type),['summary'],'the paid one is gone; 27-90011 is 14 days old, so not yet attached');
+  assert.equal((await emails(db.pool,`WHERE kind IN('submission','follow-up')`)).length,0);
  }finally{await db.close();}
 });
 

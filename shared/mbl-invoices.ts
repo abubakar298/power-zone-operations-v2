@@ -64,31 +64,6 @@ export function inFollowUpWindow(now:Date){
  const p=pktParts(now);
  return p.weekday>=1&&p.weekday<=5&&p.minutes>=9*60&&p.minutes<18*60;
 }
-export interface FollowUpHistory {
- /** Follow-ups already sent for this item in the current delivery mode. */
- sentCount:number;
- /** PKT date of the last follow-up sent in the current mode. */
- lastSentOn:string|null;
- /** A follow-up for this item is already waiting in the Outbox (queued, sending or failed). */
- waiting:boolean;
-}
-export interface FollowUpSettings {firstAfterDays:number;everyDays:number}
-export type FollowUpDecision={due:true;stage:number;dueOn:string}|{due:false;reason:string;dueOn?:string|null};
-/** The first follow-up goes `firstAfterDays` after the stamp date, then one every `everyDays`
- * after the last one actually sent, until the item is paid. Each stage is made once. */
-export function followUpDecision(invoice:MblInvoiceLike,payments:MblPaymentLike[],history:FollowUpHistory,settings:FollowUpSettings,now:Date,ignoreWindow=false):FollowUpDecision{
- const status=mblStatus(invoice,payments);
- if(status==='Invoice pending')return {due:false,reason:'Invoice pending'};
- if(status==='Paid')return {due:false,reason:'Paid'};
- if(!invoice.submitted_on)return {due:false,reason:'Not submitted'};
- if(invoice.paused)return {due:false,reason:'Paused'};
- if(history.waiting)return {due:false,reason:'A follow-up is already in the Outbox'};
- const dueOn=history.sentCount===0||!history.lastSentOn?addDays(invoice.submitted_on,settings.firstAfterDays):addDays(history.lastSentOn,settings.everyDays);
- if(pktDate(now)<dueOn)return {due:false,reason:'Not due yet',dueOn};
- if(!ignoreWindow&&!inFollowUpWindow(now))return {due:false,reason:'Outside Mon–Fri 09:00–18:00 PKT',dueOn};
- return {due:true,stage:history.sentCount+1,dueOn};
-}
-
 /** The most recent scheduled weekly summary at or before `now` (PKT weekday and HH:MM). */
 export function latestWeeklySlot(now:Date,weekday:number,time:string){
  const today=pktDate(now),todayWeekday=pktParts(now).weekday;
@@ -98,11 +73,32 @@ export function latestWeeklySlot(now:Date,weekday:number,time:string){
 }
 /** If the server was off at summary time, the summary is made at the next start, up to 6 days late. */
 export const weeklyCatchUpMs=6*24*60*60*1000;
-export function weeklySummaryDue(now:Date,weekday:number,time:string,existingWeekEnds:Set<string>){
+
+/** Batched emails (user decision, 1 December 2026): MBL gets at most one daily "invoices submitted" email
+ * and one weekly status email. Both go on working days only: Monday to Friday, not a listed holiday. */
+export function isWorkingDay(date:string,holidays:readonly string[]){
+ const weekday=new Date(date+'T00:00:00Z').getUTCDay();
+ return weekday>=1&&weekday<=5&&!holidays.includes(date);
+}
+export function nextWorkingDay(date:string,holidays:readonly string[]){
+ let day=date;
+ for(let i=0;i<31&&!isWorkingDay(day,holidays);i++)day=addDays(day,1);
+ return day;
+}
+const minutesOf=(time:string)=>{const [h,m]=time.split(':').map(Number);return h*60+m;};
+/** The daily email is made once a working day, from its time (PKT); returns that PKT date when due. */
+export function dailyEmailDue(now:Date,time:string,holidays:readonly string[]){
+ const p=pktParts(now);
+ return isWorkingDay(p.date,holidays)&&p.minutes>=minutesOf(time)?p.date:null;
+}
+/** The weekly status email: the chosen weekday and time, moved to the next working day when that day is a
+ * weekend or holiday; caught up within 6 days if the server was off. The week still ends on the chosen day. */
+export function weeklyStatusDue(now:Date,weekday:number,time:string,holidays:readonly string[],existingWeekEnds:Set<string>){
  const slot=latestWeeklySlot(now,weekday,time);
  if(existingWeekEnds.has(slot.weekEnd))return null;
- if(now.getTime()-slot.at.getTime()>weeklyCatchUpMs)return null;
- return slot;
+ const at=pktInstant(nextWorkingDay(slot.weekEnd,holidays),time);
+ if(at.getTime()>now.getTime()||now.getTime()-at.getTime()>weeklyCatchUpMs)return null;
+ return {...slot,at};
 }
 
 /** PKR with commas and 2 decimals; missing amounts are never shown as 0. */

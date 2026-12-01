@@ -28,25 +28,25 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   assert.equal((await db.pool.query(`SELECT action FROM mbl_invoice_activity`)).rows[0].action,'Created from Accounts → Billing submission');
   assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_email_log')).rows[0].n,0,'no email without the stamped scan');
 
-  // Follow-ups wait for the scan, even when due and switched on.
+  // The daily email waits for the scan, even when switched on and due.
   let clock=pkt('2026-11-30','10:00');const sent:string[][]=[];
   const transport:MailTransport=async(_s,_f,r)=>{sent.push(r);return '250 ok';};
   const repo=new MblInvoicesRepository(db.pool,{secretKey:'isolated-mbl-test-secret-'+'x'.repeat(20),transport,now:()=>clock});
   const s=await repo.settings(ids.Accounts);
-  await repo.saveSettings(ids.Accounts,{version:s.version,mblTo:[],mblCc:[],internalCc:['accounts@pz.example'],signature:s.signature,firstFollowUpDays:15,followUpEveryDays:7,followUpsEnabled:true,weeklyEnabled:false,summaryWeekday:5,summaryTime:'16:00',sendMode:'review',deliveryMode:'test',senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:s.smtp_port,footerAddress:s.footer_address,footerUan:s.footer_uan});
+  await repo.saveSettings(ids.Accounts,{version:s.version,mblTo:[],mblCc:[],internalCc:['accounts@pz.example'],signature:s.signature,firstFollowUpDays:15,weeklyEnabled:false,digestEnabled:true,digestTime:'10:00',holidays:[],replyTo:'',summaryWeekday:5,summaryTime:'16:00',sendMode:'review',deliveryMode:'test',senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:s.smtp_port,footerAddress:s.footer_address,footerUan:s.footer_uan});
   await repo.sweep();
-  assert.equal((await db.pool.query(`SELECT count(*)::int n FROM mbl_email_log WHERE kind='follow-up'`)).rows[0].n,0);
+  assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_email_log')).rows[0].n,0);
   const list=await repo.list(ids.Accounts);assert.equal(list.totals.needsScan,1);
   const {id}=list.items[0],d=await repo.detail(ids.Accounts,id);
   assert.match(String(d.nextFollowUp.reason),/stamped scan/);
-  // Accounts uploads the scan: the submission confirmation is made, and follow-ups start.
+  // Accounts uploads the scan: the invoice goes in the daily submission email.
   await repo.recordSubmission(ids.Accounts,id,{version:d.item.version,submittedOn:'2026-11-02',submittedBy:'',method:'By hand',stamped:scan});
   clock=pkt('2026-11-30','10:05');await repo.sweep();
-  assert.deepEqual((await db.pool.query(`SELECT kind FROM mbl_email_log ORDER BY created_at`)).rows.map(r=>r.kind),['submission','follow-up']);
+  assert.deepEqual((await db.pool.query(`SELECT kind FROM mbl_email_log ORDER BY created_at`)).rows.map(r=>r.kind),['digest']);
   assert.equal((await repo.list(ids.Accounts)).totals.needsScan,0);
   assert.equal(sent.length,0,'Review mode still sends nothing by itself');
 
-  // Payments recorded in Billing reach the MBL invoice: part paid, then paid (and its waiting follow-up is dropped).
+  // Payments recorded in Billing reach the MBL invoice: part paid, then paid .
   const receipt=async(amount:string,transactionId:string,paymentDate:string)=>{
    const row=(await paymentRegisterData(db.pool)).awaiting.find(r=>r.id==='system:Meezan Bank Limited:27-90145')!;
    return recordInvoiceReceipt(db.pool,ids.Accounts,{sourceRowId:row.id,sourceVersion:1,receiptVersion:row.receiptVersion,amount,paymentDate,transactionId,requestKey:randomUUID()},new Date('2026-11-30T05:00:00Z'));
@@ -58,8 +58,7 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   await receipt('360000','FICTIONAL-TRANSFER-2','2026-11-29');
   item2=(await repo.detail(ids.Accounts,id)).item;
   assert.equal(item2.status,'Paid');
-  assert.deepEqual((await db.pool.query(`SELECT status FROM mbl_email_log WHERE kind='follow-up'`)).rows.map(r=>r.status),['discarded']);
-  clock=pkt('2026-12-30','10:00');await repo.sweep();
-  assert.equal((await db.pool.query(`SELECT count(*)::int n FROM mbl_email_log WHERE kind='follow-up'`)).rows[0].n,1,'paid: no more follow-ups');
+    clock=pkt('2026-12-30','10:00');await repo.sweep();
+  assert.equal((await db.pool.query(`SELECT count(*)::int n FROM mbl_email_log WHERE kind IN('submission','follow-up')`)).rows[0].n,0,'never per-invoice emails');
  }finally{await db.close();}
 });

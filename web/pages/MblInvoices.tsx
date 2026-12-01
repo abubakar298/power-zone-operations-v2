@@ -46,7 +46,7 @@ export function MblInvoices({session}:{session:Session}){
   ['settings','Settings',mode?(mode.delivery==='live'?'Live':'Test'):'…',mode?`${mode.send==='review'?'Review mode':'Auto mode'} · ${mode.contactsReady?'recipients set':'recipients not set'}`:'Loading'],
  ];
  return <section className="mbl-invoices">
-  <header className="mbl-heading"><h2>MBL invoices</h2><p className="pz-caption">Meezan Bank invoices by MBL stamp date, notify-only follow-ups and the weekly summary.</p></header>
+  <header className="mbl-heading"><h2>MBL invoices</h2><p className="pz-caption">Meezan Bank invoices by MBL stamp date, with one daily submission email and one weekly status email to MBL.</p></header>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {mode&&<ModeNotice mode={mode}/>}
   <div className="stage-grid workspace-buckets mbl-buckets" role="group" aria-label="MBL invoice tracking">
@@ -187,7 +187,7 @@ function InvoiceDialog({id,post,session,onClose,onChanged}:{id:string;post:<T>(p
   {editing&&<InvoiceForm post={post} item={i} onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);changed();}}/>}
  </AccountsRecordDialog>;
 }
-const emailLabel=(e:any)=>e.kind==='follow-up'?`Follow-up ${e.stage}`:e.kind==='submission'?'Submission confirmation':e.kind==='weekly'?'Weekly summary':'Test email';
+const emailLabel=(e:any)=>e.kind==='digest'?'Daily submission email':e.kind==='weekly'?'Weekly status email':e.kind==='follow-up'?`Follow-up ${e.stage} (older, per invoice)`:e.kind==='submission'?'Submission confirmation (older, per invoice)':'Test email';
 function EmailStatus({e}:{e:any}){
  const map:Record<string,[string,'pending'|'success'|'warning'|'danger']>={queued:['Waiting in Outbox','pending'],sending:['Sending','pending'],sent:['Sent to MBL','success'],test:['Sent (Test mode, internal only)','success'],failed:['Failed','danger'],discarded:['Discarded','warning']};
  const [label,t]=map[e.status]??[e.status,'pending'];
@@ -198,13 +198,13 @@ function SubmissionSection({item,files,post,session,onSaved}:{item:any;files:any
  const stamped=files.filter(f=>f.kind==='stamped'),invoicePdf=files.filter(f=>f.kind==='invoice');
  async function record(){
   setBusy(true);setError('');setMessage('');
-  try{const r=await post<any>(`/invoices/${item.id}/submission`,{version:item.version,submittedOn:date,submittedBy:by.trim(),method:method.trim()||'By hand',stamped:scan[0]?await uploadOf(scan[0]):null});setScan([]);setMessage(r.emailQueued?'Submission saved. The submission confirmation is waiting in the Outbox.':'Submission saved.');onSaved();}
+  try{const r=await post<any>(`/invoices/${item.id}/submission`,{version:item.version,submittedOn:date,submittedBy:by.trim(),method:method.trim()||'By hand',stamped:scan[0]?await uploadOf(scan[0]):null});setScan([]);setMessage(r.inDailyEmail?'Submission saved. It goes in the next daily submission email to MBL.':'Submission saved.');onSaved();}
   catch(e){setError(errorText(e));}finally{setBusy(false);}
  }
  async function addInvoicePdf(){setBusy(true);setError('');try{await post(`/invoices/${item.id}/files`,{kind:'invoice',file:await uploadOf(invoiceFile[0])});setInvoiceFile([]);onSaved();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  return <section className="accounts-record-section">
   <h3>{item.submitted_on?'Submission':'Record submission'}</h3>
-  <p className="pz-caption">The MBL stamp date on our copy is the "Submitted on" date. Upload the scan of the stamped copy.{item.invoice_pending?' This item is invoice pending, so no submission email is made.':' Saving makes the submission confirmation email (it waits in the Outbox in Review mode).'}</p>
+  <p className="pz-caption">The MBL stamp date on our copy is the "Submitted on" date. Upload the scan of the stamped copy.{item.invoice_pending?' This item is invoice pending, so it is not in the emails to MBL.':' Saving puts it in the next daily submission email to MBL (one email a working day, when switched on in Settings).'}</p>
   <div className="pz-form-grid">
    <Field id="mbl-stamp-date" label="Submitted on (MBL stamp date, required)"><input id="mbl-stamp-date" type="date" max={todayPkt()} value={date} onChange={e=>setDate(e.target.value)}/></Field>
    <Field id="mbl-submitted-by" label="Submitted by"><input id="mbl-submitted-by" value={by} onChange={e=>setBy(e.target.value)}/></Field>
@@ -246,8 +246,8 @@ function FollowUpSection({item,next,post,onSaved}:{item:any;next:any;post:<T>(p:
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  async function toggle(){setBusy(true);setError('');try{await post(`/invoices/${item.id}/pause`,{version:item.version,paused:!item.paused});onSaved();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  return <section className="accounts-record-section">
-  <div className="accounts-panel-heading"><h3>Follow-ups</h3><Button variant={item.paused?'secondary':'neutral'} loading={busy} loadingLabel="Saving" onClick={()=>void toggle()}>{item.paused?'Resume follow-ups':'Pause follow-ups'}</Button></div>
-  <p className="pz-caption">{item.paused?'Paused: no follow-ups are made for this invoice.':next.stage?`Follow-up ${next.stage} is due from ${displayDate(next.dueOn)} (Monday to Friday, 09:00 to 18:00 PKT, when follow-ups are switched on in Settings).`:next.dueOn?`Next follow-up from ${displayDate(next.dueOn)}.`:`No follow-up now: ${next.reason}.`}</p>
+  <div className="accounts-panel-heading"><h3>Emails to MBL</h3><Button variant={item.paused?'secondary':'neutral'} loading={busy} loadingLabel="Saving" onClick={()=>void toggle()}>{item.paused?'Resume chasing':'Pause chasing'}</Button></div>
+  <p className="pz-caption">{next.reason}</p>
   <ActionError message={error}/>
  </section>;
 }
@@ -272,8 +272,8 @@ function Outbox({post,onChanged}:{post:<T>(p:string,b:unknown)=>Promise<T>;onCha
  return <section className="accounts-list-panel">
   <header className="accounts-panel-heading"><h2>Outbox</h2><span>{waiting.length} waiting · {d.mode.delivery==='test'?'Test mode':'Live'} · {d.mode.send==='review'?'Review mode':'Auto mode'}</span></header>
   {!d.passwordSet&&<p className="mbl-mode" role="status"><strong>Mailbox password not entered</strong><span>Emails can be prepared but not sent until the mailbox owner enters the app password in Settings.</span></p>}
-  <p className="pz-caption">Preview each email, then Send or Discard it. Follow-ups to MBL go only Monday to Friday, 09:00 to 18:00 PKT{d.inWindow?' (now is within those hours)':' (now is outside those hours)'}. A failed email shows its error; press Send to try again.</p>
-  {waiting.length?table(waiting,true):<div className="accounts-empty"><h3>Nothing waiting</h3><p>New submission confirmations, follow-ups and weekly emails appear here.</p></div>}
+  <p className="pz-caption">Preview each email, then Send or Discard it. MBL gets at most one daily submission email (working days, only when something was submitted) and one weekly status email. A failed email shows its error; press Send to try again.</p>
+  {waiting.length?table(waiting,true):<div className="accounts-empty"><h3>Nothing waiting</h3><p>The daily submission email and the weekly status email appear here.</p></div>}
   <Button variant="neutral" aria-expanded={showSent} onClick={()=>setShowSent(v=>!v)}>{showSent?'Hide':'Show'} sent and discarded · last 60 days · {done.length}</Button>
   {showSent&&(done.length?table(done,false):<p className="pz-caption">No sent or discarded emails in the last 60 days.</p>)}
   {preview&&<EmailPreview id={preview} onClose={()=>setPreview(null)}/>}
@@ -299,7 +299,7 @@ function Summaries({post}:{post:<T>(p:string,b:unknown)=>Promise<T>}){
  if(!d)return <p role="status">Loading weekly summaries…</p>;
  return <section className="accounts-list-panel">
   <header className="accounts-panel-heading"><h2>Weekly summaries</h2><Button variant="primary" loading={busy==='make'} loadingLabel="Making the summary" onClick={()=>void run('make',()=>post('/summaries',{}),'Summary made for the 7 days to today.')}>Make it now</Button></header>
-  <p className="pz-caption">A summary is made every {weekdays[d.schedule.weekday]} at {d.schedule.time} PKT for the 7 days up to that day (if the server was off, at the next start, up to 6 days late). The weekly email is {d.schedule.emailEnabled?'on':'off'}{d.schedule.emailEnabled&&!d.schedule.contactsReady?', but has no recipients yet':''}.</p>
+  <p className="pz-caption">A summary is made every {weekdays[d.schedule.weekday]} at {d.schedule.time} PKT for the 7 days up to that day (on a weekend or listed holiday, the next working day; if the server was off, at the next start, up to 6 days late). It goes to MBL as the weekly status email, which is {d.schedule.emailEnabled?'on':'off'}{d.schedule.emailEnabled&&!d.schedule.contactsReady?', but has no recipients yet':''}.</p>
   <ActionError message={actionError}/>{message&&<p role="status">{message}</p>}
   {d.rows.length?<div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Week</th><th className="accounts-money">Submitted · PKR</th><th className="accounts-money">Received · PKR</th><th className="accounts-money">Pending balance · PKR</th><th>Email</th><th>Action</th></tr></thead><tbody>
    {d.rows.map((w:any,k:number)=><tr key={w.id}>
@@ -309,7 +309,7 @@ function Summaries({post}:{post:<T>(p:string,b:unknown)=>Promise<T>}){
     <td className="accounts-money"><FinancialValue value={w.totals.receivedTotal}/><small>{w.totals.paymentsCount} {w.totals.paymentsCount===1?'payment':'payments'}</small></td>
     <td className="accounts-money"><FinancialValue value={w.totals.pendingTotal}/><small>{w.totals.pendingCount} items · {w.totals.over30} over {mblHighlightDays} days</small></td>
     <td>{w.email?<EmailStatus e={w.email}/>:<span className="accounts-missing">Not emailed</span>}</td>
-    <td><div className="pz-action-row mbl-row-actions"><EvidencePreview url={`/api/mbl-invoices/summaries/${w.id}/pdf?view=1`} title={`Weekly summary ${w.week_end}`} filename={`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`} label="View"/><Button variant="secondary" disabled={!!busy} onClick={()=>void run('dl'+w.id,()=>downloadDepartmentFile(`/api/mbl-invoices/summaries/${w.id}/pdf`,`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`),'Download started.')}>Download</Button>{(!w.email||w.email.status==='discarded')&&<Button variant="neutral" loading={busy==='q'+w.id} loadingLabel="Adding to Outbox" disabled={!!busy} onClick={()=>void run('q'+w.id,()=>post(`/summaries/${w.id}/email`,{}),'The weekly email is waiting in the Outbox.')}>Email it</Button>}</div></td>
+    <td><div className="pz-action-row mbl-row-actions"><EvidencePreview url={`/api/mbl-invoices/summaries/${w.id}/pdf?view=1`} title={`Weekly summary ${w.week_end}`} filename={`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`} label="View"/><Button variant="secondary" disabled={!!busy} onClick={()=>void run('dl'+w.id,()=>downloadDepartmentFile(`/api/mbl-invoices/summaries/${w.id}/pdf`,`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`),'Download started.')}>Download</Button>{(!w.email||w.email.status==='discarded')&&<Button variant="neutral" loading={busy==='q'+w.id} loadingLabel="Adding to Outbox" disabled={!!busy} onClick={()=>void run('q'+w.id,()=>post(`/summaries/${w.id}/email`,{}),'The weekly status email is waiting in the Outbox.')}>Email it</Button>}</div></td>
    </tr>)}</tbody></table></div>:<div className="accounts-empty"><h3>No summaries yet</h3><p>The first one is made at the next scheduled time, or press Make it now.</p></div>}
  </section>;
 }
@@ -321,7 +321,7 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
  const [password,setPassword]=useState(''),[pwError,setPwError]=useState(''),[pwMessage,setPwMessage]=useState(''),[testTo,setTestTo]=useState(session.user.email),[testError,setTestError]=useState(''),[testMessage,setTestMessage]=useState('');
  useEffect(()=>{let live=true;api<any>('/mbl-invoices/settings').then(v=>{if(!live)return;setS(v);setF(formOf(v));}).catch(e=>{if(live)setError(errorText(e));});return()=>{live=false;};},[n]);
  const dirty=!!s&&!!f&&JSON.stringify(f)!==JSON.stringify(formOf(s));useUnsavedChanges(dirty||!!password);
- const body=useMemo(()=>f&&({version:s.version,mblTo:lines(f.mblTo),mblCc:lines(f.mblCc),internalCc:lines(f.internalCc),signature:f.signature,firstFollowUpDays:Number(f.firstFollowUpDays),followUpEveryDays:Number(f.followUpEveryDays),followUpsEnabled:f.followUpsEnabled,weeklyEnabled:f.weeklyEnabled,summaryWeekday:Number(f.summaryWeekday),summaryTime:f.summaryTime,sendMode:f.sendMode,deliveryMode:f.deliveryMode,senderName:f.senderName.trim(),senderAddress:f.senderAddress.trim(),smtpHost:f.smtpHost.trim(),smtpPort:Number(f.smtpPort),footerAddress:f.footerAddress,footerUan:f.footerUan}),[f,s]);
+ const body=useMemo(()=>f&&({version:s.version,mblTo:lines(f.mblTo),mblCc:lines(f.mblCc),internalCc:lines(f.internalCc),signature:f.signature,firstFollowUpDays:Number(f.firstFollowUpDays),weeklyEnabled:f.weeklyEnabled,digestEnabled:f.digestEnabled,digestTime:f.digestTime,holidays:lines(f.holidays),replyTo:f.replyTo.trim(),summaryWeekday:Number(f.summaryWeekday),summaryTime:f.summaryTime,sendMode:f.sendMode,deliveryMode:f.deliveryMode,senderName:f.senderName.trim(),senderAddress:f.senderAddress.trim(),smtpHost:f.smtpHost.trim(),smtpPort:Number(f.smtpPort),footerAddress:f.footerAddress,footerUan:f.footerUan}),[f,s]);
  if(error)return <p role="alert" className="form-error">{error}</p>;
  if(!s||!f)return <p role="status">Loading settings…</p>;
  const set=(k:string,v:unknown)=>setF((old:any)=>({...old,[k]:v}));
@@ -358,16 +358,19 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
    </div>
   </section>
   <section className="accounts-list-panel">
-   <header className="accounts-panel-heading"><h2>Follow-ups and weekly summary</h2></header>
-   <label className="mbl-check"><input type="checkbox" checked={f.followUpsEnabled} onChange={e=>set('followUpsEnabled',e.target.checked)}/> <span><strong>Make follow-up emails</strong><small>Monday to Friday, 09:00 to 18:00 PKT only. Skips invoice-pending, paused and paid items. Each follow-up replies in the invoice's email thread with the stamped copy attached.</small></span></label>
+   <header className="accounts-panel-heading"><h2>Emails to MBL</h2></header>
+   <p className="pz-caption">MBL gets at most two kinds of email, never one per invoice. Both go on working days only.</p>
+   {!s.contactsReady&&<p className="mbl-mode mbl-mode--live" role="status"><strong>No recipients yet</strong><span>{s.delivery_mode==='test'?'Add our internal CC list above and save: in Test mode emails go only there.':'Add the MBL To addresses above and save.'} Until then no emails are made.</span></p>}
+   <label className="mbl-check"><input type="checkbox" checked={f.digestEnabled} onChange={e=>set('digestEnabled',e.target.checked)}/> <span><strong>Daily submission email</strong><small>One email listing the invoices whose MBL stamp was recorded since the last one, with their stamped copies. Only on days something was submitted.</small></span></label>
    <div className="pz-form-grid">
-    <Field id="mbl-first" label="First follow-up after (days)"><input id="mbl-first" type="number" min={1} max={365} value={f.firstFollowUpDays} onChange={e=>set('firstFollowUpDays',e.target.value)}/></Field>
-    <Field id="mbl-every" label="Then every (days)"><input id="mbl-every" type="number" min={1} max={365} value={f.followUpEveryDays} onChange={e=>set('followUpEveryDays',e.target.value)}/></Field>
+    <Field id="mbl-digest-time" label="Daily email time (PKT)"><input id="mbl-digest-time" type="time" value={f.digestTime} onChange={e=>set('digestTime',e.target.value)}/></Field>
    </div>
-   <label className="mbl-check"><input type="checkbox" checked={f.weeklyEnabled} onChange={e=>set('weeklyEnabled',e.target.checked)}/> <span><strong>Email the weekly summary</strong><small>The summary PDF is made and kept every week either way.</small></span></label>
+   <label className="mbl-check"><input type="checkbox" checked={f.weeklyEnabled} onChange={e=>set('weeklyEnabled',e.target.checked)}/> <span><strong>Weekly status email</strong><small>One email with the weekly summary: what was submitted and received this week and every invoice still with MBL, oldest first. The summary PDF is made and kept every week either way.</small></span></label>
    <div className="pz-form-grid">
-    <Field id="mbl-day" label="Summary day"><select id="mbl-day" value={f.summaryWeekday} onChange={e=>set('summaryWeekday',e.target.value)}>{weekdays.map((d,k)=><option key={d} value={k}>{d}</option>)}</select></Field>
-    <Field id="mbl-time" label="Summary time (PKT)"><input id="mbl-time" type="time" value={f.summaryTime} onChange={e=>set('summaryTime',e.target.value)}/></Field>
+    <Field id="mbl-day" label="Weekly email day"><select id="mbl-day" value={f.summaryWeekday} onChange={e=>set('summaryWeekday',e.target.value)}>{weekdays.map((d,k)=><option key={d} value={k}>{d}</option>)}</select></Field>
+    <Field id="mbl-time" label="Weekly email time (PKT)"><input id="mbl-time" type="time" value={f.summaryTime} onChange={e=>set('summaryTime',e.target.value)}/></Field>
+    <Field id="mbl-first" label="Attach stamped copies after (days with MBL)" hint="Invoices with MBL this long or longer get their stamped copy attached."><input id="mbl-first" type="number" min={1} max={365} value={f.firstFollowUpDays} onChange={e=>set('firstFollowUpDays',e.target.value)}/></Field>
+    <Field id="mbl-holidays" label="Holidays" hint="One date per line, for example 2026-12-25. Emails due that day go on the next working day."><textarea id="mbl-holidays" rows={3} value={f.holidays} onChange={e=>set('holidays',e.target.value)}/></Field>
    </div>
   </section>
   <section className="accounts-list-panel">
@@ -375,6 +378,7 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
    <div className="pz-form-grid">
     <Field id="mbl-sender-name" label="Sender name"><input id="mbl-sender-name" value={f.senderName} onChange={e=>set('senderName',e.target.value)}/></Field>
     <Field id="mbl-sender" label="Sender mailbox" hint="Changing it removes the saved password."><input id="mbl-sender" type="email" value={f.senderAddress} onChange={e=>set('senderAddress',e.target.value)}/></Field>
+    <Field id="mbl-reply-to" label="Reply-To address" hint="If MBL replies, it reaches this Accounts person. Leave empty to use the sender mailbox."><input id="mbl-reply-to" type="email" value={f.replyTo} onChange={e=>set('replyTo',e.target.value)}/></Field>
     <Field id="mbl-host" label="SMTP server"><input id="mbl-host" value={f.smtpHost} onChange={e=>set('smtpHost',e.target.value)}/></Field>
     <Field id="mbl-port" label="SMTP port" hint="465 for Gmail."><input id="mbl-port" type="number" min={1} max={65535} value={f.smtpPort} onChange={e=>set('smtpPort',e.target.value)}/></Field>
     <Field id="mbl-signature" label="Email signature"><textarea id="mbl-signature" rows={3} value={f.signature} onChange={e=>set('signature',e.target.value)}/></Field>
@@ -383,10 +387,10 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
    </div>
   </section>
   {confirm&&<section className="accounts-list-panel mbl-warning" role="alert">
-   <h2>Follow-ups will start going to MBL</h2>
-   <p>{confirm.overdue.length?`${confirm.overdue.length} overdue follow-up${confirm.overdue.length===1?'':'s'} will be made at once (one per invoice), at the next Monday to Friday, 09:00 to 18:00 PKT.`:'No follow-ups are overdue right now.'}{confirm.waiting?` ${confirm.waiting} submission confirmation${confirm.waiting===1?' is':'s are'} already waiting in the Outbox and will be addressed to MBL.`:''} {f.sendMode==='review'?'In Review mode they wait in the Outbox until someone presses Send.':'In Auto mode they are sent without review.'}</p>
-   {confirm.overdue.length>0&&<div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Invoice</th><th>Branch / site</th><th>Submitted on</th><th className="accounts-money">Days with MBL</th></tr></thead><tbody>{confirm.overdue.map((o:any,k:number)=><tr key={o.id}><td>{k+1}</td><td>{o.invoiceNumber}</td><td>{o.branch||'Not entered'}</td><td>{displayDate(o.submittedOn)}</td><td className="accounts-money">{o.daysWithMbl}</td></tr>)}</tbody></table></div>}
-   <div className="pz-action-row"><Button variant="neutral" onClick={()=>setConfirm(undefined)}>Cancel</Button><Button variant="warning" loading={busy==='save'} loadingLabel="Saving" onClick={()=>void save(true)}>Save and start follow-ups</Button></div>
+   <h2>Emails will start going to MBL</h2>
+   <p>{f.weeklyEnabled?`The next weekly status email (${weekdays[Number(f.summaryWeekday)]} ${f.summaryTime} PKT) will list ${confirm.overdue.length} ${confirm.overdue.length===1?'invoice':'invoices'} still with MBL, ${confirm.overdue.filter((o:any)=>o.attached).length} with the stamped copy attached.`:'The weekly status email is off.'}{f.digestEnabled?` The next daily submission email will cover ${confirm.waiting} recently submitted ${confirm.waiting===1?'invoice':'invoices'}.`:''} {f.sendMode==='review'?'In Review mode each email waits in the Outbox until someone presses Send.':'In Auto mode they are sent without review.'}</p>
+   {confirm.overdue.length>0&&<div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Invoice</th><th>Branch / site</th><th>Submitted on</th><th className="accounts-money">Days with MBL</th><th>Stamped copy</th></tr></thead><tbody>{confirm.overdue.map((o:any,k:number)=><tr key={o.id}><td>{k+1}</td><td>{o.invoiceNumber}</td><td>{o.branch||'Not entered'}</td><td>{displayDate(o.submittedOn)}</td><td className="accounts-money">{o.daysWithMbl}</td><td>{o.attached?'Attached':'Not yet'}</td></tr>)}</tbody></table></div>}
+   <div className="pz-action-row"><Button variant="neutral" onClick={()=>setConfirm(undefined)}>Cancel</Button><Button variant="warning" loading={busy==='save'} loadingLabel="Saving" onClick={()=>void save(true)}>Save and start emails to MBL</Button></div>
   </section>}
   <div className="pz-action-row mbl-save"><Button variant="primary" disabled={!dirty} loading={busy==='save'} loadingLabel="Saving settings" onClick={()=>void save()}>Save settings</Button>{dirty&&<span className="pz-caption">Unsaved changes</span>}</div>
   <ActionError message={saveError}/>{message&&<p role="status">{message}</p>}
@@ -402,7 +406,7 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
   <ImportPanel post={post} onImported={onChanged}/>
  </section>;
 }
-function formOf(s:any){return {mblTo:s.mbl_to.join('\n'),mblCc:s.mbl_cc.join('\n'),internalCc:s.internal_cc.join('\n'),signature:s.signature,firstFollowUpDays:String(s.first_follow_up_days),followUpEveryDays:String(s.follow_up_every_days),followUpsEnabled:s.follow_ups_enabled,weeklyEnabled:s.weekly_enabled,summaryWeekday:String(s.summary_weekday),summaryTime:s.summary_time,sendMode:s.send_mode,deliveryMode:s.delivery_mode,senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:String(s.smtp_port),footerAddress:s.footer_address,footerUan:s.footer_uan};}
+function formOf(s:any){return {mblTo:s.mbl_to.join('\n'),mblCc:s.mbl_cc.join('\n'),internalCc:s.internal_cc.join('\n'),signature:s.signature,firstFollowUpDays:String(s.first_follow_up_days),weeklyEnabled:s.weekly_enabled,digestEnabled:s.digest_enabled,digestTime:s.digest_time,holidays:(s.holidays??[]).join('\n'),replyTo:s.reply_to??'',summaryWeekday:String(s.summary_weekday),summaryTime:s.summary_time,sendMode:s.send_mode,deliveryMode:s.delivery_mode,senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:String(s.smtp_port),footerAddress:s.footer_address,footerUan:s.footer_uan};}
 
 function ImportPanel({post,onImported}:{post:<T>(p:string,b:unknown)=>Promise<T>;onImported:()=>void}){
  const [csv,setCsv]=useState<File[]>([]),[files,setFiles]=useState<File[]>([]),[plan,setPlan]=useState<any>(),[busy,setBusy]=useState(''),[error,setError]=useState(''),[result,setResult]=useState('');

@@ -51,6 +51,8 @@
 .mbl-warning p{font-size:var(--pz-text-sm);line-height:1.6}
 .mbl-settings{display:grid;gap:var(--pz-space-5)}
 .mbl-settings textarea{width:100%;resize:vertical}
+/* A tall field (holidays, addresses) never stretches its neighbour in the row. */
+.mbl-settings .pz-form-grid{align-items:start}
 .mbl-save{position:static}
 .mbl-activity{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:var(--pz-text-sm)}
 .mbl-activity li{display:grid;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--pz-border)}

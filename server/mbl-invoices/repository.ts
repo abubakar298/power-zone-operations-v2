@@ -4,15 +4,16 @@ import {Decimal} from 'decimal.js';
 import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
-import {addDays,balance,daysWithMbl,followUpDecision,inFollowUpWindow,latestWeeklySlot,mblContactsReady,mblRecipients,mblStatus,mblSubject,pktDate,weeklyCatchUpMs,weeklySummary,weeklySummaryDue,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
-import {followUpEmail,logoCid,renderMblEmail,submissionEmail,testEmail,weeklyEmail,type EmailContent,type MblInvoiceRecord} from './email.js';
+import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblContactsReady,mblRecipients,mblStatus,pktDate,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
+import {digestEmail,logoCid,renderMblEmail,testEmail,weeklyEmail,type EmailContent} from './email.js';
 import {brandLogo,weeklySummaryPdf} from './summary-pdf.js';
 import {buildMime,newMessageId,smtpSend,type MimeAttachment} from './smtp.js';
 import {planImport,type ImportPlanRow} from './import.js';
 
 /** MBL invoice tracking (Accounts). Access: Admin, Management and Accounts.
  * Safety, as shipped: Review mode (nothing leaves until a person presses Send), Test delivery (internal CC only),
- * no MBL addresses, follow-up and weekly emails off. Passwords are sealed with MBL_EMAIL_SECRET_KEY and never returned. */
+ * no MBL addresses, daily and weekly emails off. MBL gets at most one daily "invoices submitted" email and one weekly
+ * status email (user decision, 1 December 2026), never one email per invoice. Passwords are sealed with MBL_EMAIL_SECRET_KEY and never returned. */
 export const mblRoles=['Admin','Management','Accounts'];
 export type MailTransport=(server:{host:string;port:number;username:string;password:string},from:string,recipients:string[],mime:string)=>Promise<string>;
 export const smtpTransport:MailTransport=(server,from,recipients,mime)=>smtpSend(server,from,recipients,mime);
@@ -35,8 +36,9 @@ const emails=z.array(z.email().max(254)).max(20);
 export const settingsSchema=z.object({
  version:z.number().int().positive(),
  mblTo:emails,mblCc:emails,internalCc:emails,signature:text(1000),
- firstFollowUpDays:z.number().int().min(1).max(365),followUpEveryDays:z.number().int().min(1).max(365),
- followUpsEnabled:z.boolean(),weeklyEnabled:z.boolean(),summaryWeekday:z.number().int().min(0).max(6),summaryTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+ firstFollowUpDays:z.number().int().min(1).max(365),followUpEveryDays:z.number().int().min(1).max(365).optional(),
+ followUpsEnabled:z.boolean().optional(),weeklyEnabled:z.boolean(),
+ digestEnabled:z.boolean(),digestTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),holidays:z.array(date).max(60),replyTo:z.union([z.literal(''),z.email().max(254)]),summaryWeekday:z.number().int().min(0).max(6),summaryTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
  sendMode:z.enum(['review','auto']),deliveryMode:z.enum(['test','live']),
  senderName:text(100).min(1).regex(/^[^\r\n"<>]+$/),senderAddress:z.email().max(254),
  smtpHost:z.string().trim().min(1).max(253).regex(/^[a-zA-Z0-9.-]+$/),smtpPort:z.number().int().min(1).max(65535),
@@ -47,7 +49,7 @@ export const passwordSchema=z.object({password:z.string().min(8).max(200)}).stri
 export const testEmailSchema=z.object({to:z.email().max(254)}).strict();
 export const importSchema=z.object({csv:z.string().min(1).max(2_000_000),dryRun:z.boolean()}).strict();
 
-type Settings=MblRecipientSettings&{version:number;signature:string;first_follow_up_days:number;follow_up_every_days:number;follow_ups_enabled:boolean;weekly_enabled:boolean;summary_weekday:number;summary_time:string;send_mode:'review'|'auto';sender_name:string;sender_address:string;smtp_host:string;smtp_port:number;smtp_password_sealed:string|null;password_set_at:Date|null;password_set_by:string|null;footer_address:string;footer_uan:string};
+type Settings=MblRecipientSettings&{version:number;signature:string;first_follow_up_days:number;follow_up_every_days:number;follow_ups_enabled:boolean;weekly_enabled:boolean;summary_weekday:number;summary_time:string;send_mode:'review'|'auto';sender_name:string;sender_address:string;smtp_host:string;smtp_port:number;smtp_password_sealed:string|null;password_set_at:Date|null;password_set_by:string|null;footer_address:string;footer_uan:string;digest_enabled:boolean;digest_time:string;holidays:string[];reply_to:string};
 type Db=Pool|PoolClient;
 const INVOICE_COLUMNS=`i.id,i.invoice_number,i.po_reference,i.branch,i.description,i.amount::text AS amount,i.issue_date::text AS issue_date,i.invoice_pending,i.submitted_on::text AS submitted_on,i.submitted_by,i.submission_method,i.paused,i.billing_row_id,i.version,i.created_at,i.updated_at`;
 const PAYMENT_COLUMNS=`p.id,p.invoice_id,p.received_on::text AS received_on,p.amount::text AS amount,p.tax_withheld::text AS tax_withheld,p.reference,p.note,p.entered_at,eu.display_name AS entered_by_name,(r.payment_id IS NOT NULL) AS removed,r.reason AS removal_reason,r.removed_at,ru.display_name AS removed_by_name`;
@@ -55,6 +57,8 @@ const brandOf=(s:Settings)=>({signature:s.signature,footerAddress:s.footer_addre
 const safeError=(e:unknown)=>String((e as Error)?.message??'Sending failed.').replace(/[\r\n]+/g,' ').slice(0,480);
 const interrupted='Sending was interrupted. Check the mailbox Sent folder before sending it again.';
 const MAX_AUTO_ATTEMPTS=3;
+// Gmail accepts 25 MB per email; base64 adds a third, so attachments stay under about 15 MB.
+const MAX_ATTACHMENT_BYTES=15*1024*1024;
 
 function sealSecret(value:string,secret:string){
  const key=createHash('sha256').update(secret).digest(),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
@@ -87,7 +91,7 @@ export class MblInvoicesRepository {
   return u as {role:string;display_name:string;email:string};
  }
  private async settingsRow(c:Db,lock=false):Promise<Settings>{
-  return (await c.query(`SELECT * FROM mbl_settings WHERE singleton${lock?' FOR UPDATE':''}`)).rows[0];
+  return (await c.query(`SELECT *,holidays::text[] AS holidays FROM mbl_settings WHERE singleton${lock?' FOR UPDATE':''}`)).rows[0];
  }
  private async log(c:Db,invoiceId:string|null,actor:string|null,action:string,detail:Record<string,unknown>={}){
   await c.query('INSERT INTO mbl_invoice_activity(invoice_id,action,detail,actor) VALUES($1,$2,$3,$4)',[invoiceId,action,JSON.stringify(detail),actor]);
@@ -115,7 +119,7 @@ export class MblInvoicesRepository {
   const summaries=(await this.pool.query('SELECT count(*)::int AS n FROM mbl_weekly_summaries')).rows[0].n;
   return {today,items,summaries,
    totals:{pending:open.reduce((n,i)=>i.balance==null?n:n.plus(i.balance),new Decimal(0)).toFixed(2),pendingCount:open.length,tbc:open.filter(i=>i.balance==null).length,over30:open.filter(i=>(i.daysWithMbl??0)>30).length,needsScan:items.filter(i=>i.submitted_on&&!i.stamped).length},
-   outbox,mode:{send:settings.send_mode,delivery:settings.delivery_mode,contactsReady:mblContactsReady(settings),followUps:settings.follow_ups_enabled,weekly:settings.weekly_enabled}};
+   outbox,mode:{send:settings.send_mode,delivery:settings.delivery_mode,contactsReady:mblContactsReady(settings),daily:settings.digest_enabled,weekly:settings.weekly_enabled}};
  }
  async detail(actor:string,id:string){
   await this.access(actor);
@@ -126,11 +130,18 @@ export class MblInvoicesRepository {
   const emails=(await this.pool.query(`SELECT e.id,e.kind,e.stage,e.mode,e.status,e.subject,e.to_addresses,e.cc_addresses,e.error,e.created_at,e.sent_at,u.display_name AS sent_by_name FROM mbl_email_log e LEFT JOIN users u ON u.id=e.sent_by WHERE e.invoice_id=$1 ORDER BY e.created_at DESC`,[id])).rows;
   const activity=(await this.pool.query(`SELECT a.id,a.action,a.detail,a.created_at,u.display_name AS actor_name FROM mbl_invoice_activity a LEFT JOIN users u ON u.id=a.actor WHERE a.invoice_id=$1 ORDER BY a.created_at DESC,a.id DESC`,[id])).rows;
   const settings=await this.settingsRow(this.pool);
-  const sentHistory=await this.followUpHistory(this.pool,id,settings.delivery_mode);
-  const next=followUpDecision(row,row.payments,sentHistory,{firstAfterDays:settings.first_follow_up_days,everyDays:settings.follow_up_every_days},this.now(),true);
-  // Follow-ups attach the stamped copy, so an item without its scan waits (for example one created from Billing).
-  const waiting=!row.invoice_pending&&row.submitted_on&&!row.stamped;
-  return {item:this.decorate(row,today),files,emails,activity,nextFollowUp:waiting?{reason:'Upload the stamped scan first',dueOn:next.dueOn??null}:next.due?{dueOn:next.dueOn,stage:next.stage}:{reason:next.reason,dueOn:next.dueOn??null}};
+  return {item:this.decorate(row,today),files,emails,activity,nextFollowUp:{reason:this.chasing(row,settings,today)}};
+ }
+ /** How the item appears in the emails to MBL (shown on its page). */
+ private chasing(row:any,s:Settings,today:string){
+  const status=mblStatus(row,row.payments);
+  if(status==='Invoice pending')return 'Invoice pending: not in the emails to MBL until the invoice is raised.';
+  if(status==='Paid')return 'Paid: no longer in the weekly status email.';
+  if(!row.submitted_on)return 'Not submitted yet.';
+  if(!row.stamped)return 'Upload the stamped scan first (Record submission). Until then it is not in the emails to MBL.';
+  if(row.paused)return 'Paused: listed in the weekly status email, but its stamped copy is not attached.';
+  const from=addDays(row.submitted_on,s.first_follow_up_days);
+  return today>=from?'In the weekly status email, with its stamped copy attached.':`In the weekly status email; its stamped copy is attached from ${from} (${s.first_follow_up_days} days after the stamp date).`;
  }
  private async checkBilling(actor:string,billingRowId:string|null|undefined){
   if(!billingRowId)return;
@@ -217,7 +228,7 @@ export class MblInvoicesRepository {
   if(!f)throw new HttpError(404,'File not found.');
   return f as {filename:string;media_type:string;content:Buffer;kind:string;invoice_number:string|null;branch:string};
  }
- /** "Record submission": the MBL stamp date and the stamped scan. Queues the submission confirmation. */
+ /** "Record submission": the MBL stamp date and the stamped scan. The invoice goes in the next daily email. */
  async recordSubmission(actor:string,id:string,input:z.infer<typeof submissionSchema>){
   const user=await this.access(actor);
   if(input.submittedOn>pktDate(this.now()))throw new HttpError(400,'The stamp date cannot be in the future.');
@@ -226,11 +237,9 @@ export class MblInvoicesRepository {
    const hasStamped=(await c.query(`SELECT 1 FROM mbl_invoice_files WHERE invoice_id=$1 AND kind='stamped'`,[id])).rowCount;
    if(!input.stamped&&!hasStamped)throw new HttpError(400,'Upload the scan of the stamped copy.');
    if(input.stamped)await this.saveFile(c,actor,id,'stamped',input.stamped);
-   await c.query(`UPDATE mbl_invoices SET submitted_on=$2,submitted_by=$3,submission_method=$4,version=version+1,updated_at=now(),updated_by=$5 WHERE id=$1`,[id,input.submittedOn,input.submittedBy||user.display_name,input.method,actor]);
+   await c.query(`UPDATE mbl_invoices SET submitted_on=$2,submitted_by=$3,submission_method=$4,submission_recorded_at=CASE WHEN invoice_pending THEN submission_recorded_at ELSE $6::timestamptz END,version=version+1,updated_at=now(),updated_by=$5 WHERE id=$1`,[id,input.submittedOn,input.submittedBy||user.display_name,input.method,actor,this.now()]);
    await this.log(c,id,actor,row.submitted_on?'Submission date changed':'Submission recorded',{submittedOn:input.submittedOn,previous:row.submitted_on,method:input.method});
-   let queued=false;
-   if(!row.invoice_pending){queued=await this.queueInvoiceEmail(c,id,'submission',null,actor);}
-   return {id,version:row.version+1,emailQueued:queued};
+   return {id,version:row.version+1,inDailyEmail:!row.invoice_pending};
   });
  }
  async setPaused(actor:string,id:string,input:z.infer<typeof pauseSchema>){
@@ -282,32 +291,11 @@ export class MblInvoicesRepository {
  }
 
  // ---------- Emails ----------
- private async followUpHistory(c:Db,invoiceId:string,mode:string){
-  const r=(await c.query(`SELECT count(*) FILTER (WHERE status IN('sent','test','discarded'))::int AS handled,
-   max(COALESCE(sent_at,discarded_at)) FILTER (WHERE status IN('sent','test','discarded')) AS last,
-   bool_or(status IN('queued','sending','failed')) AS waiting
-   FROM mbl_email_log WHERE invoice_id=$1 AND kind='follow-up' AND mode=$2`,[invoiceId,mode])).rows[0];
-  return {sentCount:r.handled,lastSentOn:r.last?pktDate(new Date(r.last)):null,waiting:!!r.waiting};
- }
- private async stampedFile(c:Db,invoiceId:string){
-  return (await c.query(`SELECT id,filename FROM mbl_invoice_files WHERE invoice_id=$1 AND kind='stamped' ORDER BY uploaded_at DESC LIMIT 1`,[invoiceId])).rows[0] as {id:string;filename:string}|undefined;
- }
- /** Queues one email for an item. The dedupe key (item, stage, mode) means the same email is never made twice. */
- private async queueInvoiceEmail(c:Db,invoiceId:string,kind:'submission'|'follow-up',stage:number|null,actor:string|null){
-  const settings=await this.settingsRow(c),mode=settings.delivery_mode;
-  const [row]=await this.invoiceRows(c,'WHERE i.id=$1',[invoiceId]);
-  const stamped=await this.stampedFile(c,invoiceId);
-  const content:EmailContent=kind==='submission'?submissionEmail(row as MblInvoiceRecord,stamped?.filename??null):followUpEmail(row as MblInvoiceRecord,row.payments,stage!,pktDate(this.now()),stamped?.filename??null);
-  const key=kind==='submission'?`submission:${invoiceId}:${row.submitted_on}:${mode}`:`follow-up:${invoiceId}:${stage}:${mode}`;
-  if(kind==='submission')await c.query(`UPDATE mbl_email_log SET status='discarded',discarded_at=$4,discarded_by=$2,error='Replaced: the submission date was changed.' WHERE invoice_id=$1 AND kind='submission' AND status IN('queued','failed') AND dedupe_key<>$3`,[invoiceId,actor,key,this.now()]);
-  return this.insertEmail(c,{invoiceId,summaryId:null,kind,stage,key,subject:mblSubject(row),content,attachments:stamped?[{type:'file',id:stamped.id}]:[],settings,actor});
- }
  private async insertEmail(c:Db,e:{invoiceId:string|null;summaryId:string|null;kind:string;stage:number|null;key:string;subject:string;content:EmailContent;attachments:{type:string;id:string}[];settings:Settings;actor:string|null}){
   const rendered=renderMblEmail(e.content,brandOf(e.settings)),rcpt=mblRecipients(e.settings);
   const r=await c.query(`INSERT INTO mbl_email_log(id,invoice_id,summary_id,kind,stage,mode,dedupe_key,to_addresses,cc_addresses,subject,html,text_body,attachments,message_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT(dedupe_key) DO NOTHING RETURNING id`,
    [randomUUID(),e.invoiceId,e.summaryId,e.kind,e.stage,e.settings.delivery_mode,e.key,rcpt.to,rcpt.cc,e.subject,rendered.html,rendered.text,JSON.stringify(e.attachments),newMessageId(e.settings.sender_address),e.actor]);
-  if(r.rowCount&&e.invoiceId)await this.log(c,e.invoiceId,e.actor,e.kind==='submission'?'Submission email queued':'Follow-up '+e.stage+' queued',{mode:e.settings.delivery_mode});
-  return !!r.rowCount;
+  return r.rows[0]?.id as string|undefined;
  }
  async outbox(actor:string){
   await this.access(actor);
@@ -364,7 +352,8 @@ export class MblInvoicesRepository {
   const claimed=(await this.pool.query(`UPDATE mbl_email_log SET status='sending',sending_at=now(),attempts=attempts+1 WHERE id=$1 AND status IN('queued','failed') RETURNING id`,[id])).rowCount;
   if(!claimed)throw new HttpError(409,'This email is already being sent.');
   try{
-   const thread=e.invoice_id?(await this.pool.query(`SELECT message_id,subject FROM mbl_email_log WHERE invoice_id=$1 AND mode=$2 AND status IN('sent','test') AND id<>$3 ORDER BY sent_at`,[e.invoice_id,e.mode,id])).rows:[];
+   // One conversation per item for older per-item emails; one each for the daily and the weekly email.
+   const thread=(e.invoice_id?(await this.pool.query(`SELECT message_id,subject FROM mbl_email_log WHERE invoice_id=$1 AND mode=$2 AND status IN('sent','test') AND id<>$3 ORDER BY sent_at`,[e.invoice_id,e.mode,id])):(await this.pool.query(`SELECT message_id,subject FROM mbl_email_log WHERE kind=$1 AND invoice_id IS NULL AND mode=$2 AND status IN('sent','test') AND id<>$3 ORDER BY sent_at`,[e.kind,e.mode,id]))).rows;
    const references=thread.map(t=>t.message_id),inReplyTo=references.at(-1)??null;
    const rootSubject=thread[0]?.subject?.replace(/^Re:\s*/i,'');
    const subject=rootSubject?`Re: ${rootSubject}`:e.subject;
@@ -375,11 +364,12 @@ export class MblInvoicesRepository {
     if(a.type==='file'){const f=(await this.pool.query('SELECT filename,media_type,content FROM mbl_invoice_files WHERE id=$1',[a.id])).rows[0];if(!f)throw new Error('An attachment is missing.');attachments.push({filename:f.filename,contentType:f.media_type,content:f.content});}
     else{const s=(await this.pool.query('SELECT week_start::text AS week_start,week_end::text AS week_end,pdf FROM mbl_weekly_summaries WHERE id=$1',[a.id])).rows[0];if(!s)throw new Error('The summary PDF is missing.');attachments.push({filename:`MBL weekly summary ${s.week_start} to ${s.week_end}.pdf`,contentType:'application/pdf',content:s.pdf});}
    }
-   const mime=buildMime({fromName:settings.sender_name,fromAddress:settings.sender_address,to:rcpt.to,cc:rcpt.cc,subject,messageId:e.message_id,inReplyTo,references,text:e.text_body,html:e.html,attachments,date:this.now()});
+   const mime=buildMime({fromName:settings.sender_name,fromAddress:settings.sender_address,to:rcpt.to,cc:rcpt.cc,subject,messageId:e.message_id,inReplyTo,references,text:e.text_body,html:e.html,attachments,date:this.now(),replyTo:settings.reply_to||null});
    await (this.options.transport??smtpTransport)({host:settings.smtp_host,port:settings.smtp_port,username:settings.sender_address,password},settings.sender_address,[...rcpt.to,...rcpt.cc],mime);
    await transaction(this.pool,async c=>{
     await c.query(`UPDATE mbl_email_log SET status=$2,sent_at=$9,sent_by=$3,error=NULL,subject=$4,in_reply_to=$5,reference_ids=$6,to_addresses=$7,cc_addresses=$8 WHERE id=$1`,[id,e.mode==='test'?'test':'sent',actor,subject,inReplyTo,references,rcpt.to,rcpt.cc,this.now()]);
     if(e.invoice_id)await this.log(c,e.invoice_id,actor,`${e.kind==='follow-up'?'Follow-up '+e.stage:'Submission email'} sent${e.mode==='test'?' (Test mode, internal only)':''}`,{automatic:!actor});
+    for(const item of (await c.query('SELECT invoice_id FROM mbl_email_items WHERE email_id=$1',[id])).rows)await this.log(c,item.invoice_id,actor,`In the ${e.kind==='digest'?'daily submission':'weekly status'} email sent${e.mode==='test'?' (Test mode, internal only)':''}`,{automatic:!actor});
    });
    return {id,status:e.mode==='test'?'test':'sent'};
   }catch(error){
@@ -399,29 +389,27 @@ export class MblInvoicesRepository {
  // ---------- Settings ----------
  async settings(actor:string){
   await this.access(actor);
-  const s=(await this.pool.query('SELECT s.*,u.display_name AS password_set_by_name FROM mbl_settings s LEFT JOIN users u ON u.id=s.password_set_by WHERE s.singleton')).rows[0];
+  const s=(await this.pool.query('SELECT s.*,s.holidays::text[] AS holidays,u.display_name AS password_set_by_name FROM mbl_settings s LEFT JOIN users u ON u.id=s.password_set_by WHERE s.singleton')).rows[0];
   const {smtp_password_sealed,...rest}=s;
   return {...rest,passwordSet:!!smtp_password_sealed,secretKeyReady:!!this.options.secretKey,contactsReady:mblContactsReady(s)};
  }
- /** Saves settings. Turning on live follow-ups asks first, listing how many overdue follow-ups will be queued at once. */
+ /** Saves settings. Starting Live emails to MBL asks first, listing what the first weekly status email will cover. */
  async saveSettings(actor:string,input:z.infer<typeof settingsSchema>){
   await this.access(actor);
   return transaction(this.pool,async c=>{
    const before=await this.settingsRow(c,true);
    if(before.version!==input.version)throw new HttpError(409,'Someone else changed the settings. Refresh and try again.');
-   const after={...before,mbl_to:input.mblTo,mbl_cc:input.mblCc,internal_cc:input.internalCc,delivery_mode:input.deliveryMode,follow_ups_enabled:input.followUpsEnabled,first_follow_up_days:input.firstFollowUpDays,follow_up_every_days:input.followUpEveryDays};
-   const liveBefore=before.delivery_mode==='live'&&before.follow_ups_enabled&&mblContactsReady(before);
-   const liveAfter=after.delivery_mode==='live'&&after.follow_ups_enabled&&mblContactsReady(after);
-   if(!liveBefore&&liveAfter&&!input.acknowledgeQueue){
-    const overdue=await this.overdueFollowUps(c,after);
-    return {saved:false,needsConfirmation:true,overdue,waiting:(await c.query(`SELECT count(*)::int AS n FROM mbl_email_log WHERE kind='submission' AND status IN('queued','failed')`)).rows[0].n};
+   const after={...before,mbl_to:input.mblTo,mbl_cc:input.mblCc,internal_cc:input.internalCc,delivery_mode:input.deliveryMode,weekly_enabled:input.weeklyEnabled,digest_enabled:input.digestEnabled,first_follow_up_days:input.firstFollowUpDays};
+   const live=(x:Settings)=>x.delivery_mode==='live'&&(x.weekly_enabled||x.digest_enabled)&&mblContactsReady(x);
+   if(!live(before)&&live(after)&&!input.acknowledgeQueue){
+    return {saved:false,needsConfirmation:true,...await this.goLivePreview(c,after)};
    }
    const senderChanged=before.sender_address.toLowerCase()!==input.senderAddress.toLowerCase();
-   await c.query(`UPDATE mbl_settings SET mbl_to=$1,mbl_cc=$2,internal_cc=$3,signature=$4,first_follow_up_days=$5,follow_up_every_days=$6,follow_ups_enabled=$7,weekly_enabled=$8,summary_weekday=$9,summary_time=$10,send_mode=$11,delivery_mode=$12,sender_name=$13,sender_address=$14,smtp_host=$15,smtp_port=$16,footer_address=$17,footer_uan=$18,
+   await c.query(`UPDATE mbl_settings SET mbl_to=$1,mbl_cc=$2,internal_cc=$3,signature=$4,first_follow_up_days=$5,follow_up_every_days=COALESCE($6,follow_up_every_days),follow_ups_enabled=COALESCE($7,follow_ups_enabled),weekly_enabled=$8,digest_enabled=$21,digest_time=$22,holidays=$23::date[],reply_to=$24,summary_weekday=$9,summary_time=$10,send_mode=$11,delivery_mode=$12,sender_name=$13,sender_address=$14,smtp_host=$15,smtp_port=$16,footer_address=$17,footer_uan=$18,
     smtp_password_sealed=CASE WHEN $19 THEN NULL ELSE smtp_password_sealed END,password_set_at=CASE WHEN $19 THEN NULL ELSE password_set_at END,password_set_by=CASE WHEN $19 THEN NULL ELSE password_set_by END,
     version=version+1,updated_at=now(),updated_by=$20 WHERE singleton`,
-    [input.mblTo,input.mblCc,input.internalCc,input.signature,input.firstFollowUpDays,input.followUpEveryDays,input.followUpsEnabled,input.weeklyEnabled,input.summaryWeekday,input.summaryTime,input.sendMode,input.deliveryMode,input.senderName,input.senderAddress,input.smtpHost,input.smtpPort,input.footerAddress,input.footerUan,senderChanged,actor]);
-   const changed=Object.entries({mblTo:[before.mbl_to,input.mblTo],mblCc:[before.mbl_cc,input.mblCc],internalCc:[before.internal_cc,input.internalCc],deliveryMode:[before.delivery_mode,input.deliveryMode],sendMode:[before.send_mode,input.sendMode],followUpsEnabled:[before.follow_ups_enabled,input.followUpsEnabled],weeklyEnabled:[before.weekly_enabled,input.weeklyEnabled],senderAddress:[before.sender_address,input.senderAddress]}).filter(([,v])=>JSON.stringify(v[0])!==JSON.stringify(v[1])).map(([k])=>k);
+    [input.mblTo,input.mblCc,input.internalCc,input.signature,input.firstFollowUpDays,input.followUpEveryDays??null,input.followUpsEnabled??null,input.weeklyEnabled,input.summaryWeekday,input.summaryTime,input.sendMode,input.deliveryMode,input.senderName,input.senderAddress,input.smtpHost,input.smtpPort,input.footerAddress,input.footerUan,senderChanged,actor,input.digestEnabled,input.digestTime,[...new Set(input.holidays)].sort(),input.replyTo]);
+   const changed=Object.entries({mblTo:[before.mbl_to,input.mblTo],mblCc:[before.mbl_cc,input.mblCc],internalCc:[before.internal_cc,input.internalCc],deliveryMode:[before.delivery_mode,input.deliveryMode],sendMode:[before.send_mode,input.sendMode],digestEnabled:[before.digest_enabled,input.digestEnabled],weeklyEnabled:[before.weekly_enabled,input.weeklyEnabled],replyTo:[before.reply_to,input.replyTo],senderAddress:[before.sender_address,input.senderAddress]}).filter(([,v])=>JSON.stringify(v[0])!==JSON.stringify(v[1])).map(([k])=>k);
    await this.log(c,null,actor,'Settings changed',{fields:changed,passwordCleared:senderChanged&&!!before.smtp_password_sealed});
    await this.readdressOutbox(c,actor,before.delivery_mode);
    return {saved:true,passwordCleared:senderChanged&&!!before.smtp_password_sealed};
@@ -431,7 +419,7 @@ export class MblInvoicesRepository {
  private async readdressOutbox(c:PoolClient,actor:string,previousMode:string){
   const s=await this.settingsRow(c),rcpt=mblRecipients(s);
   if(previousMode!==s.delivery_mode){
-   await c.query(`UPDATE mbl_email_log SET status='discarded',discarded_at=$2,discarded_by=$1,error='Delivery mode changed; automatic emails are made again for the new mode.' WHERE kind IN('follow-up','weekly') AND status IN('queued','failed')`,[actor,this.now()]);
+   await c.query(`UPDATE mbl_email_log SET status='discarded',discarded_at=$2,discarded_by=$1,error='Delivery mode changed; automatic emails are made again for the new mode.' WHERE kind IN('follow-up','weekly','digest') AND status IN('queued','failed')`,[actor,this.now()]);
    for(const e of (await c.query(`SELECT id,dedupe_key FROM mbl_email_log WHERE kind='submission' AND status IN('queued','failed')`)).rows){
     const key=e.dedupe_key.replace(/:(test|live)$/,':'+s.delivery_mode);
     const clash=(await c.query('SELECT 1 FROM mbl_email_log WHERE dedupe_key=$1',[key])).rowCount;
@@ -441,15 +429,13 @@ export class MblInvoicesRepository {
   }
   await c.query(`UPDATE mbl_email_log SET to_addresses=$1,cc_addresses=$2 WHERE kind<>'test' AND status IN('queued','failed') AND mode=$3`,[rcpt.to,rcpt.cc,s.delivery_mode]);
  }
- private async overdueFollowUps(c:Db,s:Settings){
-  const items=await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending AND NOT i.paused');
-  const out=[];
-  for(const i of items){
-   if(!i.stamped)continue;
-   const d=followUpDecision(i,i.payments,await this.followUpHistory(c,i.id,s.delivery_mode),{firstAfterDays:s.first_follow_up_days,everyDays:s.follow_up_every_days},this.now(),true);
-   if(d.due)out.push({id:i.id,invoiceNumber:i.invoice_number,branch:i.branch,submittedOn:i.submitted_on,daysWithMbl:daysWithMbl(i,i.payments,pktDate(this.now()))});
-  }
-  return out;
+ /** What the first Live emails will cover: unpaid items in the weekly status email, and items waiting for the daily email. */
+ private async goLivePreview(c:Db,s:Settings){
+  const today=pktDate(this.now());
+  const items=(await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending')).filter(i=>i.stamped&&mblStatus(i,i.payments)!=='Paid');
+  const overdue=items.map(i=>({id:i.id,invoiceNumber:i.invoice_number,branch:i.branch,submittedOn:i.submitted_on,daysWithMbl:daysWithMbl(i,i.payments,today),attached:!i.paused&&today>=addDays(i.submitted_on,s.first_follow_up_days)}));
+  const waiting=(await this.dailyItems(c,s)).length;
+  return {overdue,waiting};
  }
  async setPassword(actor:string,input:z.infer<typeof passwordSchema>){
   await this.access(actor);
@@ -477,7 +463,7 @@ export class MblInvoicesRepository {
   await this.pool.query(`INSERT INTO mbl_email_log(id,kind,mode,dedupe_key,to_addresses,subject,html,text_body,status,message_id,created_by,sending_at,attempts) VALUES($1,'test','test',$2,$3,$4,$5,$6,'sending',$7,$8,now(),1)`,[id,'test:'+id,[input.to],'Test email from MBL invoice tracking',content.html,content.text,messageId,actor]);
   try{
    const logo=brandLogo();
-   const mime=buildMime({fromName:s.sender_name,fromAddress:s.sender_address,to:[input.to],cc:[],subject:'Test email from MBL invoice tracking',messageId,text:content.text,html:content.html,attachments:logo?[{filename:'power-zone-logo.png',contentType:'image/png',content:logo,inlineId:logoCid}]:[],date:this.now()});
+   const mime=buildMime({fromName:s.sender_name,fromAddress:s.sender_address,to:[input.to],cc:[],replyTo:s.reply_to||null,subject:'Test email from MBL invoice tracking',messageId,text:content.text,html:content.html,attachments:logo?[{filename:'power-zone-logo.png',contentType:'image/png',content:logo,inlineId:logoCid}]:[],date:this.now()});
    await (this.options.transport??smtpTransport)({host:s.smtp_host,port:s.smtp_port,username:s.sender_address,password},s.sender_address,[input.to],mime);
    await this.pool.query(`UPDATE mbl_email_log SET status='test',sent_at=now(),sent_by=$2 WHERE id=$1`,[id,actor]);
    return {sent:true};
@@ -535,13 +521,46 @@ export class MblInvoicesRepository {
   });
  }
  private async queueWeekly(c:Db,w:{id:string;week_start:string;week_end:string},s:Settings,actor:string|null,key:string){
-  const data=await this.weeklyData(c,w.week_start,w.week_end);
-  return this.insertEmail(c,{invoiceId:null,summaryId:w.id,kind:'weekly',stage:null,key,subject:`MBL invoices | Weekly summary | ${w.week_start} to ${w.week_end}`,content:weeklyEmail(data,`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`),attachments:[{type:'summary',id:w.id}],settings:s,actor});
+  const data=await this.weeklyData(c,w.week_start,w.week_end),today=pktDate(this.now());
+  // Stamped copies only for raised, unpaused items with MBL for the configured number of days, oldest first.
+  const chased=data.pending.rows.filter(r=>!r.invoice.invoice_pending&&!r.invoice.paused&&today>=addDays(r.invoice.submitted_on!,s.first_follow_up_days)).map(r=>r.invoice.id);
+  const files=await this.stampedCopies(c,chased);
+  const pdf=`MBL weekly summary ${w.week_start} to ${w.week_end}.pdf`;
+  const note=`Attached: the weekly summary (${pdf})${files.attached.length?` and our MBL-stamped copies of the ${files.attached.length} ${files.attached.length===1?'invoice':'invoices'} with MBL for ${s.first_follow_up_days} days or more`:''}.${files.left?` ${files.left} more stamped ${files.left===1?'copy is':'copies are'} available on request.`:''}`;
+  const id=await this.insertEmail(c,{invoiceId:null,summaryId:w.id,kind:'weekly',stage:null,key,subject:'Power Zone invoices with MBL | Weekly status',content:weeklyEmail(data,note),attachments:[{type:'summary',id:w.id},...files.attached.map(f=>({type:'file',id:f.id}))],settings:s,actor});
+  if(id)for(const f of files.attached)await c.query('INSERT INTO mbl_email_items(email_id,invoice_id,submitted_on) SELECT $1,id,submitted_on FROM mbl_invoices WHERE id=$2',[id,f.invoice_id]);
+  return id;
+ }
+ /** The newest stamped scan of each item, in the given order, within a size that every mailbox accepts. */
+ private async stampedCopies(c:Db,invoiceIds:string[]){
+  if(!invoiceIds.length)return {attached:[] as {id:string;invoice_id:string}[],left:0};
+  const files=(await c.query(`SELECT DISTINCT ON(invoice_id) id,invoice_id,octet_length(content) AS size FROM mbl_invoice_files WHERE kind='stamped' AND invoice_id=ANY($1::uuid[]) ORDER BY invoice_id,uploaded_at DESC`,[invoiceIds])).rows;
+  const ordered=invoiceIds.map(id=>files.find(f=>f.invoice_id===id)).filter(Boolean) as {id:string;invoice_id:string;size:number}[];
+  const attached:{id:string;invoice_id:string}[]=[];let total=0;
+  for(const f of ordered){if(total+Number(f.size)>MAX_ATTACHMENT_BYTES)break;total+=Number(f.size);attached.push({id:f.id,invoice_id:f.invoice_id});}
+  return {attached,left:ordered.length-attached.length};
+ }
+ /** Items for the daily email: submission recorded in the last 7 days with its stamped scan, not yet in a daily email of this mode. */
+ private async dailyItems(c:Db,s:Settings){
+  return (await c.query(`SELECT i.id,i.invoice_number,i.po_reference,i.branch,i.description,i.amount::text AS amount,i.submitted_on::text AS submitted_on FROM mbl_invoices i
+   WHERE NOT i.invoice_pending AND i.submitted_on IS NOT NULL AND i.submission_recorded_at>$2::timestamptz-interval '7 days'
+    AND EXISTS(SELECT 1 FROM mbl_invoice_files f WHERE f.invoice_id=i.id AND f.kind='stamped')
+    AND NOT EXISTS(SELECT 1 FROM mbl_email_items x JOIN mbl_email_log e ON e.id=x.email_id WHERE x.invoice_id=i.id AND x.submitted_on=i.submitted_on AND e.kind='digest' AND e.mode=$1 AND NOT(e.status='discarded' AND e.error IS NOT NULL))
+   ORDER BY i.submitted_on,i.invoice_number`,[s.delivery_mode,this.now()])).rows;
+ }
+ private async queueDaily(c:Db,s:Settings,date:string){
+  const rows=await this.dailyItems(c,s);
+  if(!rows.length)return undefined;
+  const files=await this.stampedCopies(c,rows.map(r=>r.id));
+  const note=`Attached: our MBL-stamped ${files.attached.length===1?'copy':'copies'} of ${files.attached.length===rows.length?'these invoices':`${files.attached.length} of these invoices; the rest are available on request`}.`;
+  const id=await this.insertEmail(c,{invoiceId:null,summaryId:null,kind:'digest',stage:null,key:`digest:${date}:${s.delivery_mode}`,subject:'Power Zone invoices submitted to MBL',content:digestEmail(rows,date,note),attachments:files.attached.map(f=>({type:'file',id:f.id})),settings:s,actor:null});
+  if(id)for(const r of rows){await c.query('INSERT INTO mbl_email_items(email_id,invoice_id,submitted_on) VALUES($1,$2,$3)',[id,r.id,r.submitted_on]);await this.log(c,r.id,null,'In the daily submission email (Outbox)',{date,mode:s.delivery_mode});}
+  return id;
  }
 
  // ---------- Background sweep ----------
- /** One sweep, serialised across app instances: interrupted sends, the weekly summary (with catch-up),
-  * due follow-ups, then — only in Auto mode — sending. In Review mode nothing is sent here. */
+ /** One sweep, serialised across app instances: interrupted sends, the weekly status email (with catch-up),
+  * the daily submission email, then — only in Auto mode — sending. In Review mode nothing is sent here. */
  async sweep(){
   const c=await this.pool.connect();let locked=false;
   try{
@@ -550,23 +569,20 @@ export class MblInvoicesRepository {
    const now=this.now();
    await c.query(`UPDATE mbl_email_log SET status='failed',error=$1,attempts=GREATEST(attempts,$2) WHERE status='sending' AND sending_at<now()-interval '10 minutes'`,[interrupted,MAX_AUTO_ATTEMPTS]);
    const s=await this.settingsRow(c);
-   // Weekly summary: made every week and kept; the email only when switched on and someone safe can receive it.
+   // Weekly status: the summary PDF is made every week and kept; the email when switched on and someone safe can receive it.
+   const holidays=s.holidays??[];
    const automatic=new Set<string>((await c.query(`SELECT week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end>=$1::date-14`,[pktDate(now)])).rows.map(r=>r.week_end));
-   const due=weeklySummaryDue(now,s.summary_weekday,s.summary_time,automatic);
+   const due=weeklyStatusDue(now,s.summary_weekday,s.summary_time,holidays,automatic);
    if(due)await this.makeSummary(c,due.weekStart,due.weekEnd,true,null);
-   const slot=latestWeeklySlot(now,s.summary_weekday,s.summary_time);
-   if(s.weekly_enabled&&mblContactsReady(s)&&now.getTime()-slot.at.getTime()<=weeklyCatchUpMs){
-    const w=(await c.query(`SELECT id,week_start::text AS week_start,week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end=$1`,[slot.weekEnd])).rows[0];
+   const current=weeklyStatusDue(now,s.summary_weekday,s.summary_time,holidays,new Set());
+   if(current&&s.weekly_enabled&&mblContactsReady(s)){
+    const w=(await c.query(`SELECT id,week_start::text AS week_start,week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end=$1`,[current.weekEnd])).rows[0];
     if(w)await this.queueWeekly(c,w,s,null,`weekly:${w.week_end}:${s.delivery_mode}`);
    }
-   let followUps=0;
-   if(s.follow_ups_enabled&&mblContactsReady(s)&&inFollowUpWindow(now)){
-    for(const i of await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending AND NOT i.paused')){
-     if(!i.stamped)continue;
-     const d=followUpDecision(i,i.payments,await this.followUpHistory(c,i.id,s.delivery_mode),{firstAfterDays:s.first_follow_up_days,everyDays:s.follow_up_every_days},now);
-     if(d.due&&await this.queueInvoiceEmail(c,i.id,'follow-up',d.stage,null))followUps++;
-    }
-   }
+   // Daily email: once a working day from its time, only when something was submitted.
+   const day=dailyEmailDue(now,s.digest_time,holidays);
+   let daily=false;
+   if(day&&s.digest_enabled&&mblContactsReady(s))daily=!!await this.queueDaily(c,s,day);
    let sent=0,failed=0;
    if(s.send_mode==='auto'&&s.smtp_password_sealed&&this.options.secretKey){
     const ready=(await c.query(`SELECT id,kind FROM mbl_email_log WHERE mode=$1 AND kind<>'test' AND (status='queued' OR (status='failed' AND attempts<$2)) AND next_attempt_at<=now() ORDER BY created_at LIMIT 10`,[s.delivery_mode,MAX_AUTO_ATTEMPTS])).rows;
@@ -575,7 +591,7 @@ export class MblInvoicesRepository {
      try{await this.deliver(e.id,null);sent++;}catch{failed++;}
     }
    }
-   return {summary:due?.weekEnd??null,followUps,sent,failed};
+   return {summary:due?.weekEnd??null,daily,sent,failed};
   }finally{
    if(locked)await c.query("SELECT pg_advisory_unlock(hashtext('mbl-invoice-email-worker'))").catch(()=>{});
    c.release();

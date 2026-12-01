@@ -105,7 +105,7 @@ export async function smtpSend(options:SmtpOptions,from:string,recipients:string
 export interface MimeAttachment {filename:string;contentType:string;content:Buffer;inlineId?:string}
 export interface MimeMessage {
  fromName:string;fromAddress:string;to:string[];cc:string[];subject:string;
- messageId:string;inReplyTo?:string|null;references?:string[];date?:Date;
+ messageId:string;inReplyTo?:string|null;references?:string[];date?:Date;replyTo?:string|null;
  text:string;html:string;attachments?:MimeAttachment[];
 }
 const ascii=(v:string)=>/^[\x20-\x7e]*$/.test(v);
@@ -132,6 +132,7 @@ export function buildMime(m:MimeMessage){
   `From: ${quoteName(m.fromName)} <${clean(m.fromAddress)}>`,
   `To: ${m.to.map(clean).join(', ')}`,
   ...(m.cc.length?[`Cc: ${m.cc.map(clean).join(', ')}`]:[]),
+  ...(m.replyTo?[`Reply-To: ${clean(m.replyTo)}`]:[]),
   `Subject: ${encodeHeader(m.subject)}`,
   `Date: ${(m.date??new Date()).toUTCString().replace('GMT','+0000')}`,
   `Message-ID: ${clean(m.messageId)}`,

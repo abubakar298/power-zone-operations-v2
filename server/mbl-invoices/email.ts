@@ -1,4 +1,5 @@
-import {balance,daysWithMbl,displayDate,mblHighlightDays,mblStatus,pkr,received,type MblPaymentLike,type WeeklySummaryData} from '../../shared/mbl-invoices.js';
+import {Decimal} from 'decimal.js';
+import {displayDate,mblHighlightDays,pkr,type WeeklySummaryData} from '../../shared/mbl-invoices.js';
 
 /** Notify-only emails to MBL, in Power Zone colours (red #EA353C, blue #3F4496, charcoal #393939).
  * Owner rules: no buttons or links, no "please confirm", and no bank or payment details of any kind. */
@@ -31,50 +32,35 @@ ${content.attachmentNote?`<tr><td style="padding:14px 24px 0"><p style="margin:0
  return {html,text};
 }
 
-export interface MblInvoiceRecord {
- id:string;invoice_number:string|null;po_reference:string;branch:string;description:string;amount:string|null;
- issue_date:string|null;invoice_pending:boolean;submitted_on:string|null;submission_method:string;paused:boolean;
-}
-const detailRows=(i:MblInvoiceRecord)=>[
- ['Invoice number',i.invoice_number??'TBC'],['PO / reference',i.po_reference||'Not entered'],['Branch / site',i.branch||'Not entered'],
- ...(i.description?[['Description',i.description]]:[]),['Invoice date',displayDate(i.issue_date)],['Submitted on (MBL stamp date)',displayDate(i.submitted_on)],['How submitted',i.submission_method],
-];
-
-export function submissionEmail(i:MblInvoiceRecord,stampedFilename:string|null):EmailContent{
+/** Daily email: every invoice whose MBL stamp was recorded since the last one, in one table, with the stamped copies. */
+export interface DigestRow {invoice_number:string|null;po_reference:string;branch:string;description:string;amount:string|null;submitted_on:string|null}
+export function digestEmail(rows:DigestRow[],date:string,attachmentNote:string):EmailContent{
+ const total=rows.reduce((n,r)=>r.amount==null?n:n.plus(r.amount),new Decimal(0));
  return {
-  title:`Invoice ${i.invoice_number} submitted to MBL`,
-  intro:['Dear Sir / Madam,',`This is to record that Power Zone invoice ${i.invoice_number} for PKR ${pkr(i.amount)} was submitted to MBL on ${displayDate(i.submitted_on)} (${i.submission_method.toLowerCase()}). The MBL stamp date on our copy is the submission date.`,'This note is for your records.'],
-  figures:[{label:'Invoice amount (PKR)',value:pkr(i.amount)},{label:'Submitted on',value:displayDate(i.submitted_on)},{label:'PO / reference',value:i.po_reference||'Not entered'}],
-  tableTitle:'Invoice details',table:{head:['Detail','Value'],rows:detailRows(i)},
-  attachmentNote:stampedFilename?`Attached: our copy of the invoice with the MBL stamp (${stampedFilename}).`:undefined,
+  title:`Invoices submitted to MBL: ${displayDate(date)}`,
+  intro:['Dear Sir / Madam,',`For your records, these Power Zone invoices were submitted to MBL. The MBL stamp date on our copy is the submission date.`],
+  figures:[{label:'Invoices',value:String(rows.length)},{label:'Total amount (PKR)',value:pkr(total.toFixed(2))}],
+  tableTitle:'Invoices',
+  table:{head:['SR#','Invoice','PO / reference','Branch / site','Submitted on','Amount (PKR)'],right:[5],
+   rows:rows.map((r,n)=>[String(n+1),r.invoice_number??'TBC',r.po_reference||'Not entered',[r.branch,r.description].filter(Boolean).join(' - ')||'Not entered',displayDate(r.submitted_on),pkr(r.amount)])},
+  attachmentNote,
  };
 }
-export function followUpEmail(i:MblInvoiceRecord,payments:MblPaymentLike[],stage:number,today:string,stampedFilename:string|null):EmailContent{
- const days=daysWithMbl(i,payments,today)??0,bal=balance(i,payments),paid=received(payments),part=mblStatus(i,payments)==='Part paid';
- return {
-  title:`Invoice ${i.invoice_number}: ${days} days with MBL`,
-  intro:['Dear Sir / Madam,',`Power Zone invoice ${i.invoice_number} for PKR ${pkr(i.amount)} was submitted to MBL on ${displayDate(i.submitted_on)} and has now been with MBL for ${days} days.`,
-   ...(part?[`PKR ${pkr(paid.toFixed(2))} has been received against it so far; the remaining balance is PKR ${pkr(bal)}.`]:[]),
-   'This is status update '+stage+' for this invoice, for your records.'],
-  figures:[{label:'Invoice amount (PKR)',value:pkr(i.amount)},{label:'Days with MBL',value:String(days),alert:days>mblHighlightDays},{label:'Balance (PKR)',value:pkr(bal)}],
-  tableTitle:'Invoice details',table:{head:['Detail','Value'],rows:detailRows(i)},
-  attachmentNote:stampedFilename?`Attached again for reference: our copy of the invoice with the MBL stamp (${stampedFilename}).`:undefined,
- };
-}
-export function weeklyEmail(s:WeeklySummaryData,pdfFilename:string):EmailContent{
+/** Weekly status email: the one regular email about everything still with MBL (replaces per-invoice follow-ups). */
+export function weeklyEmail(s:WeeklySummaryData,attachmentNote:string):EmailContent{
  const rows=s.pending.rows;
  return {
-  title:`Weekly summary: ${displayDate(s.weekStart)} to ${displayDate(s.weekEnd)}`,
-  intro:['Dear Sir / Madam,',`Here is the weekly summary of Power Zone invoices with MBL for the 7 days to ${displayDate(s.weekEnd)}.`],
+  title:`Weekly status: invoices with MBL, ${displayDate(s.weekStart)} to ${displayDate(s.weekEnd)}`,
+  intro:['Dear Sir / Madam,',`Here is this week's status of Power Zone invoices with MBL, up to ${displayDate(s.weekEnd)}. Days with MBL are counted from the MBL stamp date on our copy.`],
   figures:[
    {label:'Submitted to MBL this week',value:`PKR ${pkr(s.submitted.total)}`,note:`${s.submitted.count} ${s.submitted.count===1?'item':'items'}${s.submitted.tbc?`, ${s.submitted.tbc} amount TBC`:''}`},
    {label:'Payments received this week',value:`PKR ${pkr(s.payments.total)}`,note:`${s.payments.count} ${s.payments.count===1?'payment':'payments'}`},
    {label:'Total pending balance',value:`PKR ${pkr(s.pending.total)}`,note:`${s.pending.count} items${s.pending.tbc?`, ${s.pending.tbc} TBC`:''}, ${s.pending.over30} over ${mblHighlightDays} days`,alert:s.pending.over30>0},
   ],
-  tableTitle:'Items with MBL',
+  tableTitle:'Invoices with MBL, oldest first',
   table:{head:['SR#','Invoice','Branch / site','Submitted on','Days with MBL','Balance (PKR)'],right:[4,5],alertRows:rows.map((r,n)=>r.days>mblHighlightDays?n:-1).filter(n=>n>=0),
    rows:rows.map((r,n)=>[String(n+1),r.invoice.invoice_number??'Invoice pending',r.invoice.branch||'Not entered',displayDate(r.invoice.submitted_on),String(r.days),pkr(r.balance)])},
-  attachmentNote:`The full summary is attached as a PDF (${pdfFilename}).`,
+  attachmentNote,
  };
 }
 export function testEmail(senderAddress:string):EmailContent{
