@@ -4,6 +4,7 @@ import {equalSecrets} from '../auth/crypto.js';
 import {HttpError} from '../http/errors.js';
 import {fileSchema,movementSchema,commandSchema,vendorSchema,targetsSchema,batchSchema,batchDeleteSchema} from './schema.js';
 import {OperationsBoardRepository} from './repository.js';
+import {intimationSchema,clearIntimationSchema} from './intimations.js';
 export function operationsBoardHttp(repo:OperationsBoardRepository,requireSession:RequestHandler){
  const r=Router();r.use(requireSession);
  r.use((req,_res,next)=>{if(req.method!=='GET'&&!equalSecrets(req.get('X-CSRF-Token')??'',req.authSession!.csrfToken))throw new HttpError(403,'Refresh and try again.');next();});
@@ -26,6 +27,9 @@ export function operationsBoardHttp(repo:OperationsBoardRepository,requireSessio
  r.get('/sites/:id/local-purchases',async(req,res)=>{res.json(await repo.localPurchases(req.authSession!.user.id,siteId(req.params.id)));});
  r.post('/sites/:id/local-purchases',json({limit:'128kb'}),async(req,res)=>res.json(await repo.saveLocalPurchases(req.authSession!.user.id,siteId(req.params.id),req.body)));
  r.get('/sites/:id/history',async(req,res)=>res.json(await repo.history(req.authSession!.user.id,siteId(req.params.id),req.query.before===undefined?undefined:parse(z.coerce.number().int().positive(),req.query.before))));
+ r.get('/sites/:id/intimations',async(req,res)=>res.json(await repo.intimations(req.authSession!.user.id,siteId(req.params.id))));
+ r.post('/sites/:id/intimations',json({limit:'16kb'}),async(req,res)=>res.status(201).json(await repo.recordIntimation(req.authSession!.user.id,siteId(req.params.id),parse(intimationSchema,req.body))));
+ r.post('/sites/:id/intimations/:intimationId/clear',json({limit:'16kb'}),async(req,res)=>res.json(await repo.clearIntimation(req.authSession!.user.id,siteId(req.params.id),parse(z.uuid(),req.params.intimationId),parse(clearIntimationSchema,req.body))));
  r.get('/sites/:id',async(req,res)=>res.json(await repo.site(req.authSession!.user.id,siteId(req.params.id))));
  r.post('/sites/:id/files',async(req,_res,next)=>{await repo.site(req.authSession!.user.id,siteId(req.params.id));next();},json({limit:'36mb'}),async(req,res)=>res.status(201).json(await repo.upload(req.authSession!.user.id,siteId(req.params.id),parse(fileSchema,req.body))));
  r.get('/sites/:id/files/:fileId',async(req,res)=>{
