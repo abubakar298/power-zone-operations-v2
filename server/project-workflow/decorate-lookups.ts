@@ -18,6 +18,7 @@ export type DecorateLookups={
   readyGroupCount(packageId:unknown):Promise<any>;
   surveyPackage(packageId:unknown):Promise<any>;
   references(recordId:unknown):Promise<any[]>;
+  ipoRevisionPending(recordId:unknown):Promise<any>;
 };
 
 // Each query is written once with $KEY standing for the looked-up value, so the
@@ -34,6 +35,8 @@ export const decorateLookupSql={
   readyGroupCount:{key:'text',sql:"SELECT count(*) AS n FROM project_workflow_records WHERE stage='approved_dispatch' AND data->>'ublSurveyPackageId'=$KEY AND COALESCE(data->>'readySendUnbound','false')<>'true'"},
   surveyPackage:{key:'uuid',sql:"SELECT jsonb_array_length(snapshot->'sites') AS n FROM ubl_survey_review_packages WHERE id=$KEY"},
   references:{key:'uuid',sql:"SELECT number FROM project_workflow_documents WHERE record_id=$KEY"},
+  // An IPO revision waiting for Management: its revised quotation is submitted, or its proposed IPO is prepared, and nothing is decided yet.
+  ipoRevisionPending:{key:'uuid',sql:"SELECT q.id FROM ipo_revision_requests q WHERE q.record_id=$KEY AND NOT EXISTS(SELECT 1 FROM ipo_revision_proposals p JOIN ipo_revision_decisions d ON d.proposal_id=p.id WHERE p.request_id=q.id) AND (EXISTS(SELECT 1 FROM ipo_revision_proposals p WHERE p.request_id=q.id) OR (SELECT e.kind FROM quotation_revision_links l JOIN coordination_events e ON e.quotation_id=l.quotation_id WHERE l.request_id=q.quotation_revision_request_id ORDER BY e.created_at DESC,e.id DESC LIMIT 1)='Submitted') LIMIT 1"},
 } satisfies Record<string,Lookup>;
 export const todaySql="SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD') AS today";
 
@@ -58,6 +61,7 @@ function fromRows(direct:(name:Name,key:unknown)=>Promise<any[]>,today:()=>Promi
     readyGroupCount:first('readyGroupCount'),
     surveyPackage:first('surveyPackage'),
     references:key=>direct('references',key),
+    ipoRevisionPending:first('ipoRevisionPending'),
   };
 }
 
