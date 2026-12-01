@@ -41,7 +41,24 @@ const background = () => Date.now() - lastInput > 10_000;
 let principalId:string|undefined;
 export function resetApiPrincipal(){principalId=undefined;}
 function accountChanged(){resetApiPrincipal();if(typeof window!=="undefined")window.dispatchEvent(new Event('pz:account-changed'));}
-export async function api<T>(
+// Double-click guard for every save: while a POST is on its way, the same POST (same address and same
+// content) is not sent again; the second click gets the first one's answer. A later click, after the
+// first has finished, is sent normally.
+const inFlight = new Map<string, Promise<unknown>>();
+export function api<T>(
+  path: string,
+  options?: { body: unknown; csrf?: string },
+): Promise<T> {
+  if (!options) return send<T>(path);
+  let key: string;
+  try { key = path + "\n" + JSON.stringify(options.body); } catch { return send<T>(path, options); }
+  const running = inFlight.get(key);
+  if (running) return running as Promise<T>;
+  const request = send<T>(path, options).finally(() => { inFlight.delete(key); });
+  inFlight.set(key, request);
+  return request;
+}
+async function send<T>(
   path: string,
   options?: { body: unknown; csrf?: string },
 ): Promise<T> {

@@ -13,7 +13,9 @@ import {
   confirmLeaveWorkspace,
   useUnsavedChanges,
 } from "../hooks/useUnsavedChanges.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { showActionDone } from "../action-feedback.js";
+import { ActionDonePanel } from "../components/ActionDonePanel.js";
 import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
@@ -65,6 +67,10 @@ export function CniProposals({
   const [editing, setEditing] = useState<{ id: string; version: number }>();
   const [editingReview, setEditingReview] = useState(false);
   const [recordingApproval,setRecordingApproval]=useState(false);
+  const [saved, setSaved] = useState<{ number: string; message: string }>();
+  const saveKey = useRef<string|undefined>(undefined);
+  // From a reviewed survey the customer and site code are the survey's own and cannot change.
+  const fromSurveyLocked = !editing && !!initialContext?.workflowRecordId;
   const management = ["Admin", "Management"].includes(session.user.role);
   const load = async () => setRows((await api<any>("/cni")).proposals);
   useEffect(() => {
@@ -84,6 +90,7 @@ export function CniProposals({
     const version = proposal.versions[0];
     const snapshot = version.snapshot;
     setEditingReview(true);
+    setSaved(undefined);
     setEditing({ id: proposal.id, version: version.version });
     setCustomerId(String(snapshot.customer.id));
     setSearch(snapshot.customer.name);
@@ -123,6 +130,7 @@ export function CniProposals({
     setQuantity("1");
     setDiscount("0");
     setDetail(undefined);
+    setSaved(undefined);
   };
   const current = detail?.versions[0];
   const action =
@@ -159,20 +167,27 @@ export function CniProposals({
           onChange={() => setDirty(true)}
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!preview || !customerId) return;
+            if (busy || !preview || !customerId) return;
             if (
               !confirmTransition(
                 "Send quotation for approval",
-                "This proposal remains a draft until Management approves it.",
+                editing
+                  ? `This creates revision V${editing.version + 1} of the quotation. The current version stays in the history.`
+                  : "This proposal remains a draft until Management approves it.",
               )
             )
               return;
             setBusy(true);
             setError("");
+            // One key per attempt: a double click or a retry after a slow connection returns the same saved version.
+            saveKey.current ||= crypto.randomUUID();
+            const fromSurvey = !editing && initialContext?.workflowRecordId;
             try {
               const saved = await api<any>("/cni", {
                 csrf: session.csrfToken,
                 body: {
+                  requestKey: saveKey.current,
+                  ...(fromSurvey ? { workflowRecordId: initialContext.workflowRecordId } : {}),
                   customerId: Number(customerId),
                   siteName,
                   siteCode,
@@ -188,13 +203,18 @@ export function CniProposals({
                     : {}),
                 },
               });
+              saveKey.current = undefined;
               setDirty(false);
-              setEditing({ id: saved.id, version: saved.version });
-              await load();
-              setDetail(await api(`/cni/${saved.id}`));
-              setNotice(
-                "Saved and sent for quotation approval. Draft PDF is ready.",
-              );
+              // Close the form: pressing the button again must not quietly make another revision.
+              setEditing(undefined);
+              setEditingReview(false);
+              const message = `${saved.number} saved and sent to Management for approval.${fromSurvey ? " The survey has left Design Review." : ""}`;
+              setSaved({ number: saved.number, message });
+              setNotice("");
+              showActionDone(message);
+              window.scrollTo?.({ top: 0, behavior: "smooth" });
+              await load().catch(() => undefined);
+              setDetail(await api(`/cni/${saved.id}`).catch(() => undefined));
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -213,7 +233,7 @@ export function CniProposals({
                 Customer search
                 <input
                   value={search}
-                  disabled={!!editing || busy}
+                  disabled={!!editing || busy || fromSurveyLocked}
                   onChange={(e) => {
                     setSearch(e.target.value);
                     setCustomerId("");
@@ -286,7 +306,7 @@ export function CniProposals({
                   pattern="[A-Za-z0-9_-]+"
                   value={siteCode}
                   onChange={(e) => setSiteCode(e.target.value)}
-                  disabled={busy || (!!editing && !!current?.snapshot.siteCode)}
+                  disabled={busy || fromSurveyLocked || (!!editing && !!current?.snapshot.siteCode)}
                 />
               </label>
               <label>
@@ -382,6 +402,7 @@ export function CniProposals({
   if(reviewOnly && session.user.role === "Coordinator") return <section className="pz-stack">
     <button onClick={()=>{if(confirmLeaveWorkspace())onBack();}}>{followupPreview?"Back to Customer Follow-up":"Back to Management Review"}</button>
     {error&&<p className="form-error" role="alert">{error}</p>}
+    {saved&&<ActionDonePanel message={saved.message}/>}
     {!current&&<p role="status">Loading quotation…</p>}
     {current&&<>
       <section className="pz-panel"><h2>Quotation Summary</h2><div className="pz-form-grid"><div><strong>{current.number}</strong><p>{current.snapshot.customer.name} · {current.snapshot.siteName}</p></div><div><p>{action??'Approval requested'} · Version {current.version}</p><p>{displayDate(current.created_at)}</p></div></div>
@@ -436,7 +457,13 @@ export function CniProposals({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      {(!reviewOnly || editingReview) && revisionForm}
+      {saved && !editing ? (
+        <ActionDonePanel message={saved.message} hint="It is listed under Management Review until approved.">
+          {!reviewOnly && <Button variant="neutral" onClick={() => setSaved(undefined)}>Start another C&amp;I proposal</Button>}
+        </ActionDonePanel>
+      ) : (
+        (!reviewOnly || editingReview) && revisionForm
+      )}
       {!reviewOnly && (
         <>
           <h3>Saved C&amp;I proposals</h3>

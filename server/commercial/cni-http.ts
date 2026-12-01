@@ -21,6 +21,7 @@ import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
 import { priceCni, cniPolicy } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
+import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
 const schema = z
   .object({
     customerId: z.number().int().nonnegative(),
@@ -41,6 +42,10 @@ const schema = z
     validityDays: z.number().int().min(1).max(90).default(7),
     proposalId: z.uuid().optional(),
     expectedVersion: z.number().int().positive().optional(),
+    // One key per save attempt: a repeated key returns the version already saved (double click, retry).
+    requestKey: z.uuid().optional(),
+    // The technically reviewed survey this quotation is prepared from (new quotations only).
+    workflowRecordId: z.uuid().optional(),
   })
   .strict();
 export function cniHttp(pool: Pool, requireSession: RequestHandler) {
@@ -115,9 +120,27 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
+    if (v.workflowRecordId && v.proposalId)
+      throw new HttpError(400, "A survey can be linked only when its first C&I quotation is created.");
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      if (v.requestKey) {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ["cni.save:" + v.requestKey]);
+        const repeated = (await client.query(
+          "SELECT id,proposal_id,version,number,snapshot,created_by FROM cni_proposal_versions WHERE request_key=$1",
+          [v.requestKey],
+        )).rows[0];
+        if (repeated) {
+          if (repeated.created_by !== actor.id) throw new HttpError(409, "This save was already used. Refresh and try again.");
+          await client.query("COMMIT");
+          res.status(200).json({ id: repeated.proposal_id, versionId: repeated.id, number: repeated.number, version: repeated.version, snapshot: repeated.snapshot, repeated: true });
+          return;
+        }
+      }
+      const survey = v.workflowRecordId ? await lockSurveyForCni(client, actor, v.workflowRecordId) : undefined;
+      if (survey && survey.customer_id !== v.customerId)
+        throw new HttpError(422, "The C&I quotation must use the survey's customer.");
       const customer = await client.query(
         "SELECT id,name,short_code,contact_person,phone,email,address,city,province FROM customers WHERE id=$1 AND status='Active'",
         [v.customerId],
@@ -161,7 +184,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
             )
           ).rows[0]
         : undefined;
-      const siteCode = v.siteCode ?? prior?.snapshot.siteCode;
+      const siteCode = survey?.site_code ?? v.siteCode ?? prior?.snapshot.siteCode;
       if (!siteCode)
         throw new HttpError(400, "Enter the site code for this proposal.");
       if (prior?.snapshot.siteCode && prior.snapshot.siteCode !== siteCode)
@@ -193,7 +216,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         pdfTemplate: "PHOTON-APPROVED-1",
       };
       await client.query(
-        "INSERT INTO cni_proposal_versions(id,proposal_id,version,number,snapshot,internal_cost_snapshot,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO cni_proposal_versions(id,proposal_id,version,number,snapshot,internal_cost_snapshot,created_by,request_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
         [
           versionId,
           id,
@@ -202,8 +225,10 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
           snapshot,
           snapshotCniCost(v.quantity),
           actor.id,
+          v.requestKey ?? null,
         ],
       );
+      if (survey) await linkCniToSurvey(client, actor.id, survey, { id, customerId: v.customerId, siteCode, number });
       await client.query(
         "INSERT INTO cni_proposal_actions(id,version_id,action,created_by) VALUES($1,$2,'Approval requested',$3)",
         [randomUUID(), versionId, actor.id],

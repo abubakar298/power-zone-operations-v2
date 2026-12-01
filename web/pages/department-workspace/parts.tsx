@@ -1,5 +1,5 @@
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges.js";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "../../ui/Button.js";
 
 export const day = (value: any) => (value ? String(value).slice(0, 10) : "");
@@ -64,6 +64,8 @@ export function Action({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
+  // A second press before the screen redraws must not send the action twice.
+  const running = useRef(false);
   useUnsavedChanges(dirty);
   return (
     <form
@@ -72,6 +74,8 @@ export function Action({
       className="pz-panel pz-stack pz-workflow-form"
       onSubmit={async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (running.current) return;
+        running.current = true;
         const f = new FormData(e.currentTarget);
         setError("");
         setBusy(true);
@@ -83,6 +87,7 @@ export function Action({
         } catch (e) {
           setError((e as Error).message);
         } finally {
+          running.current = false;
           setBusy(false);
         }
       }}
