@@ -20,7 +20,7 @@ import {StatusBadge} from '../../ui/StatusBadge.js';
 import {Field} from '../../ui/Field.js';
 import {confirmLeaveWorkspace} from '../../hooks/useUnsavedChanges.js';
 import {intimationReasonLabel,intimationChannelLabel,blockedFor} from '../../../shared/operations-intimation.js';
-import {normalise,boardBucket,boardCounts,stageNames,teamName,accessTeamsName,day,sitePath,type Site,type Board} from './types.js';
+import {normalise,boardBucket,boardCounts,matchesSiteSearch,stageNames,teamName,accessTeamsName,day,sitePath,type Site,type Board} from './types.js';
 import {SiteDetail} from './SiteDetail.js';
 import {Targets,Alerts} from './Workspaces.js';
 import {Batches} from './Batches.js';
@@ -61,10 +61,12 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
  const scoped=(data?.sites??[]).filter(s=>showOperationsSite(s)&&(!team||(team==='unassigned'?!s.operationsTeam:s.operationsTeam===team))&&(!type||(type==='solar'?['solar','solar-bess'].includes(s.projectType??''):type==='ups'?s.projectType==='ups':s.installation===false)));
  // Cancelled sites leave All sites; they show under Cancelled or when searched for.
  const intimatedView=currentStage==='intimated';
- const matching=scoped.filter(s=>(currentStage==='total'||(currentStage?displayBucket(s)===currentStage:displayBucket(s)!=='cancelled'||!!search.trim()))&&`${s.name} ${s.ipo} ${s.customer??''} ${s.customerPo??''}`.toLowerCase().includes(search.toLowerCase()));
+ // The cards count the same searched sites as the list (search, team and tab), so a search such as an IPO number shows its own stage counts.
+ const searched=scoped.filter(s=>matchesSiteSearch(s,search));
+ const matching=searched.filter(s=>currentStage==='total'||(currentStage?displayBucket(s)===currentStage:displayBucket(s)!=='cancelled'||!!search.trim()));
  const [page,setPage]=useListPage(JSON.stringify([stage,search,team,type]));
  const ordered=completionDateView?[...matching].sort((a,b)=>(operationsCompletionDate(b)??'').localeCompare(operationsCompletionDate(a)??'')||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)):recentFirst(matching);
- const pagination=paginateRows(ordered,page),visible=pagination.rows,counts=boardCounts(scoped,displayBucket);
+ const pagination=paginateRows(ordered,page),visible=pagination.rows,counts=boardCounts(searched,displayBucket);
  const restricted=access?.kind==='qc'&&['vendors','members','vehicles','batches'].includes(where.page)||!supervisor&&where.page==='targets';
  const selected=where.id?data?.sites.find(s=>s.id===where.id):undefined;
  return <div className="operations-theme ob-shell">
@@ -77,6 +79,7 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
     where.page==='sites'?<>
      <div className="ob-page-title"><div><h1>Site updates</h1><p>{supervisor?'Plan dispatches and follow site progress.':`${accessTeamsName(access)} · assigned sites`}</p></div></div>
      <div className="ob-type-filters" aria-label="Project type">{[['solar','Solar'],['ups','UPS'],['delivery','Delivery-Only']].map(([id,label])=><Button variant="neutral" key={id} aria-pressed={type===id} className={type===id?'selected':''} onClick={()=>setType(type===id?'':id)}>{label}</Button>)}</div>
+     {search.trim()&&<p role="status">Cards show only sites matching “{search.trim()}”. Clear the search to see every site.</p>}
      <section className="ob-buckets" aria-label="Site stages">
       {Object.entries(labels).map(([id,label])=>{
        const count=counts[id]??0;

@@ -13,6 +13,8 @@ export const bucket=(s:Parameters<typeof operationsSiteBucket>[0])=>s.cancelled=
 /** Board card for a site: an open client intimation moves a still-active site to "Intimated but Blocked"
  * until it is cleared; every other site keeps its normal stage. */
 export const boardBucket=(s:Parameters<typeof operationsSiteBucket>[0]&{cancelled?:boolean;intimation?:unknown})=>{const stage=bucket(s);return s.intimation&&intimationStages.includes(stage)?'intimated':stage;};
+/** Site updates search: site name, IPO, customer or customer PO contains the typed text. */
+export const matchesSiteSearch=(s:{name:string;ipo:string;customer?:unknown;customerPo?:unknown},search:string)=>`${s.name} ${s.ipo} ${s.customer??''} ${s.customerPo??''}`.toLowerCase().includes(search.toLowerCase());
 /** Card counts, in card order, plus every site (cancelled included) under Total sites. */
 export function boardCounts<S extends Parameters<typeof boardBucket>[0]>(sites:S[],stageOf:(site:S)=>string=boardBucket){const counts:Record<string,number>={total:sites.length};for(const site of sites){const stage=stageOf(site);counts[stage]=(counts[stage]??0)+1;}return counts;}
 export type Cancellation={reason:string;cancelledBy:string;cancelledAt:string;proof:FileReference[]};
