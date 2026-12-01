@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {paymentCategoryOptions,siteKeys,withSiteCable,withoutSiteCable} from '../shared/accounts-site-cable.js';
+import {recoveryFilteredRows} from '../shared/recovery-report.js';
+import {invoiceFieldTotal} from '../web/components/invoice-field-total.js';
+
+// "UPS + Extra Cable" / "Solar + Extra Cable" on Payments to Record (Salaas, via the owner, 1 Dec 2026).
+const UBL='United Bank Limited',MBL='Meezan Bank Limited';
+const ups=(id:string,ipo:string,amount:string|null='100.00',customer=UBL)=>({id,customer,category:'System',sourceKey:'UBL:UPS:'+id,ipo,site:'Site '+id,invoice:'27-'+id,amount,pending:amount,submission:'Submitted',date:'2026-11-01'});
+const solar=(id:string,ipo:string,amount='200.00')=>({id,customer:UBL,category:'System · advance',sourceKey:'UBL:SOLAR:'+id,ipo,site:'Site '+id,invoice:'27-'+id,amount,pending:amount,submission:'Submitted',date:'2026-11-02'});
+const cable=(id:string,ipo:string,amount='50.00',customer=UBL)=>({id:'cable:'+id,customer,category:'Extra cable',ipo,site:'Cable '+id,invoice:'27-C'+id,amount,pending:amount,submission:'Submitted',date:'2026-11-03'});
+const internet=(id:string)=>({id:'internet:'+id,customer:UBL,category:'Internet',ipo:'CHP-1',site:'Net',invoice:'27-N'+id,amount:'5.00',pending:'5.00',submission:'Submitted',date:'2026-11-04'});
+const ids=(rows:Record<string,any>[])=>rows.map(r=>r.id);
+
+test('a site is exact customer + IPO; older cable invoices name several IPOs',()=>{
+ assert.deepEqual(siteKeys(ups('1',' chp-9 · 213/250 ')),[UBL+'|CHP-9']);
+ assert.deepEqual(siteKeys(cable('6','CHP-500 / CHP-501')),[UBL+'|CHP-500',UBL+'|CHP-501']);
+ assert.deepEqual(siteKeys(ups('9','')),[]);
+});
+
+test('UPS + Extra Cable lists every UPS site, with cable right under its own site',()=>{
+ // 3 UPS sites; only CHP-2 has extra cable. Rows arrive newest first, cable listed before its site.
+ const rows=[cable('2','CHP-2'),ups('1','CHP-1'),ups('2','CHP-2'),ups('3','CHP-3'),solar('4','CHP-4'),cable('4','CHP-4'),internet('1')];
+ const {rows:out,unmatched}=withSiteCable(rows,'ups+cable');
+ assert.deepEqual(ids(out),['1','2','cable:2','3']);
+ assert.deepEqual(unmatched,[]);
+ const solarView=withSiteCable(rows,'solar+cable');
+ assert.deepEqual(ids(solarView.rows),['4','cable:4']);
+ // Totals: 3 UPS at 100 + one cable at 50.
+ assert.equal(invoiceFieldTotal(out,'amount').total.toFixed(2),'350.00');
+});
+
+test('cable of another customer with the same IPO is not linked',()=>{
+ const rows=[ups('1','CHP-1'),cable('9','CHP-1','10.00',MBL)];
+ const {rows:out,unmatched}=withSiteCable(rows,'ups+cable');
+ assert.deepEqual(ids(out),['1']);
+ assert.deepEqual(ids(unmatched),['cable:9']);
+});
+
+test('cable whose site invoice is already paid still links through all invoices, in its own place',()=>{
+ const awaiting=[ups('2','CHP-2'),cable('1','CHP-1')],all=[ups('1','CHP-1','0.00'),...awaiting];
+ assert.deepEqual(ids(withSiteCable(awaiting,'ups+cable',all).rows),['2','cable:1']);
+ assert.deepEqual(ids(withSiteCable(awaiting,'ups+cable').unmatched),['cable:1']);
+});
+
+test('an older cable invoice covering two sites is listed and counted once',()=>{
+ const rows=[ups('1','CHP-500'),ups('2','CHP-501'),cable('6','CHP-500 / CHP-501')];
+ const {rows:out}=withSiteCable(rows,'ups+cable');
+ assert.deepEqual(ids(out),['1','cable:6','2']);
+});
+
+test('unrecorded amounts are counted as missing, never guessed',()=>{
+ const t=invoiceFieldTotal([ups('1','CHP-1',null),cable('1','CHP-1')],'amount');
+ assert.equal(t.total.toFixed(2),'50.00');
+ assert.equal(t.missing,1);
+});
+
+test('recovery PDF follows the combined category and customer filter',()=>{
+ const rows=[ups('1','CHP-1'),cable('1','CHP-1'),ups('2','CHP-2','100.00',MBL),solar('4','CHP-4'),internet('1')];
+ assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups+cable',customer:UBL},1)),['1','cable:1']);
+ assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups'},1)),['1','2']);
+});
+
+test('Category filter offers the four UPS/Solar options first, then the other categories',()=>{
+ assert.deepEqual(paymentCategoryOptions.map(([,label])=>label),['UPS only','UPS + Extra Cable','Solar only','Solar + Extra Cable','Delivery Only','Extra Cable','Internet']);
+});
+
+test('UPS only / Solar only list only sites with no extra-cable invoice, paid cable included',()=>{
+ const awaiting=[ups('1','CHP-1'),ups('2','CHP-2'),ups('3','CHP-3'),solar('4','CHP-4'),solar('5','CHP-5'),cable('5','CHP-5')];
+ // CHP-3's cable invoice is already paid, so it is only in all invoices; CHP-3 still has cable.
+ const all=[...awaiting,cable('2','CHP-2'),cable('3','CHP-3','0.00')];
+ assert.deepEqual(ids(withoutSiteCable(awaiting,'ups-only',all)),['1']);
+ assert.deepEqual(ids(withoutSiteCable(awaiting,'solar-only',all)),['4']);
+ assert.deepEqual(ids(recoveryFilteredRows(awaiting,{category:'ups-only'},1,all)),['1']);
+ // UPS + Extra Cable still lists every UPS site (12 sites, 4 with cable: all 12 appear), so it includes UPS only.
+ assert.deepEqual(ids(withSiteCable(awaiting,'ups+cable',all).rows).filter(id=>!id.startsWith('cable:')),['1','2','3']);
+});

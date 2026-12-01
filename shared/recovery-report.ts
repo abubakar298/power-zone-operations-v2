@@ -1,6 +1,7 @@
 import {paymentReviewNote} from './accounts-payment-review.js';
 import {Decimal} from 'decimal.js';
 import {invoiceType,invoiceCategory,isSubmittedInvoicePending} from './accounts-invoice-display.js';
+import {isSiteCableCategory,isSiteOnlyCategory,withSiteCable,withoutSiteCable} from './accounts-site-cable.js';
 export function recoveryAge(date:unknown,asOf:string){
  const valid=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  if(!valid(date)||!valid(asOf))return {days:null,color:'#6b7280'};
@@ -18,7 +19,9 @@ export function recoveryReport(rows:Record<string,any>[],asOf:string){
 
 /** "Not recorded" means the outstanding amount is unknown, as counted in the filtered total. */
 export function matchesAmountFilter(row:Record<string,any>,amount?:string){return !amount||(amount==='missing'?row.pending==null:row.pending!=null);}
-export function recoveryFilteredRows(rows:Record<string,any>[],filters:{search?:string;customer?:string;category?:string;stage?:string;amount?:string},sourceVersion:number){
- const search=(filters.search??'').trim().toLowerCase();
- return rows.filter(r=>(!search||[r.site,r.ipo,r.invoice,r.customer,invoiceType(r),paymentReviewNote(r.id,sourceVersion)].join(' ').toLowerCase().includes(search))&&(!filters.customer||r.customer===filters.customer)&&(!filters.category||invoiceCategory(r)===filters.category)&&(!filters.stage||invoiceType(r)===filters.stage)&&matchesAmountFilter(r,filters.amount));
+/** allRows: every invoice, so "UPS/Solar + Extra Cable" can link an extra-cable invoice to its site's invoice. */
+export function recoveryFilteredRows(rows:Record<string,any>[],filters:{search?:string;customer?:string;category?:string;stage?:string;amount?:string},sourceVersion:number,allRows:Record<string,any>[]=rows){
+ const search=(filters.search??'').trim().toLowerCase(),combined=isSiteCableCategory(filters.category)||isSiteOnlyCategory(filters.category);
+ const filtered=rows.filter(r=>(!search||[r.site,r.ipo,r.invoice,r.customer,invoiceType(r),paymentReviewNote(r.id,sourceVersion)].join(' ').toLowerCase().includes(search))&&(!filters.customer||r.customer===filters.customer)&&(combined||!filters.category||invoiceCategory(r)===filters.category)&&(!filters.stage||invoiceType(r)===filters.stage)&&matchesAmountFilter(r,filters.amount));
+ return isSiteCableCategory(filters.category)?withSiteCable(filtered,filters.category,allRows).rows:isSiteOnlyCategory(filters.category)?withoutSiteCable(filtered,filters.category,allRows):filtered;
 }
