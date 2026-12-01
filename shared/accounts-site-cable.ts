@@ -7,9 +7,14 @@ type Row=Record<string,any>;
 export const siteCableCategories=[['ups+cable','UPS + Extra Cable'],['solar+cable','Solar + Extra Cable']] as const;
 export type SiteCableCategory=typeof siteCableCategories[number][0];
 export const isSiteCableCategory=(value:unknown):value is SiteCableCategory=>siteCableCategories.some(([id])=>id===value);
-/** Category options on Payments to Record, in this order. "UPS only" / "Solar only" are all of those invoices without
- * extra cable (every site, with or without cable); the "+ Extra Cable" options add the extra-cable invoices of those sites. */
-export const paymentCategoryOptions:readonly (readonly [string,string])[]=[['ups','UPS only'],['ups+cable','UPS + Extra Cable'],['solar','Solar only'],['solar+cable','Solar + Extra Cable'],...invoiceCategories.filter(([id])=>id!=='ups'&&id!=='solar')];
+/** "UPS only" / "Solar only" (user decision, 1 Dec 2026): the invoices of UPS (Solar) sites that have no extra-cable
+ * invoice at all, paid or unpaid. Sites with extra cable are under "+ Extra Cable" instead. */
+export const siteOnlyCategories=[['ups-only','UPS only'],['solar-only','Solar only']] as const;
+export type SiteOnlyCategory=typeof siteOnlyCategories[number][0];
+export const isSiteOnlyCategory=(value:unknown):value is SiteOnlyCategory=>siteOnlyCategories.some(([id])=>id===value);
+export const siteOnlyMain=(category:SiteOnlyCategory)=>category==='ups-only'?'ups':'solar';
+/** Category options on Payments to Record, in this order. */
+export const paymentCategoryOptions:readonly (readonly [string,string])[]=[['ups-only','UPS only'],['ups+cable','UPS + Extra Cable'],['solar-only','Solar only'],['solar+cable','Solar + Extra Cable'],...invoiceCategories.filter(([id])=>id!=='ups'&&id!=='solar')];
 export const siteCableMain=(category:SiteCableCategory)=>category==='ups+cable'?'ups':'solar';
 
 const ipoKey=(value:unknown)=>String(value??'').split(' · ')[0].trim().toUpperCase().replace(/\s+/g,'');
@@ -49,4 +54,11 @@ export function withSiteCable(rows:Row[],category:SiteCableCategory,universe:Row
   else if(inPlace.has(r))ordered.push(r);
  }
  return {rows:ordered,unmatched};
+}
+
+/** UPS only / Solar only: rows of that category whose site (customer + IPO) has no extra-cable invoice in universe
+ * (every invoice, paid ones too). */
+export function withoutSiteCable(rows:Row[],category:SiteOnlyCategory,universe:Row[]=rows){
+ const main=siteOnlyMain(category),cableSites=sitesWith([...universe,...rows],'extra-cable');
+ return rows.filter(r=>invoiceCategory(r)===main&&!siteKeys(r).some(k=>cableSites.has(k)));
 }
