@@ -384,6 +384,9 @@ export class ProjectWorkflowRepository {
       r.stage === "issued"
         ? (await lookups.shared(r.id))
         : null;
+    // While Management decides an IPO revision, the site waits in Management Review; it returns to IPOs Shared once decided.
+    const ipoRevisionPending =
+      r.stage === "issued" && !!(await lookups.ipoRevisionPending(r.id));
     const headsup = (await lookups.headsup(r.id));
     const readyGroupSize =
       r.stage === "approved_dispatch" &&
@@ -422,7 +425,9 @@ export class ProjectWorkflowRepository {
       started_at: r.updated_at,
       created_at: r.created_at,
       designBucket: bucketFor(r, "design"),
-      coordinationBucket: shared
+      coordinationBucket: ipoRevisionPending
+        ? "Submitted for Management Review"
+        : shared
         ? "IPOs Shared"
         : r.stage === "order_exception"
           ? "Submitted for Management Review"
@@ -489,6 +494,7 @@ export class ProjectWorkflowRepository {
             ?.receivedSolutionId ?? null,
         advanceBoqSent: headsup?.sent ?? false,
         ipoShared: !!shared,
+        ipoRevisionPending,
         siteCancelled: shared?.site_cancelled === true,
         historicalDelivered: Boolean(data.historicalImport?.deliveredBoardSiteId),
         ipoNumber: shared?.ipo_number ?? data.ipoNumber ?? null,

@@ -31,7 +31,7 @@ import {
 } from "../components/RecordHeadsup.js";
 import { ReadySendGroups } from "../components/ReadySendReview.js";
 import { RevisionEntry } from "../components/RevisionEntry.js";
-import { bucketCounts } from "../workspaces/bucket-counts.js";
+import { bucketCounts, inIposShared } from "../workspaces/bucket-counts.js";
 import { coordinationBucket as legacyBucket } from "../workspaces/tasks.js";
 import { confirmLeaveWorkspace } from "../hooks/useUnsavedChanges.js";
 import { useEffect, useState } from "react";
@@ -349,7 +349,7 @@ export function DepartmentWorkspace({
     department === "design"
       ? designTaskStages.includes(r.stage)
       : !designTaskStages.includes(r.stage) &&
-        !["issued", "declined"].includes(r.stage),
+        (!["issued", "declined"].includes(r.stage) || (r.stage === "issued" && !!r.data.ipoRevisionPending)),
   );
   const pageFilters = page === iposSharedBucket ? filters : { ...filters, solutionType: "" };
   const filtered = (page === "Workspace" ? departmentTasks : rows).filter((r) =>
@@ -386,7 +386,7 @@ export function DepartmentWorkspace({
     )
     .filter((r) =>
       department === "coordination" && page === iposSharedBucket
-        ? r.stage === "issued" && r.data.ipoShared && !r.data.siteCancelled
+        ? inIposShared(r)
         : department === "coordination" && page === coordinationBuckets[0]
           ? surveyRequestInCoordination(r)
           : department === "coordination" && page === followupPage
@@ -717,7 +717,7 @@ export function DepartmentWorkspace({
           {!(department === "coordination" && (page === "Customer & Site Search" || page === cancelledSitesBucket)) && (
           <WorkspaceFilters
             key={`${department}-${page}`}
-            rows={page === iposSharedBucket ? rows.filter((r) => r.stage === "issued" && r.data.ipoShared && !r.data.siteCancelled).map((r) => ({...r, site: `${r.site} ${r.siteCode}`})) : page === "Workspace" ? departmentTasks : rows}
+            rows={page === iposSharedBucket ? rows.filter(inIposShared).map((r) => ({...r, site: `${r.site} ${r.siteCode}`})) : page === "Workspace" ? departmentTasks : rows}
             value={filters}
             onChange={setFilters}
             compact

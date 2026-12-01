@@ -12,6 +12,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {registerHooks} from 'node:module';
 import {IpoRevisionRepository} from '../server/project-workflow/ipo-revisions.js';
+import {bucketCounts,inIposShared} from '../web/workspaces/bucket-counts.js';
 
 registerHooks({load:(url,context,next)=>(url.endsWith('.css')||url.endsWith('?url'))?{format:'module',source:"export default ''",shortCircuit:true}:next(url,context)});
 const {IpoRevisionPanel}=await import('../web/components/IpoRevisionPanel.js');
@@ -25,7 +26,7 @@ async function saveRevisedQuotation(db:Db,sourceId:string,requestId:string,actor
  return id;
 }
 
-test('IPO revision: a revised quotation saved but not sent can be sent to Management from the IPO revisions panel',async()=>{
+test('IPO revision: a saved revised quotation is sent from the panel, and the site waits in Management Review until Management decides',async()=>{
  const db=await testDatabase();try{
   const users:Record<string,string>={};
   for(const [key,role] of [['owner','Coordinator'],['manager','Management'],['other','Coordinator']]){users[key]=randomUUID();await db.pool.query("INSERT INTO users(id,email,display_name,password_hash,role) VALUES($1,$2,$3,'isolated-test',$4)",[users[key],key+'@example.test',key,role]);}
@@ -45,6 +46,15 @@ test('IPO revision: a revised quotation saved but not sent can be sent to Manage
   assert.equal(s.revisions[0].status,'Revising quotation');
   assert.equal(s.revisions[0].revisedQuotation?.id,revised);assert.equal(s.revisions[0].revisedQuotation?.status,null,'saved, not sent');
   assert.equal((await repo.pending(users.manager)).revisions.length,0,'not with Management while only saved');
+  // Coordinator tabs: the site stays in IPOs Shared while the revision is only saved...
+  const tab=async()=>{
+   const listed=(await workflow.list(users.owner,'coordination','mine')).records.find((r:any)=>r.id===recordId)!;
+   const single=(await workflow.detail(users.owner,recordId)).record;
+   assert.equal(single.coordinationBucket,listed.coordinationBucket,'list and single-site views agree');
+   const counts=bucketCounts('coordination',[listed]);
+   return {bucket:listed.coordinationBucket,iposShared:inIposShared(listed),review:counts['Submitted for Management Review'],shared:counts['IPOs Shared']};
+  };
+  assert.deepEqual(await tab(),{bucket:'IPOs Shared',iposShared:true,review:0,shared:1});
 
   // The panel offers Send to Management (and a preview) for the saved revised quotation.
   const session={csrfToken:'t',user:{id:users.owner,role:'Coordinator',displayName:'owner'}} as any;
@@ -59,9 +69,13 @@ test('IPO revision: a revised quotation saved but not sent can be sent to Manage
   s=await repo.status(users.owner,recordId);
   assert.equal(s.revisions[0].status,'Awaiting Management approval');
   assert.doesNotMatch(html(s),/Send to Management/,'no second send once it is with Management');
+  // ...moves to Management Review while Management decides...
+  assert.deepEqual(await tab(),{bucket:'Submitted for Management Review',iposShared:false,review:1,shared:0});
   const pending=(await repo.pending(users.manager)).revisions;
   assert.equal(pending.length,1);assert.equal(pending[0].quotationId,revised);
   const decision=await repo.decideSubmitted(users.manager,started.id,{decision:'Approved',note:'',requestKey:randomUUID()});
   assert.ok(decision.revisedIpoId,'one approval issues the revised IPO');
+  // ...and returns to IPOs Shared once approved.
+  assert.deepEqual(await tab(),{bucket:'IPOs Shared',iposShared:true,review:0,shared:1});
  }finally{await db.close();}
 });
