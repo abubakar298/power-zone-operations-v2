@@ -1,6 +1,6 @@
 import { Action, Input, People } from "./parts.js";
 import { workflowReferences } from "../../workspaces/workflow-list-reuse.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { NewCustomer } from "../../components/NewCustomer.js";
@@ -57,6 +57,7 @@ export function CreateRecord({
     (s: any) =>
       String(s.id) === siteChoice && String(s.customer_id) === customer,
   );
+  const createKey = useRef<string | undefined>(undefined);
   const chosenCustomer = customers.find((c: any) => String(c.id) === customer);
   return (
     <>
@@ -111,7 +112,8 @@ export function CreateRecord({
           )
             throw new Error("Site changes were not saved.");
           const payload = {
-            requestKey: crypto.randomUUID(),
+            // One key per attempt, kept after a timeout or error so a retry cannot create a second request.
+            requestKey: (createKey.current ||= crypto.randomUUID()),
             customerId: Number(customer),
             siteId:
               chosenSite?.customer_id === Number(customer)
@@ -141,6 +143,7 @@ export function CreateRecord({
             csrf: session.csrfToken,
             body: payload,
           });
+          createKey.current = undefined;
           await onCreated(r.id);
         }}
       >

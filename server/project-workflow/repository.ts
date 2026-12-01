@@ -3985,11 +3985,23 @@ export class ProjectWorkflowRepository {
       if (!management(user.role) && approved.owner !== actor)
         throw new HttpError(404, "Cabinet quotation not available to your account.");
       const existing = (await c.query(
-        "SELECT id, stage FROM project_workflow_records WHERE data->>'cniProposalId'=$1",
+        "SELECT id, stage, version, data FROM project_workflow_records WHERE data->>'cniProposalId'=$1 FOR UPDATE",
         [proposalId],
       )).rows[0];
       if (existing) {
         if (existing.stage === "issued") throw new HttpError(409, "This cabinet quotation already has an IPO.");
+        // A C&I quotation created from a reviewed survey keeps that survey's record (cni-survey-link.ts).
+        // Once the quotation is approved and sent, the record moves on to customer follow-up for Confirm Sale.
+        if (existing.stage === "design_handed_off") {
+          await c.query(
+            "UPDATE project_workflow_records SET stage='customer_tracking',version=version+1,updated_at=now() WHERE id=$1",
+            [existing.id],
+          );
+          await c.query(
+            "INSERT INTO project_workflow_events(id,record_id,version,action,snapshot,request_key,input_fingerprint,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+            [randomUUID(), existing.id, existing.version + 1, "Opened cabinet sale confirmation", { stage: "customer_tracking", data: existing.data }, randomUUID(), fingerprint(existing.data), actor],
+          );
+        }
         return { id: existing.id };
       }
       const { siteCode, siteName } = approved.snapshot;

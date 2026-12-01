@@ -923,6 +923,7 @@ export function RecordEditor({
       {designOutputReview &&
         !ublSurveyReview &&
         !r.data.noFeasibleSolution &&
+        !r.data.cniProposalId &&
         r.task && (
           <div className="pz-action-row">
             <Button
