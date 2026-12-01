@@ -13,6 +13,7 @@ from the reviewed source register and cannot hold what MBL tracking needs (the s
 thread, follow-up history, invoice-pending items that have no invoice number yet), so the module keeps its
 own tables (`mbl_*`, migration 318). Each item can be **linked** to its Meezan row in Billing
 ("Find in Accounts → Billing" on the item form); the CSV import links exact invoice-number matches itself.
+**Automatic from Billing:** when Accounts marks a Meezan invoice submitted in Billing (Invoices to Submit), the same invoice is created here with its number, PO, branch, amount, submission date and Billing link, marked "Stamped scan needed". Accounts opens it and uses Record submission to upload the scan; only then is the submission email made and do follow-ups start. Only new submissions are copied, never older Billing history; an invoice number already tracked here is not duplicated. If the amount is not known in Billing, the item waits as "Invoice pending" until Accounts enters it.
 Part payments recorded here drive the follow-up status (they stop follow-ups once the invoice is paid);
 they are not copied into Billing, so record the receipt in Billing as usual too.
 

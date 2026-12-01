@@ -16,6 +16,8 @@ export const cableConsolidationCustomer=(program:string)=>program.startsWith('MB
 import {HttpError} from '../http/errors.js';
 import {AccountsRepository} from './repository.js';
 import {billingRows,invoicingQueues,invoiceIdentity} from './billing-model.js';
+import {applyMeezanInvoiceValues} from './meezan-invoice-values.js';
+import {trackMeezanSubmission} from '../mbl-invoices/from-billing.js';
 import {invoiceStages,invoiceMoney,invoiceState,latestInvoiceUpdates,normalizedInvoiceReference,invoiceReferenceParts,entryInvoiceKey,siteInvoiceKey,defaultInvoiceStage,delayReasonLabels} from './invoice-records.js';
 export const invoiceEntrySchema=z.object({sourceKind:z.enum(['Operations','Source register']),siteKey:z.string().min(1).max(160),sourceVersion:z.number().int().positive(),milestone:z.enum(['delivery','completion']),ptReference:z.string().trim().min(1).max(200).refine(v=>!(/\s+\/\s+|,|\s*&\s*/.test(v)),'Enter one invoice number per record.'),entryDate:z.iso.date(),notes:z.string().trim().max(2000),invoiceStage:z.enum(invoiceStages).optional(),invoiceLabel:z.string().trim().min(1).max(200).optional(),amount:invoiceMoney.optional(),requestKey:z.uuid()}).strict();
 type Db=Pool|PoolClient;
@@ -261,6 +263,10 @@ export async function recordInvoiceSubmission(pool:Pool,actor:string,raw:unknown
   if(basis.held)throw new HttpError(409,'This reference is linked to another reviewed invoice or milestone. Accounts must confirm its exact site link first.');
   const snapshot={site:candidate.site,ipo:candidate.ipo,po:candidate.po,customer:basis.customer,billingIds:basis.billingIds,invoiceReferences:references,invoiceEntryId:invoice?.id??null,invoiceDate:invoice?.entry_date??null,sourceKey:basis.key,...separate?{invoiceAmount:separate.amount,invoiceStage:separate.stage,invoiceLabel:separate.label}:{}};
   const saved=(await c.query('INSERT INTO accounts_invoice_submissions(id,source_kind,site_key,source_key,source_version,milestone,invoice_reference,submitted_on,snapshot,request,request_key,created_by,invoice_entry_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *,submitted_on::text AS submitted_on',[id,input.sourceKind,input.siteKey,basis.key,input.sourceVersion,input.milestone,references.join(' / '),input.submissionDate,snapshot,input,input.requestKey,actor,separate?.entryId??null])).rows[0];
-  await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.invoice-submission:'+id]);return saved;
+  await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.invoice-submission:'+id]);
+  // A Meezan invoice also appears in MBL invoices, waiting for its stamped scan.
+  const billingAmount=applyMeezanInvoiceValues(financial).find(r=>basis.billingIds.includes(r.id))?.amount;
+  await trackMeezanSubmission(c,actor,{customer:basis.customer,references,submittedOn:input.submissionDate,po:candidate.po,site:candidate.site,invoiceDate:invoice?.entry_date,label:separate?.label??null,billingIds:basis.billingIds,amount:separate?.amount??invoice?.amount??billingAmount});
+  return saved;
  });
 }
