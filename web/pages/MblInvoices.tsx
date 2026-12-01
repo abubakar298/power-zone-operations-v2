@@ -77,6 +77,7 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
   <dl className="mbl-totals">
    <div><dt>Total pending · PKR</dt><dd><FinancialValue value={data.totals.pending}/></dd><small>{data.totals.pendingCount} items with MBL{data.totals.tbc?` · ${data.totals.tbc} amount TBC`:''}</small></div>
    <div><dt>Over {mblHighlightDays} days with MBL</dt><dd className={data.totals.over30?'mbl-alert':''}>{data.totals.over30}</dd><small>Days since the MBL stamp date</small></div>
+   <div><dt>Stamped scan needed</dt><dd className={data.totals.needsScan?'mbl-tbc':''}>{data.totals.needsScan}</dd><small>Added from Accounts → Billing; upload the scan</small></div>
   </dl>
   <div className="mbl-filters">
    <Field id="mbl-search" label="Search invoice, PO, branch or description"><input id="mbl-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
@@ -89,7 +90,7 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
    <thead><tr><th>SR#</th><th>Invoice</th><th>PO / reference</th><th>Branch / site</th><th className="accounts-money">Amount · PKR</th><th>Submitted on</th><th className="accounts-money">Days with MBL</th><th className="accounts-money">Balance · PKR</th><th>Status</th><th>Action</th></tr></thead>
    <tbody>{rows.map((i:any,n:number)=><tr key={i.id}>
     <td>{n+1}</td>
-    <td><strong>{i.invoice_number??'Not raised yet'}</strong>{i.paused&&<small>Follow-ups paused</small>}</td>
+    <td><strong>{i.invoice_number??'Not raised yet'}</strong>{i.submitted_on&&!i.stamped&&<small className="mbl-needs-scan">Stamped scan needed</small>}{i.paused&&<small>Follow-ups paused</small>}</td>
     <td>{i.po_reference||<span className="accounts-missing">Not entered</span>}</td>
     <td><span className="mbl-primary">{i.branch||'Not entered'}</span>{i.description&&<small>{i.description}</small>}</td>
     <td className="accounts-money"><Money value={i.invoice_pending?null:i.amount}/></td>

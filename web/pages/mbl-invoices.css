@@ -5,7 +5,7 @@
 .mbl-invoices .mbl-buckets{margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
 .mbl-mode{max-width:none;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0;padding:12px 16px;border:1px solid var(--pz-border);border-left:4px solid var(--pz-primary);border-radius:var(--pz-radius-control);background:var(--pz-secondary-bg);font-size:var(--pz-text-sm);line-height:1.5;color:var(--pz-text)}
 .mbl-mode--live{border-left-color:var(--pz-warning);background:var(--pz-warning-bg)}
-.mbl-totals{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:var(--pz-space-4) var(--pz-space-6);margin:0 0 var(--pz-space-5)}
+.mbl-totals{display:grid;grid-template-columns:repeat(3,minmax(0,max-content));gap:var(--pz-space-4) var(--pz-space-6);margin:0 0 var(--pz-space-5)}
 .mbl-totals dt{font-size:var(--pz-text-xs);color:var(--pz-muted)}
 .mbl-totals dd{margin:4px 0 2px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .mbl-totals small{color:var(--pz-muted)}
@@ -32,6 +32,7 @@
 .mbl-row-actions .evidence-preview{display:contents}
 .mbl-alert{color:var(--pz-danger);font-weight:600}
 .mbl-tbc{color:var(--pz-warning);font-weight:600}
+.mbl-table td small.mbl-needs-scan{color:var(--pz-warning);font-weight:600}
 .mbl-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .mbl-check{display:flex;gap:12px;align-items:flex-start;margin:0 0 var(--pz-space-4);font-size:var(--pz-text-sm);cursor:pointer}
 .mbl-check input{width:20px;height:20px;margin:2px 0 0;flex:none}

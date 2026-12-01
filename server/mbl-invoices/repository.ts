@@ -114,7 +114,7 @@ export class MblInvoicesRepository {
   const outbox=(await this.pool.query(`SELECT count(*) FILTER (WHERE status IN('queued','sending'))::int AS waiting,count(*) FILTER (WHERE status='failed')::int AS failed FROM mbl_email_log`)).rows[0];
   const summaries=(await this.pool.query('SELECT count(*)::int AS n FROM mbl_weekly_summaries')).rows[0].n;
   return {today,items,summaries,
-   totals:{pending:open.reduce((n,i)=>i.balance==null?n:n.plus(i.balance),new Decimal(0)).toFixed(2),pendingCount:open.length,tbc:open.filter(i=>i.balance==null).length,over30:open.filter(i=>(i.daysWithMbl??0)>30).length},
+   totals:{pending:open.reduce((n,i)=>i.balance==null?n:n.plus(i.balance),new Decimal(0)).toFixed(2),pendingCount:open.length,tbc:open.filter(i=>i.balance==null).length,over30:open.filter(i=>(i.daysWithMbl??0)>30).length,needsScan:items.filter(i=>i.submitted_on&&!i.stamped).length},
    outbox,mode:{send:settings.send_mode,delivery:settings.delivery_mode,contactsReady:mblContactsReady(settings),followUps:settings.follow_ups_enabled,weekly:settings.weekly_enabled}};
  }
  async detail(actor:string,id:string){
@@ -128,7 +128,9 @@ export class MblInvoicesRepository {
   const settings=await this.settingsRow(this.pool);
   const sentHistory=await this.followUpHistory(this.pool,id,settings.delivery_mode);
   const next=followUpDecision(row,row.payments,sentHistory,{firstAfterDays:settings.first_follow_up_days,everyDays:settings.follow_up_every_days},this.now(),true);
-  return {item:this.decorate(row,today),files,emails,activity,nextFollowUp:next.due?{dueOn:next.dueOn,stage:next.stage}:{reason:next.reason,dueOn:next.dueOn??null}};
+  // Follow-ups attach the stamped copy, so an item without its scan waits (for example one created from Billing).
+  const waiting=!row.invoice_pending&&row.submitted_on&&!row.stamped;
+  return {item:this.decorate(row,today),files,emails,activity,nextFollowUp:waiting?{reason:'Upload the stamped scan first',dueOn:next.dueOn??null}:next.due?{dueOn:next.dueOn,stage:next.stage}:{reason:next.reason,dueOn:next.dueOn??null}};
  }
  private async checkBilling(actor:string,billingRowId:string|null|undefined){
   if(!billingRowId)return;
@@ -443,6 +445,7 @@ export class MblInvoicesRepository {
   const items=await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending AND NOT i.paused');
   const out=[];
   for(const i of items){
+   if(!i.stamped)continue;
    const d=followUpDecision(i,i.payments,await this.followUpHistory(c,i.id,s.delivery_mode),{firstAfterDays:s.first_follow_up_days,everyDays:s.follow_up_every_days},this.now(),true);
    if(d.due)out.push({id:i.id,invoiceNumber:i.invoice_number,branch:i.branch,submittedOn:i.submitted_on,daysWithMbl:daysWithMbl(i,i.payments,pktDate(this.now()))});
   }
@@ -559,6 +562,7 @@ export class MblInvoicesRepository {
    let followUps=0;
    if(s.follow_ups_enabled&&mblContactsReady(s)&&inFollowUpWindow(now)){
     for(const i of await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending AND NOT i.paused')){
+     if(!i.stamped)continue;
      const d=followUpDecision(i,i.payments,await this.followUpHistory(c,i.id,s.delivery_mode),{firstAfterDays:s.first_follow_up_days,everyDays:s.follow_up_every_days},now);
      if(d.due&&await this.queueInvoiceEmail(c,i.id,'follow-up',d.stage,null))followUps++;
     }
