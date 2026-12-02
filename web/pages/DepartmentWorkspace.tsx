@@ -14,7 +14,7 @@ import {CustomerSiteRegister} from '../components/CustomerSiteRegister.js';
 import './department-lists.css';
 import {sentSurveyAwaitingDesign,surveyRequestInCoordination} from '../../shared/sent-survey-requests.js';
 import {UblTechnicalReviewSummary} from '../components/UblTechnicalReviewSummary.js';
-import {DocumentListDetails} from '../components/DocumentListDetails.js';
+import {DocumentListDetails,TaskDocumentNumber} from '../components/DocumentListDetails.js';
 import {DirectPo} from "../components/DirectPoUpload.js";
 import { IposSharedList } from "../components/IposSharedList.js";
 import {QuotationApproval} from "../components/QuotationApproval.js";
@@ -821,6 +821,7 @@ export function DepartmentWorkspace({
                             )}
                             <br />
                             {r.siteCode}
+                            {department === "coordination" && <TaskDocumentNumber record={r} />}
                             {department === "coordination"&&<DocumentListDetails record={r}/>}
                           </td>
                           <td>
@@ -895,7 +896,7 @@ export function DepartmentWorkspace({
                                           ? "Review"
                                           : department === "coordination" && page === coordinationBuckets[0] ? "View" : r.nextAction}
                             </Button>
-                            {department === "coordination" && page === coordinationBuckets[2] && r.quotation?.id && <Button variant="success" onClick={()=>setApprovalTarget({quotationId:r.quotation.id,number:r.quotation.number})}>Record Approval</Button>}
+                            {department === "coordination" && page === coordinationBuckets[2] && r.quotation?.id && !r.data.ipoRevisionPending && <Button variant="success" onClick={()=>setApprovalTarget({quotationId:r.quotation.id,number:r.quotation.number})}>Record Approval</Button>}
                             {groupActionError?.id === r.id && (
                               <ErrorText
                                 error={groupActionError?.message ?? ""}
