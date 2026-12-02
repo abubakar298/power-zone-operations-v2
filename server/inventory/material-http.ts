@@ -148,6 +148,11 @@ export function materialDraftHttp(repo:MaterialDraftRepository,requireSession:Re
   if(!id.success)throw new HttpError(400,'Invalid saved inward.');
   return id.data;
  };
+ // Temporary DO → proper DO: link a TMP-OGP to the site it delivered to (temporary-do-links.ts).
+ const temporaryId=(value:unknown)=>{const id=z.uuid().safeParse(value);if(!id.success)throw new HttpError(400,'Invalid temporary document.');return id.data;};
+ r.get('/temporary-documents/:id/site-candidates',async(req,res)=>res.json(await repo.temporaryDoCandidates(req.authSession!.user.id,temporaryId(req.params.id))));
+ r.post('/temporary-documents/:id/site-link',async(req,res)=>res.json(await repo.linkTemporaryDo(req.authSession!.user.id,temporaryId(req.params.id),req.body)));
+ r.post('/temporary-documents/:id/site-link/remove',async(req,res)=>res.json(await repo.unlinkTemporaryDo(req.authSession!.user.id,temporaryId(req.params.id),req.body)));
  r.get('/temporary-documents/:id/stock-posting',async(req,res)=>{
   res.json(await repo.previewTemporaryInward(req.authSession!.user.id,inwardId(req.params.id)));
  });

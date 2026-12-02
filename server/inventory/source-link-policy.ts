@@ -5,7 +5,10 @@ export type RegisteredMaterialSite={id:string;ipo:string;name:string;customerPo?
 export type IssuedMaterialIdentity={id:string;number:string;orderNumber:string;poNumber:string;attachedPoNumber?:string;siteName:string};
 export type MaterialLinkCheck={status:'eligible'|'not-pending'|'missing-ipo'|'ambiguous-ipo'|'missing-po'|'po-mismatch'|'site-name-review';ipoId?:string};
 const text=(value:string|undefined)=>(value??'').trim().replace(/\s+/g,' ').toLowerCase();
-export function checkMaterialSourceLink(site:RegisteredMaterialSite,ipos:IssuedMaterialIdentity[],continuingInstallation:boolean|'historical-delivered'=false,exactLiveHandoff=false):MaterialLinkCheck{
+/** continuingInstallation: true for a continuing installation; 'historical-delivered' for verified imports;
+ * 'temporary-do' when an open temporary DO for this site has not yet been replaced by a proper DO
+ * (Operations may already show the site delivered; a completed site stays closed). */
+export function checkMaterialSourceLink(site:RegisteredMaterialSite,ipos:IssuedMaterialIdentity[],continuingInstallation:boolean|'historical-delivered'|'temporary-do'=false,exactLiveHandoff=false):MaterialLinkCheck{
  const historical=continuingInstallation==='historical-delivered';
  if(site.sample||site.completed&&!historical||site.cancelled||site.transferred||site.archived||site.superseded||!(historical?['delivered','completed'].includes(site.stage):['received','awaiting'].includes(site.stage)||(continuingInstallation&&site.stage==='delivered')))return {status:'not-pending'};
  const [number,...rest]=site.ipo.split(' · '),order=rest.join(' · ');

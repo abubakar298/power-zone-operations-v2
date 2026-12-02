@@ -1,3 +1,4 @@
+import {claimTemporaryDo,recordTemporaryDoReplacement} from './temporary-do-links.js';
 import {readDispatchSiteRemovals} from './dispatch-site-removals.js';
 import {MaterialUsageRepository} from './material-usage.js';
 import {reviewedWarehouseReference} from "./warehouse-reference.js";
@@ -298,12 +299,15 @@ export class MaterialStockRepository{
     positions.set(key,position);
    }
    const id=randomUUID(),reserved=s.parent&&!(await c.query('SELECT 1 FROM inventory_material_dispatches_active WHERE draft_id=$1 LIMIT 1',[input.draftId])).rowCount?(await c.query('SELECT number FROM inventory_parent_preparation_references WHERE draft_id=$1',[input.draftId])).rows[0]?.number:undefined,number=reserved??await warehouseNumber(c,s.parent?'PDO':'DO',id);
-   const lines=prepared.map(p=>({...p.row,out:p.request.quantity})),snapshot={...s,lines,transport:input.transport,reason:input.reason,status:'issued',requiresSignedGate:true,allowNegativeBalance:temporaryNegativeDoBalanceAllowed(),sourceSha256:input.sourceSha256,authorityVersion:input.authorityVersion,stockPosting:false};
+   // The first proper DO for a site replaces its open temporary DO, once (temporary-do-links.ts).
+   const temporary=await claimTemporaryDo(c,{parent:!!s.parent},currentSources);
+   const lines=prepared.map(p=>({...p.row,out:p.request.quantity})),snapshot={...s,lines,...(temporary?{replacesTemporaryDo:{id:temporary.id,number:temporary.number}}:{}),transport:input.transport,reason:input.reason,status:'issued',requiresSignedGate:true,allowNegativeBalance:temporaryNegativeDoBalanceAllowed(),sourceSha256:input.sourceSha256,authorityVersion:input.authorityVersion,stockPosting:false};
    await c.query('INSERT INTO inventory_material_dispatches(id,number,draft_id,draft_version,source_sha256,warehouse,snapshot,request_key,request_fingerprint,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,number,input.draftId,input.version,input.sourceSha256,s.warehouse,snapshot,input.requestKey,fingerprint(input),actor]);
    // Non-stock lines print on the DO (snapshot) but never post warehouse OUT.
    for(const p of stockPrepared){
     await c.query('INSERT INTO inventory_material_dispatch_lines(dispatch_id,line_key,source_sha256,ledger_key,item_id,unit,description,quantity) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,p.row.key,input.sourceSha256,p.ledgerKey,p.row.itemId,p.row.unit,p.row.description,p.request.quantity]);
    }
+   if(temporary)await recordTemporaryDoReplacement(c,actor,id,temporary);
    await deferDispatch(c,actor,'dispatch',id,s.warehouse,input.sourceSha256,input.authorityVersion,stockPrepared.map(p=>({ledgerKey:p.ledgerKey,quantity:p.request.quantity,kind:'dispatch-out',draftId:input.draftId,dispatchId:id,lineKey:p.row.key})));
 
    return {id,number,stockPosted:false,awaitingSignedGate:true};

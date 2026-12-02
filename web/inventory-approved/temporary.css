@@ -47,7 +47,7 @@
 
 .temporary-documents-list{display:flex;flex-direction:column;gap:8px}
 
-.temporary-document-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border:1px solid var(--pz-border);border-radius:9px;background:var(--pz-surface)}
+.temporary-document-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:10px 12px;border:1px solid var(--pz-border);border-radius:9px;background:var(--pz-surface)}
 
 .temporary-document-row>div:first-child{display:grid;gap:3px;min-width:0}
 
@@ -107,3 +107,9 @@
 
 .temporary-inward-posting-dialog .temporary-inward-opening{display:flex;align-items:flex-start;gap:8px}
 .temporary-inward-posting-dialog .temporary-inward-opening input[type=checkbox]{width:auto;min-height:0;flex:none;margin:4px 0 0}
+
+/* Temporary DO → proper DO link: the site line sits under its document; the panel under the actions. */
+.temporary-document-row .temporary-do-link-status{color:var(--pz-text)}
+.temporary-document-row-actions{justify-content:flex-end}
+.temporary-do-link-panel{display:flex;flex-direction:column;gap:8px;flex:1 1 100%;min-width:min(100%,320px)}
+.temporary-do-link-panel .pz-field{margin:0}

@@ -30,6 +30,8 @@ function materialDocumentsPdf(sections:{model:MaterialPrintModel;copies:string[]
   pdf.setFont('helvetica','normal');pdf.setTextColor(65,65,75);pdf.setFontSize(8);
   pdf.text(printable(model.reference),14,53);pdf.text(pdf.splitTextToSize(printable(`Warehouse: ${model.warehouse}`),150),14,59);
   if(model.sites.length)pdf.text(model.sites.length===1?'1 site':`${model.sites.length} sites`,196,59,{align:'right'});
+  // The proper DO names the temporary DO it replaces on every page (temporary-do-links.ts).
+  if(model.replacesTemporaryDo){pdf.setFont('helvetica','bold');pdf.text(printable(`Replaces temporary DO ${model.replacesTemporaryDo}`),196,53,{align:'right'});pdf.setFont('helvetica','normal');}
  };
  const table=(options:any)=>autoTable(pdf,{margin:{left:14,right:14,top,bottom:65},styles:{font:'helvetica',fontSize:7.5,cellPadding:2.5,valign:'top',overflow:'linebreak',lineWidth:.15,lineColor:[224,224,234]},headStyles:{fillColor:[240,239,248],textColor:[40,40,60],fontStyle:'bold'},alternateRowStyles:{fillColor:[250,250,253]},theme:'grid',rowPageBreak:'avoid',didDrawPage:header,...options});
  for(const [sectionIndex,section]of sections.entries())for(const [copyIndex,label]of section.copies.entries()){model=section.model;if(copyIndex||sectionIndex)pdf.addPage();copyLabel=label;
