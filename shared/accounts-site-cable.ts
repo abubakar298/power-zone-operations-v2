@@ -18,14 +18,73 @@ export const paymentCategoryOptions:readonly (readonly [string,string])[]=[['ups
 export const siteCableMain=(category:SiteCableCategory)=>category==='ups+cable'?'ups':'solar';
 
 const ipoKey=(value:unknown)=>String(value??'').split(' · ')[0].trim().toUpperCase().replace(/\s+/g,'');
-/** A site is exact customer + IPO number, never a similar-looking site name. An extra-cable invoice names the IPO of
- * every site it covers ("CHP-1 / CHP-2" on older invoices that cover several sites). */
-export function siteKeys(row:Row):string[]{
- const ipos=invoiceCategory(row)==='extra-cable'?String(row.ipo??'').split(' / '):[String(row.ipo??'')];
- return [...new Set(ipos.map(ipoKey).filter(Boolean).map(ipo=>`${row.customer??''}|${ipo}`))];
+/** Branch name for matching: the part before the first comma, without a leading "UBL", case and punctuation ignored
+ * ("UBL Pangrio Branch, Badin" and "Pangrio Branch" are the same branch). */
+export const branchName=(value:unknown)=>String(value??'').split(',')[0].toLowerCase().replace(/^\s*ubl\s+/,'').replace(/[^a-z0-9]+/g,' ').trim();
+const invoiceNo=(value:unknown)=>String(value??'').trim().match(/^(\d{2}-\d{4,})(?!\d)/)?.[1]??null;
+const isMain=(row:Row)=>['ups','solar'].includes(invoiceCategory(row));
+const isCable=(row:Row)=>invoiceCategory(row)==='extra-cable';
+
+/** The sites an extra-cable invoice names: its own list when the register gives one, else its IPO and site text. */
+function cableSitesOf(row:Row):{site:string;ipo:string}[]{
+ if(Array.isArray(row.cableSites)&&row.cableSites.length)return row.cableSites;
+ const ipos=String(row.ipo??'').split(' / '),names=String(row.site??'').split(' / ');
+ return ipos.map((ipo,i)=>({ipo,site:names.length===ipos.length?names[i]:''}));
 }
-function sitesWith(rows:Row[],category:string){
- return new Set(rows.filter(r=>invoiceCategory(r)===category).flatMap(siteKeys));
+
+/**
+ * Which UPS/Solar site each invoice belongs to (user decision, 2 Dec 2026). Several UBL UPS 250 branches share one
+ * IPO (CHP-163), so customer + IPO alone is not a site. A site is:
+ * - customer + IPO, when only one branch uses that IPO;
+ * - customer + IPO + branch name, when several branches share the IPO.
+ * An extra-cable invoice is linked to a site by, in order of exactness (any that applies):
+ * 1. the same Billing site (both recorded in Billing for one site);
+ * 2. its invoice number (or an invoice it replaced) listed against that branch in the register;
+ * 3. the IPO it names, when only one branch uses that IPO;
+ * 4. the IPO and branch name it names, when the IPO is shared and exactly one branch has that name.
+ * A cable invoice that none of these link to a site is "not matched" and never counts for every branch of an IPO.
+ */
+export function siteLinks(universe:Row[]){
+ const mains=universe.filter(isMain),names=new Map<string,Set<string>>(),records=new Map<string,Set<string>>();
+ // The register or Billing record a row comes from (a Solar site's advance and balance rows are one record).
+ const record=(r:Row)=>String(r.sourceKey??String(r.id??'').replace(/:(advance|completion)$/,''));
+ for(const r of mains){
+  const k=`${r.customer??''}|${ipoKey(r.ipo)}`;if(!ipoKey(r.ipo))continue;
+  names.set(k,(names.get(k)??new Set()).add(branchName(r.site)));records.set(k,(records.get(k)??new Set()).add(record(r)));
+ }
+ // Shared: different records with different branch names under one IPO. The same site written two ways in one
+ // record is not split.
+ const shared=(k:string)=>(names.get(k)?.size??0)>1&&(records.get(k)?.size??0)>1;
+ const siteOf=(r:Row)=>{
+  const ipo=ipoKey(r.ipo),k=`${r.customer??''}|${ipo}`;
+  return ipo?(shared(k)?k+'|'+branchName(r.site):k):`${r.customer??''}||${branchName(r.site)||r.sourceKey||r.id}`;
+ };
+ const sites=new Set(mains.map(siteOf));
+ const cableLinks=(c:Row):Set<string>=>{
+  const found=new Set<string>(),customer=c.customer??'';
+  for(const m of mains){
+   if(m.customer!==customer)continue;
+   if(c.sourceKey&&m.sourceKey&&c.sourceKey===m.sourceKey)found.add(siteOf(m));
+   const own=new Set<string>(m.registerInvoices??[]),numbers=[invoiceNo(c.invoice),...(c.replacesInvoices??[])].filter(Boolean) as string[];
+   if(own.size&&numbers.some(n=>own.has(n)))found.add(siteOf(m));
+  }
+  for(const s of cableSitesOf(c)){
+   const ipo=ipoKey(s.ipo);if(!ipo)continue;
+   const k=`${customer}|${ipo}`;
+   if(!names.has(k))continue;
+   if(!shared(k)){found.add(k);continue;}
+   const name=branchName(s.site);
+   if(name&&names.get(k)!.has(name))found.add(k+'|'+name);
+  }
+  return found;
+ };
+ return {siteOf,sites,cableLinks};
+}
+
+/** Kept for callers that need only the IPO-based keys of a row. */
+export function siteKeys(row:Row):string[]{
+ const ipos=isCable(row)?cableSitesOf(row).map(s=>s.ipo):[String(row.ipo??'')];
+ return [...new Set(ipos.map(ipoKey).filter(Boolean).map(ipo=>`${row.customer??''}|${ipo}`))];
 }
 
 /**
@@ -36,16 +95,16 @@ function sitesWith(rows:Row[],category:string){
  * no UPS or Solar site at all. Those are kept out of the list and its totals and shown separately for checking.
  */
 export function withSiteCable(rows:Row[],category:SiteCableCategory,universe:Row[]=rows){
- const main=siteCableMain(category),all=[...universe,...rows];
- const mainSites=sitesWith(all,main),anySite=new Set([...sitesWith(all,'ups'),...sitesWith(all,'solar')]);
- const cables=rows.filter(r=>invoiceCategory(r)==='extra-cable');
- const unmatched=cables.filter(r=>!siteKeys(r).some(k=>anySite.has(k)));
- const mains=rows.filter(r=>invoiceCategory(r)===main),lastListed=new Map<string,Row>();
- for(const r of mains)for(const k of siteKeys(r))lastListed.set(k,r);
+ const main=siteCableMain(category),{siteOf,cableLinks}=siteLinks([...universe,...rows]);
+ const mainSites=new Set([...universe,...rows].filter(r=>invoiceCategory(r)===main).map(siteOf));
+ const cables=rows.filter(isCable),links=new Map(cables.map(r=>[r,[...cableLinks(r)]] as const));
+ const unmatched=cables.filter(r=>!links.get(r)!.length);
+ const lastListed=new Map<string,Row>();
+ for(const r of rows)if(invoiceCategory(r)===main)lastListed.set(siteOf(r),r);
  const after=new Map<Row,Row[]>(),inPlace=new Set<Row>();
  for(const r of cables){
-  const key=siteKeys(r).find(k=>mainSites.has(k));if(!key)continue;
-  const anchor=lastListed.get(key);
+  const keys=links.get(r)!.filter(k=>mainSites.has(k));if(!keys.length)continue;
+  const anchor=keys.map(k=>lastListed.get(k)).find(Boolean);
   if(anchor)after.set(anchor,[...(after.get(anchor)??[]),r]);else inPlace.add(r);
  }
  const ordered:Row[]=[];
@@ -56,9 +115,10 @@ export function withSiteCable(rows:Row[],category:SiteCableCategory,universe:Row
  return {rows:ordered,unmatched};
 }
 
-/** UPS only / Solar only: rows of that category whose site (customer + IPO) has no extra-cable invoice in universe
- * (every invoice, paid ones too). */
+/** UPS only / Solar only: rows of that category whose site has no extra-cable invoice in universe (every invoice,
+ * paid ones too). */
 export function withoutSiteCable(rows:Row[],category:SiteOnlyCategory,universe:Row[]=rows){
- const main=siteOnlyMain(category),cableSites=sitesWith([...universe,...rows],'extra-cable');
- return rows.filter(r=>invoiceCategory(r)===main&&!siteKeys(r).some(k=>cableSites.has(k)));
+ const main=siteOnlyMain(category),all=[...universe,...rows],{siteOf,cableLinks}=siteLinks(all);
+ const withCable=new Set(all.filter(isCable).flatMap(r=>[...cableLinks(r)]));
+ return rows.filter(r=>invoiceCategory(r)===main&&!withCable.has(siteOf(r)));
 }
