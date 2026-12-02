@@ -3,7 +3,7 @@ import {autoTable} from 'jspdf-autotable';
 import {drawReportLogo,drawReportFooter} from '../reports/branding.js';
 
 type TemporaryLine={itemId:string;description:string;quantity:string;unit:string;remarks:string};
-export type TemporaryDocumentSnapshot={number:string;type:'IGP'|'OGP'|'TRF'|'IRR'|'OTHER';date:string;warehouse:string;party:string;sourceReference:string;actualReference:string;notes:string;detailsConfirmed:boolean;lines:TemporaryLine[]};
+export type TemporaryDocumentSnapshot={number:string;type:'IGP'|'OGP'|'TRF'|'IRR'|'OTHER';date:string;warehouse:string;party:string;sourceReference:string;actualReference:string;notes:string;detailsConfirmed:boolean;lines:TemporaryLine[];doLink?:{ipo:string;siteName:string;replacedBy:{number:string}|null}};
 const titles={IGP:'Inwards Gate Pass',OGP:'Outwards Gate Pass',TRF:'Stock Transfer',IRR:'Inventory Return Record',OTHER:'Inventory Document'};
 const parties={IGP:'Supplier / source',OGP:'Site / destination',TRF:'Destination',IRR:'Returned from site',OTHER:'Supplier / site / destination'};
 const signatures={IGP:['Received by storekeeper','Verified by Inventory'],OGP:['Warehouse issued by','Received by'],TRF:['Dispatched by','Received by'],IRR:['Returned by','Warehouse received by'],OTHER:['Prepared by','Verified by']};
@@ -26,6 +26,8 @@ export function temporaryDocumentPdf(doc:TemporaryDocumentSnapshot){
  const table=(options:any)=>autoTable(pdf,{margin:{left:14,right:14,top,bottom:65},styles:{font:'helvetica',fontSize:7.5,cellPadding:2.5,valign:'top',overflow:'linebreak',lineWidth:.15,lineColor:[224,224,234]},headStyles:{fillColor:[240,239,248],textColor:[40,40,60],fontStyle:'bold'},alternateRowStyles:{fillColor:[250,250,253]},theme:'grid',rowPageBreak:'avoid',didDrawPage:header,...options});
  const type=doc.type in titles?doc.type:'OTHER';
  table({startY:top,head:[[parties[type],'Related PO / IPO / reference','Actual document reference']],body:[[printable(doc.party||pending),printable(doc.sourceReference||pending),printable(doc.actualReference||'Not yet issued')]],columnStyles:{0:{cellWidth:72},1:{cellWidth:55},2:{cellWidth:55}}});
+ // A temporary DO linked to its site names the proper DO that replaced it (temporary-do-links.ts).
+ if(doc.doLink)table({startY:(pdf as any).lastAutoTable.finalY+4,head:[['Linked site / IPO','Proper DO']],body:[[printable(`${doc.doLink.ipo} - ${doc.doLink.siteName}`),printable(doc.doLink.replacedBy?.number??'Not yet issued')]],columnStyles:{0:{cellWidth:127},1:{cellWidth:55}}});
  let y=(pdf as any).lastAutoTable.finalY+8;
  const lines=doc.lines.filter(l=>l.itemId||l.description||l.quantity||l.remarks);
  const body=lines.map((l,i)=>[String(i+1),printable(l.itemId||'ID pending'),printable(l.description||'Description pending'),printable(l.quantity||''),printable(l.unit||''),printable(l.remarks||'')]);

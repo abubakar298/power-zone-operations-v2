@@ -25,6 +25,7 @@ import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
 import {approvedMaterialIdentities} from './source-links.js';
 import {checkMaterialSourceLink} from './source-link-policy.js';
+import {openTemporaryDoLinks,openForTemporaryDo,temporaryDoLinkViews,lockTemporaryOutward,insertTemporaryDoLink,closeTemporaryDoLink,type TemporaryDoRef} from './temporary-do-links.js';
 import {attachedPoByIpo} from '../project-workflow/late-customer-po.js';
 import {materialDocumentPolicy} from '../../shared/material-documents.js';
 import {approvedEarthingBasis} from '../../shared/material-preparation.js';
@@ -40,7 +41,7 @@ export const materialDraftInputSchema=z.object({
  transport:z.object({issuedTo:z.string().trim().max(200),vehicle:z.string().trim().max(100),driver:z.string().trim().max(200),driverIdentity:z.string().trim().max(100)}).strict(),
 }).strict();
 export type MaterialDraftInput=z.infer<typeof materialDraftInputSchema>;
-export type MaterialSource={createdAt?:string;lastActivityAt?:string|null;installationOnly?:boolean;sourceKind:'store-boq'|'headsup'|'linked-ipo';registeredSiteId?:string;storeHandoffId?:string;basisId:string;basisVersion:1;siteId:string;ipo:string|null;orderNumber?:string;customerPo?:string;dispatchDate?:string|null;installationDate?:string|null;siteName:string;customer:string;installation:boolean|null;authorization:'approved-store-boq'|'approved-ipo-boq'|'forecast-only';items:unknown[]};
+export type MaterialSource={createdAt?:string;lastActivityAt?:string|null;installationOnly?:boolean;sourceKind:'store-boq'|'headsup'|'linked-ipo';registeredSiteId?:string;storeHandoffId?:string;basisId:string;basisVersion:1;siteId:string;ipo:string|null;orderNumber?:string;customerPo?:string;dispatchDate?:string|null;installationDate?:string|null;siteName:string;customer:string;installation:boolean|null;authorization:'approved-store-boq'|'approved-ipo-boq'|'forecast-only';items:unknown[];temporaryDo?:TemporaryDoRef};
 type Source=MaterialSource;
 const latest=`SELECT d.id,v.version,v.snapshot,v.created_at,(SELECT number FROM inventory_parent_preparation_references WHERE draft_id=d.id) AS number FROM inventory_material_drafts d JOIN LATERAL(SELECT * FROM inventory_material_draft_versions WHERE draft_id=d.id ORDER BY version DESC LIMIT 1)v ON true`;
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -55,11 +56,16 @@ export class MaterialDraftRepository{
   return {owner:false,warehouses:grants.map(r=>r.warehouse as string)};
  }
  private scope(access:Awaited<ReturnType<MaterialDraftRepository['access']>>,warehouse:string){if(!access.owner&&!access.warehouses.includes(warehouse))throw new HttpError(403,'This warehouse is outside your assigned material-issuance scope.');}
- private async sources(c:Pool|PoolClient=this.pool,continuations:ReadonlySet<string>=new Set()):Promise<Source[]>{
-  const confirmed=(await c.query(`SELECT s.id,s.created_at,s.snapshot,o.id AS operations_issuance_id,o.ipo_id,w.scope,i.number AS ipo_number,i.snapshot#>>'{input,orderNumber}' AS order_number,i.snapshot#>>'{input,poNumber}' AS po_number FROM store_boq_issuances s JOIN operations_boq_issuances o ON o.id=s.issuance_id JOIN internal_purchase_orders i ON i.id=o.ipo_id
-   LEFT JOIN site_workflow w ON w.issuance_id=o.id WHERE (w.delivered_on IS NULL OR (i.id=ANY($1::uuid[]) AND w.scope='installation')) AND coalesce(w.stage,'')<>'closed'
+ /** temporary: 'open' applies the temporary DO rule (temporary-do-links.ts) to sites with an open link;
+  * 'candidates' lists every delivered site that a temporary DO could be linked to. */
+ private async sources(c:Pool|PoolClient=this.pool,continuations:ReadonlySet<string>=new Set(),temporary:'open'|'candidates'='open'):Promise<Source[]>{
+  const temporaryLinks=await openTemporaryDoLinks(c),candidates=temporary==='candidates';
+  const temporaryAllowed=(ipoId:string)=>candidates||temporaryLinks.pending.has(ipoId);
+  const temporaryDo=(ipoId:string)=>temporaryLinks.refs.has(ipoId)?{temporaryDo:temporaryLinks.refs.get(ipoId)!}:{};
+  const confirmedRows=(await c.query(`SELECT s.id,s.created_at,s.snapshot,o.id AS operations_issuance_id,o.ipo_id,w.scope,w.delivered_on,i.number AS ipo_number,i.snapshot#>>'{input,orderNumber}' AS order_number,i.snapshot#>>'{input,poNumber}' AS po_number FROM store_boq_issuances s JOIN operations_boq_issuances o ON o.id=s.issuance_id JOIN internal_purchase_orders i ON i.id=o.ipo_id
+   LEFT JOIN site_workflow w ON w.issuance_id=o.id WHERE (w.delivered_on IS NULL OR (i.id=ANY($1::uuid[]) AND w.scope='installation') OR $3 OR i.id=ANY($2::uuid[])) AND coalesce(w.stage,'')<>'closed'
    AND NOT EXISTS(SELECT 1 FROM archived_sample_ipos a WHERE a.ipo_id=i.id AND a.restored_at IS NULL)
-   AND NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.records->'localPreviewDocumentIds' ? i.id::text OR a.records->'localPreviewDocumentIds' ? s.id::text OR a.records->'localPreviewDocumentIds' ? o.id::text)`,[[...continuations]])).rows;
+   AND NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.records->'localPreviewDocumentIds' ? i.id::text OR a.records->'localPreviewDocumentIds' ? s.id::text OR a.records->'localPreviewDocumentIds' ? o.id::text)`,[[...continuations],[...temporaryLinks.pending],candidates])).rows;
   const advance=(await c.query(`SELECT h.id,h.created_at,h.number,r.id record_id,r.site_name,r.data,site FROM headsup_department_handoffs h
    JOIN headsup_advance_members m ON m.handoff_id=h.id JOIN project_workflow_records r ON r.id=m.record_id
    JOIN LATERAL jsonb_array_elements(h.snapshot->'sites') site ON site->>'recordId'=r.id::text
@@ -72,6 +78,8 @@ export class MaterialDraftRepository{
    JOIN LATERAL(SELECT snapshot FROM operations_board_versions WHERE site_id=l.board_site_id ORDER BY version DESC LIMIT 1)v ON true
    JOIN boq_revisions b ON b.id=l.boq_revision_id`)).rows;
   const registered=await withInventoryReceiving(c,(await c.query('SELECT DISTINCT ON(site_id) site_id,version,snapshot FROM operations_board_versions ORDER BY site_id,version DESC')).rows);
+  // A delivered Store handoff stays pending only through the temporary DO rule, and only while its board is still open.
+  const confirmed=confirmedRows.filter(r=>!r.delivered_on||continuations.has(r.ipo_id)&&r.scope==='installation'||temporaryAllowed(r.ipo_id)&&registered.filter(b=>b.snapshot.origin?.ipoId===r.ipo_id&&b.snapshot.origin?.operationsIssuanceId===r.operations_issuance_id).every(b=>openForTemporaryDo(b.snapshot)));
   const activeBatches=(await c.query('SELECT DISTINCT ON(batch_id) version,snapshot FROM operations_board_batch_versions ORDER BY batch_id,version DESC')).rows;
   const installationOnlyBoards=new Set([...inventoryOperationsBatches(activeBatches,registered,[]).flatMap(batch=>batch.stops.filter(stop=>stop.work==='labour').map(stop=>stop.boardSiteId)),...registered.filter(r=>r.snapshot.inventoryReceiving&&r.snapshot.installation===true&&!r.snapshot.completed&&r.snapshot.stage==='delivered').map(r=>r.site_id)]);
   const reference=(number:string,order:string)=>`${number}${order?' · '+order:''}`.trim().replace(/\s+/g,' ').toLowerCase();
@@ -88,13 +96,13 @@ export class MaterialDraftRepository{
    link.board=registered.find(r=>r.site_id===link.board_site_id)?.snapshot??link.board;
    const ipo=approvedIpos.get(link.ipo_id);if(!ipo||ipo instanceof HttpError){heldIpos.add(link.ipo_id);continue;}
    const s=ipo.snapshot;
-   const identity=checkMaterialSourceLink({...link.board,id:link.board_site_id},[{id:ipo.id,number:ipo.number,orderNumber:s.input?.orderNumber??'',poNumber:s.input?.poNumber??'',attachedPoNumber:attachedPos.get(ipo.id),siteName:s.siteName??''}],(continuations.has(ipo.id)||installationOnlyBoards.has(link.board_site_id))&&link.board.installation===true,link.board.origin?.kind==='live-ipo-handoff'&&link.board.origin.ipoId===ipo.id);
+   const identity=checkMaterialSourceLink({...link.board,id:link.board_site_id},[{id:ipo.id,number:ipo.number,orderNumber:s.input?.orderNumber??'',poNumber:s.input?.poNumber??'',attachedPoNumber:attachedPos.get(ipo.id),siteName:s.siteName??''}],(continuations.has(ipo.id)||installationOnlyBoards.has(link.board_site_id))&&link.board.installation===true||(temporaryAllowed(ipo.id)?'temporary-do':false),link.board.origin?.kind==='live-ipo-handoff'&&link.board.origin.ipoId===ipo.id);
    if(identity.status!=='eligible'||hash(s)!==link.ipo_sha256||hash(link.boq)!==link.boq_sha256){heldIpos.add(ipo.id);continue;}
    const existing=confirmed.find(r=>r.ipo_id===ipo.id);
    if(existing)heldIpos.add(ipo.id); // Preserve the stable link basis when a later Store handoff arrives.
-   linked.push({createdAt:new Date(link.created_at).toISOString(),installationOnly:installationOnlyBoards.has(link.board_site_id),sourceKind:'linked-ipo',storeHandoffId:existing?.id,registeredSiteId:link.board_site_id,basisId:link.id,basisVersion:1,siteId:ipo.id,ipo:ipo.number,orderNumber:String(s.input?.orderNumber??''),customerPo:attachedPos.get(ipo.id)??String(s.input?.poNumber??''),siteName:s.siteName,customer:String(s.customer?.name??''),installation:link.board.installation===true?true:link.board.installation===false?false:null,dispatchDate:plannedInventoryDelivery({...link.board,id:link.board_site_id}),installationDate:plannedInventoryInstallation(link.board),authorization:'approved-ipo-boq',items:items(link.boq.lines)});
+   linked.push({createdAt:new Date(link.created_at).toISOString(),installationOnly:installationOnlyBoards.has(link.board_site_id),sourceKind:'linked-ipo',storeHandoffId:existing?.id,registeredSiteId:link.board_site_id,basisId:link.id,basisVersion:1,siteId:ipo.id,ipo:ipo.number,orderNumber:String(s.input?.orderNumber??''),customerPo:attachedPos.get(ipo.id)??String(s.input?.poNumber??''),siteName:s.siteName,customer:String(s.customer?.name??''),installation:link.board.installation===true?true:link.board.installation===false?false:null,dispatchDate:plannedInventoryDelivery({...link.board,id:link.board_site_id}),installationDate:plannedInventoryInstallation(link.board),authorization:'approved-ipo-boq',items:items(link.boq.lines),...temporaryDo(ipo.id)});
   }
-  return [...confirmed.filter(r=>!heldIpos.has(r.ipo_id)).map(r=>({createdAt:new Date(r.created_at).toISOString(),installationOnly:!!r.registeredSiteId&&installationOnlyBoards.has(r.registeredSiteId),sourceKind:'store-boq' as const,registeredSiteId:r.registeredSiteId,basisId:r.id,basisVersion:1 as const,siteId:r.ipo_id,ipo:r.ipo_number,dispatchDate:(()=>{const matches=registered.filter(b=>b.snapshot.origin?.ipoId===r.ipo_id&&b.snapshot.origin?.operationsIssuanceId===r.operations_issuance_id);return matches.length===1?plannedInventoryDelivery({...matches[0].snapshot,id:matches[0].site_id}):null;})(),installationDate:(()=>{const matches=registered.filter(b=>b.snapshot.origin?.ipoId===r.ipo_id&&b.snapshot.origin?.operationsIssuanceId===r.operations_issuance_id);return matches.length===1?plannedInventoryInstallation(matches[0].snapshot):null;})(),orderNumber:r.order_number??'',customerPo:attachedPos.get(r.ipo_id)??r.po_number??'',siteName:String(r.snapshot.siteName),customer:String(r.snapshot.customer?.name??''),installation:r.registeredSiteId?(r.registeredInstallation===true?true:r.registeredInstallation===false?false:null):r.scope==='installation'?true:r.scope==='delivery_only'?false:null,authorization:'approved-store-boq' as const,items:items(r.snapshot.items)})),
+  return [...confirmed.filter(r=>!heldIpos.has(r.ipo_id)).map(r=>({createdAt:new Date(r.created_at).toISOString(),installationOnly:!!r.registeredSiteId&&installationOnlyBoards.has(r.registeredSiteId),sourceKind:'store-boq' as const,registeredSiteId:r.registeredSiteId,basisId:r.id,basisVersion:1 as const,siteId:r.ipo_id,ipo:r.ipo_number,dispatchDate:(()=>{const matches=registered.filter(b=>b.snapshot.origin?.ipoId===r.ipo_id&&b.snapshot.origin?.operationsIssuanceId===r.operations_issuance_id);return matches.length===1?plannedInventoryDelivery({...matches[0].snapshot,id:matches[0].site_id}):null;})(),installationDate:(()=>{const matches=registered.filter(b=>b.snapshot.origin?.ipoId===r.ipo_id&&b.snapshot.origin?.operationsIssuanceId===r.operations_issuance_id);return matches.length===1?plannedInventoryInstallation(matches[0].snapshot):null;})(),orderNumber:r.order_number??'',customerPo:attachedPos.get(r.ipo_id)??r.po_number??'',siteName:String(r.snapshot.siteName),customer:String(r.snapshot.customer?.name??''),installation:r.registeredSiteId?(r.registeredInstallation===true?true:r.registeredInstallation===false?false:null):r.scope==='installation'?true:r.scope==='delivery_only'?false:null,authorization:'approved-store-boq' as const,items:items(r.snapshot.items),...temporaryDo(r.ipo_id)})),
    ...linked,...advance.map(r=>({createdAt:new Date(r.created_at).toISOString(),sourceKind:'headsup' as const,basisId:r.id,basisVersion:1 as const,siteId:r.record_id,ipo:null,dispatchDate:null,siteName:r.site_name,customer:String(r.site.customer??''),installation:null,authorization:'forecast-only' as const,items:items(r.site.items)}))];
  }
  private async stockCatalogue(c:Pool|PoolClient=this.pool){
@@ -158,16 +166,58 @@ export class MaterialDraftRepository{
  }
  async temporaryDocuments(actor:string){
   const access=await this.access(actor,this.pool,true),catalogue=await this.stockCatalogue();
-  const rows=await this.pool.query(`SELECT d.snapshot,p.snapshot AS stock_posting
+  const rows=await this.pool.query(`SELECT d.id,d.snapshot,p.snapshot AS stock_posting
     FROM inventory_temporary_documents d LEFT JOIN inventory_temporary_inward_postings p ON p.document_id=d.id
     WHERE ($1 OR d.warehouse=ANY($2::text[])) ORDER BY d.created_at DESC`,[access.owner,access.warehouses]);
-  return {documents:rows.rows.map(r=>r.stock_posting?{...r.snapshot,stockPosting:r.stock_posting}:r.snapshot),warehouses:access.owner?catalogue.warehouses:access.warehouses,items:catalogue.catalogue.map(r=>({id:r.itemId,description:r.description,unit:r.units[0]??''}))};
+  const links=await temporaryDoLinkViews(this.pool,rows.rows.map(r=>r.id));
+  // Only material-issuance (dispatcher) accounts link a temporary DO to a site; storekeepers see the link.
+  const canLinkSites=access.owner||(await this.pool.query("SELECT 1 FROM inventory_material_access WHERE user_id=$1 AND capability='dispatcher' LIMIT 1",[actor])).rowCount!==0;
+  return {canLinkSites,documents:rows.rows.map(r=>({...r.snapshot,...(r.stock_posting?{stockPosting:r.stock_posting}:{}),...(links.has(r.id)?{doLink:links.get(r.id)}:{})})),warehouses:access.owner?catalogue.warehouses:access.warehouses,items:catalogue.catalogue.map(r=>({id:r.itemId,description:r.description,unit:r.units[0]??''}))};
  }
  /** One temporary document for printing, within the same warehouse scope as the list. */
  async temporaryDocument(actor:string,id:string){
   const access=await this.access(actor,this.pool,true);
   const row=(await this.pool.query('SELECT snapshot FROM inventory_temporary_documents WHERE id=$1 AND ($2 OR warehouse=ANY($3::text[]))',[id,access.owner,access.warehouses])).rows[0];
-  if(!row)throw new HttpError(404,'Temporary document not found.');return row.snapshot;
+  if(!row)throw new HttpError(404,'Temporary document not found.');
+  const link=(await temporaryDoLinkViews(this.pool,[id])).get(id);
+  return link?{...row.snapshot,doLink:link}:row.snapshot;
+ }
+ /** Sites a temporary DO (TMP-OGP) can be linked to: approved sources (including sites Operations
+  * already marked delivered) that have no proper DO and no other open temporary DO yet. */
+ async temporaryDoCandidates(actor:string,id:string){
+  const access=await this.access(actor),doc=(await this.pool.query('SELECT warehouse,snapshot FROM inventory_temporary_documents WHERE id=$1',[id])).rows[0];
+  if(!doc)throw new HttpError(404,'Temporary document not found.');this.scope(access,doc.warehouse);
+  if(doc.snapshot.type!=='OGP')throw new HttpError(422,'Only a temporary OGP (material issue / site delivery) can be replaced by a proper DO.');
+  const issued=new Set((await this.pool.query(`SELECT DISTINCT d.snapshot#>>'{sites,0,siteId}' AS site FROM inventory_material_dispatches_active d WHERE coalesce(d.snapshot->>'parent','false')<>'true'`)).rows.map(r=>r.site));
+  const sources=(await this.sources(this.pool,new Set(),'candidates')).filter(s=>s.sourceKind!=='headsup'&&!s.temporaryDo&&!issued.has(s.siteId));
+  return {sites:sources.map(s=>({sourceKind:s.sourceKind,basisId:s.basisId,siteId:s.siteId,registeredSiteId:s.registeredSiteId,ipo:s.ipo,orderNumber:s.orderNumber,siteName:s.siteName,customer:s.customer}))};
+ }
+ async linkTemporaryDo(actor:string,id:string,value:unknown){
+  const parsed=z.object({requestKey:z.uuid(),sourceKind:z.enum(['store-boq','linked-ipo']),basisId:z.uuid(),siteId:z.uuid()}).strict().safeParse(value);
+  if(!parsed.success)throw new HttpError(422,'Choose the site this temporary DO delivered to.');const v=parsed.data;
+  return transaction(this.pool,async c=>{
+   await lockActiveActor(c,actor);const access=await this.access(actor,c);
+   await c.query("SELECT pg_advisory_xact_lock(hashtextextended('inventory.temporary-do.request.'||$1,0))",[v.requestKey]);
+   const replay=(await c.query('SELECT temporary_document_id,ipo_id,linked_by FROM inventory_temporary_do_links WHERE request_key=$1',[v.requestKey])).rows[0];
+   if(replay){if(replay.linked_by!==actor||replay.temporary_document_id!==id||replay.ipo_id!==v.siteId)throw new HttpError(409,'This request was already used for another link.');return this.temporaryDocument(actor,id);}
+   const doc=await lockTemporaryOutward(c,id);this.scope(access,doc.warehouse);
+   if((await c.query(`SELECT 1 FROM inventory_material_dispatches_active d WHERE d.snapshot#>>'{sites,0,siteId}'=$1 AND coalesce(d.snapshot->>'parent','false')<>'true' LIMIT 1`,[v.siteId])).rowCount)
+    throw new HttpError(409,'This site already has a proper DO. Link the temporary DO only to a site still waiting for its DO.');
+   const source=(await this.sources(c,new Set(),'candidates')).find(s=>s.sourceKind===v.sourceKind&&s.basisId===v.basisId&&s.siteId===v.siteId);
+   if(!source)throw new HttpError(409,'This site is not open for Material issuance (it may be completed, cancelled or archived, or its approved basis changed).');
+   await insertTemporaryDoLink(c,actor,doc,{...source,sourceKind:v.sourceKind},v.requestKey);
+   return {...doc.snapshot,doLink:(await temporaryDoLinkViews(c,[id])).get(id)};
+  });
+ }
+ async unlinkTemporaryDo(actor:string,id:string,value:unknown){
+  const parsed=z.object({reason:z.string().trim().min(3).max(500)}).strict().safeParse(value);
+  if(!parsed.success)throw new HttpError(422,'Give a reason for removing this link.');
+  return transaction(this.pool,async c=>{
+   await lockActiveActor(c,actor);const access=await this.access(actor,c);
+   const doc=await lockTemporaryOutward(c,id);this.scope(access,doc.warehouse);
+   await closeTemporaryDoLink(c,actor,id,parsed.data.reason);
+   return doc.snapshot;
+  });
  }
  previewTemporaryInward(actor:string,id:string){return previewTemporaryInward(this.pool,actor,id);}
  postTemporaryInward(actor:string,id:string,value:unknown){return postTemporaryInward(this.pool,actor,id,value);}
