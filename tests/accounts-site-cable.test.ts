@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {paymentCategoryOptions,siteKeys,withSiteCable,withoutSiteCable} from '../shared/accounts-site-cable.js';
 import {recoveryFilteredRows} from '../shared/recovery-report.js';
+import {invoiceCategory} from '../shared/accounts-invoice-display.js';
 import {invoiceFieldTotal} from '../web/components/invoice-field-total.js';
 
 // "UPS + Extra Cable" / "Solar + Extra Cable" on Payments to Record (Salaas, via the owner, 1 Dec 2026).
@@ -74,4 +75,54 @@ test('UPS only / Solar only list only sites with no extra-cable invoice, paid ca
  assert.deepEqual(ids(recoveryFilteredRows(awaiting,{category:'ups-only'},1,all)),['1']);
  // UPS + Extra Cable still lists every UPS site (12 sites, 4 with cable: all 12 appear), so it includes UPS only.
  assert.deepEqual(ids(withSiteCable(awaiting,'ups+cable',all).rows).filter(id=>!id.startsWith('cable:')),['1','2','3']);
+});
+
+// UBL UPS 250: many branches share IPO CHP-163 (user report, 2 Dec 2026).
+const branch=(id:string,site:string,extra:Record<string,any>={})=>({...ups(id,'CHP-163 · '+id+'/250'),site,...extra});
+const cableAt=(id:string,invoice:string,site:string,extra:Record<string,any>={})=>({...cable(id,'CHP-163'),invoice,site,...extra});
+
+test('shared IPO: a branch cable invoice counts only for that branch, by name',()=>{
+ const rows=[branch('1','Kotri City Branch'),branch('2','Pangrio Branch'),branch('3','Machi Miani Branch, Karachi'),cableAt('9','27-10032','Pangrio Branch, Badin')];
+ assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['1','3']);
+ assert.deepEqual(ids(withSiteCable(rows,'ups+cable').rows),['1','2','cable:9','3']);
+});
+
+test('shared IPO: a cable invoice covering several branches counts for exactly those branches',()=>{
+ const multi=cableAt('24','27-50041','24 UBL branches',{ipo:'CHP-163 / CHP-163',cableSites:[{site:'Kotri City Branch',ipo:'CHP-163'},{site:'UBL Machi Miani Branch',ipo:'CHP-163'}]});
+ const rows=[branch('1','Kotri City Branch'),branch('2','Pangrio Branch'),branch('3','Machi Miani Branch, Karachi'),multi];
+ assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['2']);
+ const {rows:out,unmatched}=withSiteCable(rows,'ups+cable');
+ assert.deepEqual(ids(out),['1','cable:24','2','3']);
+ assert.deepEqual(unmatched,[]);
+});
+
+test('shared IPO: register invoice numbers link a cable invoice even when its name differs',()=>{
+ const rows=[branch('1','Kotri City Branch',{registerInvoices:['27-10781','27-10900']}),branch('2','Pangrio Branch'),cableAt('5','27-10900','Kotri Hyderabad')];
+ assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['2']);
+ // A consolidated invoice links through the invoices it replaced.
+ const merged=[branch('1','Kotri City Branch',{registerInvoices:['27-10900']}),branch('2','Pangrio Branch'),cableAt('6','27-50099','2 branches',{replacesInvoices:['27-10900']})];
+ assert.deepEqual(ids(withoutSiteCable(merged,'ups-only')),['2']);
+});
+
+test('shared IPO: an unrecognised branch name is not matched and never removes every branch',()=>{
+ const rows=[branch('1','Kotri City Branch'),branch('2','Pangrio Branch'),cableAt('7','27-10379','GT Road Darwaish Branch, Abbottabad')];
+ assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['1','2']);
+ assert.deepEqual(ids(withSiteCable(rows,'ups+cable').unmatched),['cable:7']);
+});
+
+test('one site written two ways in its own record is still one site',()=>{
+ const rows=[solar('4','CHP-4'),{...solar('4b','CHP-4'),id:'UBL:SOLAR:4:completion',sourceKey:undefined,site:'Site 4, Lahore'},cable('4','CHP-4')];
+ rows[0]={...rows[0],id:'UBL:SOLAR:4:advance',sourceKey:undefined};
+ assert.deepEqual(ids(withoutSiteCable(rows,'solar-only')),[]);
+});
+
+test('Billing-recorded invoices: Operations project type decides UPS/Solar, same Billing site links cable',()=>{
+ const billed=(id:string,projectType:string,site:string)=>({id:'submission:'+id,sourceKey:'site-'+id,projectType,customer:UBL,category:'System · completion',ipo:'CHP-163',site,invoice:'27-108'+id,amount:null,pending:null,submission:'Submitted',date:'2026-11-20'});
+ const b1=billed('01','ups','Bahria Ghazanavi Branch'),b2=billed('04','ups','Lilliani Branch'),cableB={...cable('B','CHP-163'),id:'submission:c',sourceKey:'site-04',site:'Lilliani Branch, Johrabad',invoice:'27-10999'};
+ assert.equal(invoiceCategory(b1),'ups');
+ assert.equal(invoiceCategory({...b1,projectType:'solar'}),'solar');
+ assert.equal(invoiceCategory({...b1,projectType:undefined}),'other');
+ const rows=[branch('1','Kotri City Branch'),b1,b2,cableB];
+ assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['1','submission:01']);
+ assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups+cable'},1)),['1','submission:01','submission:04','submission:c']);
 });

@@ -8,6 +8,11 @@ export function invoiceCategory(row:InvoiceRow):string{
  if(key.startsWith('UBL:SOLAR:')||row.category==='System · advance')return 'solar';
  if(row.category==='System · delivery')return 'delivery-only';
  if(row.category==='System'||key.startsWith('MBL:')||key.startsWith('UBL:UPS:'))return 'ups';
+ // An invoice recorded in Billing for a site that is not in the imported register carries the
+ // Operations project type of its site (UPS 250 sites added after the import, for example).
+ if(row.projectType==='ups')return 'ups';
+ if(row.projectType==='solar'||row.projectType==='solar-bess')return 'solar';
+ if(row.projectType==='delivery-only')return 'delivery-only';
  return 'other';
 }
 export function invoiceType(row:InvoiceRow):string{

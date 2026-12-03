@@ -13,8 +13,10 @@ export async function invoiceSubmissions(c:Pool|PoolClient){
  // the amount saved with the invoice). Missing stays NULL; nothing is inferred.
  const rows=(await c.query(`SELECT s.*,s.submitted_on::text AS submitted_on,customer.name AS linked_customer_name,ipo.id AS linked_ipo_id,
  entry.invoice_stage AS entry_stage,entry.invoice_label AS entry_label,
- CASE WHEN latest.version IS NOT NULL THEN latest.amount::text ELSE entry.amount::text END AS entry_amount
+ CASE WHEN latest.version IS NOT NULL THEN latest.amount::text ELSE entry.amount::text END AS entry_amount,
+ board.project_type
  FROM accounts_invoice_submissions s
+ LEFT JOIN LATERAL(SELECT b.snapshot->>'projectType' AS project_type FROM operations_board_versions b WHERE s.source_kind='Operations' AND b.site_id=s.site_key ORDER BY b.version DESC LIMIT 1) board ON true
  LEFT JOIN accounts_invoice_entries entry ON entry.id=s.invoice_entry_id
  LEFT JOIN LATERAL(SELECT u.version,u.amount FROM accounts_invoice_updates u WHERE u.invoice_key='entry:'||entry.id::text ORDER BY u.version DESC LIMIT 1) latest ON true
  LEFT JOIN internal_purchase_orders ipo ON s.source_kind='Operations' AND s.source_key='issued:'||ipo.id::text AND s.site_key='live-ipo:'||ipo.id::text
@@ -56,7 +58,7 @@ export function applyInvoiceSubmissionBilling(rows:Row[],events:Row[]):Row[]{
   const stage=e.entry_stage,amount=separate(e)&&e.entry_amount!=null?new Decimal(e.entry_amount).toFixed(2):null;
   // A separate invoice keeps the stage Accounts recorded for it.
   const category=stage==='extra-cable'?'Extra cable':stage==='internet'?'Internet':stage==='advance-delivery'?'System · advance':stage==='delivery-only'?'System · delivery':stage==='balance-completion'?'System · completion':e.milestone==='delivery'?(String(e.source_key).startsWith('UBL:SOLAR:')||(e.snapshot.billingIds??[]).some((id:string)=>id.endsWith(':advance'))?'System · advance':'System · delivery'):'System · completion';
-  result.push({id:'submission:'+e.id,sourceKey:e.source_key,billingMilestone:e.milestone,submissionId:e.id,invoiceEntryId:e.invoice_entry_id??null,invoiceLabel:e.entry_label??null,customer:e.snapshot.customer,customerLink:e.snapshot.customerLink,category,ipo:e.snapshot.ipo??'',po:e.snapshot.po??'',site:e.snapshot.site??'',invoice:e.invoice_reference,amount,pending:amount,...amount?{invoiceAmountBasis:'Accounts recorded PT invoice amount',pendingBasis:'Invoice amount; no payment recorded'}:{},receiptConfirmed:false,date:e.submitted_on,dateBasis:'Days since verified submission',submission:'Submitted',notes:amount?'Separate PT invoice submitted with its recorded amount.':separate(e)?'Separate PT invoice submitted. Invoice amount not recorded yet; Accounts must enter it. No amount or payment inferred.':'Existing PT invoice submitted. Original invoice amount and unpaid balance are not loaded; no amounts or payments inferred.',minimum:false,amountMissing:amount==null});
+  result.push({id:'submission:'+e.id,sourceKey:e.source_key,...e.project_type?{projectType:e.project_type}:{},billingMilestone:e.milestone,submissionId:e.id,invoiceEntryId:e.invoice_entry_id??null,invoiceLabel:e.entry_label??null,customer:e.snapshot.customer,customerLink:e.snapshot.customerLink,category,ipo:e.snapshot.ipo??'',po:e.snapshot.po??'',site:e.snapshot.site??'',invoice:e.invoice_reference,amount,pending:amount,...amount?{invoiceAmountBasis:'Accounts recorded PT invoice amount',pendingBasis:'Invoice amount; no payment recorded'}:{},receiptConfirmed:false,date:e.submitted_on,dateBasis:'Days since verified submission',submission:'Submitted',notes:amount?'Separate PT invoice submitted with its recorded amount.':separate(e)?'Separate PT invoice submitted. Invoice amount not recorded yet; Accounts must enter it. No amount or payment inferred.':'Existing PT invoice submitted. Original invoice amount and unpaid balance are not loaded; no amounts or payments inferred.',minimum:false,amountMissing:amount==null});
  }
  return result;
 }
