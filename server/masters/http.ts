@@ -75,6 +75,11 @@ export function mastersHttp(
     if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
     res.status(201).json(await repo.createCatalogueItem(session.user.id,req.body));
   });
+  router.post('/catalogue-quotation-use',async(req,res)=>{
+    const session=req.authSession!;
+    if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
+    res.json(await repo.enableQuotationUse(session.user.id,req.body));
+  });
   router.post("/catalogue-commercial-description", async (req, res) => {
     const session = req.authSession!;
     if (!equalSecrets(req.get("X-CSRF-Token") ?? "", session.csrfToken)) throw new HttpError(403, "Refresh and try again.");

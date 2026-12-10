@@ -38,6 +38,8 @@ export interface RateMaster {
   version: number;
   status: string;
   notes: string;
+  /** 'selling': the rate is the customer selling price before sales tax (migration 323). */
+  pricing_basis?: string;
 }
 export interface RuleMaster {
   key: string;
@@ -98,6 +100,8 @@ export interface CostLine {
   rate: string;
   rateVersion: number;
   rateStatus: string;
+  /** The rate is a selling price, not a buying cost: pricing quotes it without markup. */
+  sellingPrice?: true;
   total: string;
   phase: string;
   epc: string;

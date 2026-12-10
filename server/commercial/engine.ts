@@ -213,7 +213,7 @@ export function price(
   );
   const sum = (field: "beforeTax" | "tax" | "profit") =>
     allRows.reduce((a, r) => a.add(r[field]), D("0"));
-  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??'18'):'18';return {...item,approvedAllowance:D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
+  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??'18'):'18';return {...item,approvedAllowance:item.sellingPrice?'0':D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
   const preapprovedDiscountBeforeTax = discountStrategy ? money(discountStrategy.items.reduce((sum,item)=>sum.add(item.approvedAllowance),D('0'))) : undefined;
   const preapprovedPercent = preapprovedDiscountBeforeTax === undefined || sum("beforeTax").isZero() ? '0' : D(preapprovedDiscountBeforeTax).div(money(sum("beforeTax"))).mul(100).toDecimalPlaces(6).toString();
   if(preapprovedDiscountBeforeTax!==undefined && (input.discountMode==='Pre-approved' || (input.discountPercent===undefined && input.roundedTotal===undefined))) input={...input,discountMode:'Pre-approved',discountPercent:preapprovedPercent,roundedTotal:undefined};
