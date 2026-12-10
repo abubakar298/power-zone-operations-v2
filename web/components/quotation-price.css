@@ -1,0 +1,8 @@
+/* Item Descriptions rows: every cell top-aligned so the price note under its value never moves the
+   item ID, description or action (AGENTS.md alignment rule). */
+.master-table .pz-top-aligned-row>td{vertical-align:top}
+.pz-quotation-price-primary{display:block;line-height:20px;min-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pz-quotation-price-note{display:block;margin-top:2px;color:#80738d;font-size:12px}
+.master-table .pz-top-aligned-row>td>.pz-quotation-price-note+button{margin-top:8px}
+.pz-quotation-price-input{display:block;width:100%;max-width:180px;padding:8px 10px;border:1px solid #dfd7eb;border-radius:7px;font:inherit}
+.master-table .pz-top-aligned-row>td .pz-action-row{margin-top:8px}
