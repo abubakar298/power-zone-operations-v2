@@ -20,15 +20,18 @@ export function standardItemPrices(boq:BoqSnapshot, input:PricingInput, policy:C
   const total=boq.lines.reduce((s,l)=>s.add(l.total),new Exact(0));
   if(!total.eq(boq.total)) throw new HttpError(422,"BOQ item costs do not reconcile with the approved total.");
   return boq.lines.map(line=>{
-    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key];
+    // A selling-price item (migration 323) is quoted at its entered price: no markup or uplift. It needs no
+    // Management classification; it sits with "other" for discount eligibility unless Management classified it.
+    const sellingPrice=line.sellingPrice===true;
+    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??(sellingPrice?"other":undefined);
     if(!category) throw new HttpError(422,`Commercial classification required for ${line.description || line.key}. Select an explicit additional scope category or ask Management to classify this item.`);
     const cost=new Exact(line.total);
     if(!cost.isFinite()||cost.lt(0)) throw new HttpError(422,`Invalid pre-tax cost for ${line.key}.`);
-    const markup=policy.markups[category];
-    const selling=cost.mul(new Exact(markup).add(policy.costUpliftPercent??0).div(100).add(1));
+    const markup=sellingPrice?"0":policy.markups[category];
+    const selling=sellingPrice?cost:cost.mul(new Exact(markup).add(policy.costUpliftPercent??0).div(100).add(1));
     // Retain existing tax buckets and quotation group mapping, independently of markup classification.
     const group=line.key==="Additional Item"?"additional":line.phase==="Solar Panels"?"solar":line.phase==="Structure"?"structure":line.phase==="BESS"?"bess":line.epc==="Earthing Cost"?"earthing":"balance";
     const taxRate=group==="additional"?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??"18"):group==="solar"?"10":"18";
-    return {key:line.key,description:line.description,category,group,cost:cost.toString(),markup,beforeTax:selling.toString(),taxRate,tax:selling.mul(taxRate).div(100).toString()};
+    return {key:line.key,description:line.description,category,group,cost:cost.toString(),markup,beforeTax:selling.toString(),taxRate,tax:selling.mul(taxRate).div(100).toString(),...(sellingPrice?{sellingPrice:true as const}:{})};
   });
 }
