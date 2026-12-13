@@ -7,7 +7,10 @@ test('Atif adds an item from Item Descriptions without costing fields',async({pa
  await page.getByRole('button',{name:'Add Item ID',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Add Item ID'});
  await expect(dialog).toBeVisible();
- await expect(dialog.getByText(/markup|cost price|selling price/i)).toHaveCount(0);
+ // Coordinators never see cost or markup fields. Since the 10 December 2026 owner request they may
+ // enter an optional customer selling price; leaving it blank keeps the item "price pending".
+ await expect(dialog.getByLabel(/markup|cost price|cost per unit/i)).toHaveCount(0);
+ await expect(dialog.getByLabel(/Selling price per unit/)).toHaveValue('');
  const id='E2E-ITEM-'+Date.now();
  await dialog.getByLabel('Item ID',{exact:true}).fill(id);
  await dialog.getByLabel('Unit',{exact:true}).fill('piece');
