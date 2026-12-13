@@ -1,7 +1,7 @@
 packages:
   - .
 overrides:
-  dompurify: 3.4.17
+  dompurify: 3.5.1
   body-parser: 2.4.0
 allowBuilds:
   esbuild: true
