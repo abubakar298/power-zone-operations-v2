@@ -1,4 +1,5 @@
 import {productBrandCategory} from '../../server/boq/product-brand-category.js';
+import {quotationPriceUnapproved} from '../../shared/quotation-item-price.js';
 import {Button} from '../ui/Button.js';
 import {useEffect,useState} from 'react';
 import {bessConfigurations} from '../../server/boq/bess.js';
@@ -13,7 +14,9 @@ export function DirectProductFields({masters,initial}:{masters:any;initial:Selec
  useEffect(()=>{setRows(initial??[{kind:'item',key:'',qty:'1'}]);setHeading({});},[initial]);
  const [search,setSearch]=useState<Record<number,string>>({});
  const match=(index:number,key:string,label:string)=>key===rows[index].key || label.toLowerCase().includes((search[index]??" ").trim().toLowerCase());
- const items=masters.items.filter((i:any)=>i.status!=='Inactive'&&!/^(Labour|Delivery|Misc\. Accessories|Earthing Bore|Structure -)/.test(i.key));
+ // Items added for quotations are offered once Management has approved a price (owner request, 14 December 2026).
+ const unapproved=new Set((masters.rates??[]).filter(quotationPriceUnapproved).map((r:any)=>r.key));
+ const items=masters.items.filter((i:any)=>i.status!=='Inactive'&&!unapproved.has(i.key)&&!/^(Labour|Delivery|Misc\. Accessories|Earthing Bore|Structure -)/.test(i.key));
  const update=(index:number,patch:Partial<Selection>)=>setRows(rows.map((r,i)=>i===index?{...r,...patch}:r));
  const headingOf=(index:number)=>{const chosen=heading[index];if(chosen!==undefined)return chosen;const item=items.find((i:any)=>i.key===rows[index].key);return item?productHeading(item):'';};
  const chooseHeading=(index:number,next:string)=>{setHeading({...heading,[index]:next});const item=items.find((i:any)=>i.key===rows[index].key);if(next&&item&&productHeading(item)!==next)update(index,{key:'',brandId:undefined});};

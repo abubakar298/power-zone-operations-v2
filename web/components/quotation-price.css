@@ -6,3 +6,5 @@
 .master-table .pz-top-aligned-row>td>.pz-quotation-price-note+button{margin-top:8px}
 .pz-quotation-price-input{display:block;width:100%;max-width:180px;padding:8px 10px;border:1px solid #dfd7eb;border-radius:7px;font:inherit}
 .master-table .pz-top-aligned-row>td .pz-action-row{margin-top:8px}
+/* Management item price queue: amounts right-aligned on the primary line. */
+.pz-item-prices th.num,.pz-item-prices td.num{text-align:right}

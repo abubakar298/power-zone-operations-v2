@@ -6,6 +6,7 @@ import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
 import { canWriteMaster } from "./permissions.js";
 import { canSeeBessCost, isBessEquipment } from "../http/cost-visibility.js";
+import { isQuotationItem } from "../../shared/quotation-item-price.js";
 
 export class MastersRepository {
   constructor(
@@ -47,6 +48,7 @@ export class MastersRepository {
       "SELECT * FROM inventory_catalogue_final_current ORDER BY item_id",
       "SELECT * FROM engineering_profiles_current ORDER BY key",
       "SELECT * FROM inventory_item_aliases_current ORDER BY alias",
+      "SELECT DISTINCT ON(p.key) p.id,p.key,p.price,p.status,p.reason,p.requested_at,p.decided_at,i.item_group FROM item_price_requests p JOIN item_master i ON i.key=p.key ORDER BY p.key,p.requested_at DESC",
     ];
     const results = [];
     if (this.serial) {
@@ -64,7 +66,7 @@ export class MastersRepository {
       items,
       inverters,
       classifications,
-      imports, catalogue, engineeringProfiles, itemAliases,
+      imports, catalogue, engineeringProfiles, itemAliases, priceRequests,
     ] = results;
     return {
       customers: customers.rows,
@@ -79,6 +81,8 @@ export class MastersRepository {
       catalogue: catalogue.rows,
       engineeringProfiles: engineeringProfiles.rows,
       itemAliases: itemAliases.rows,
+      // Latest Management price decision per quotation item (migration 325). BESS prices stay off this shared list.
+      priceRequests: priceRequests.rows.filter(r=>!isBessEquipment({key:r.key,item_group:r.item_group})).map(({item_group:_group,...r})=>r),
     };
   }
   private async catalogueAccess(c:Pool|PoolClient,actor:string){
@@ -121,11 +125,72 @@ export class MastersRepository {
   }
   /** Rate-master rows for an item added for quotations (migration 324): the BOQ product list offers it and
    * pricing adds markup to its buying cost, using the 'other' category until Management classifies it.
-   * With no cost it is 0 marked Needs Rate, shown as "price pending". */
+   * The rate starts at 0 marked Needs Rate; a price entered here goes to Management for approval (migration 325)
+   * and the item cannot be used in a BOQ until one is approved. */
   private async addQuotationCostItem(c:PoolClient,actor:string,item:{key:string;unit:string;name:string;group:string;specification:string},costPrice:string|null){
     await c.query("INSERT INTO item_master(key,unit,display_name,item_group,pricing_basis,default_category) VALUES($1,$2,$3,$4,'cost','other')",[item.key,item.unit,item.name,item.group]);
     await c.query("INSERT INTO item_spec_versions(key,version,specification,status,notes,created_by) VALUES($1,1,$2,'Needs review',$3,$4)",[item.key,item.specification||null,'Added for quotations with its Item ID; specification needs review.',actor]);
-    await c.query('INSERT INTO rate_versions(key,version,rate,status,notes,created_by) VALUES($1,1,$2,$3,$4,$5)',[item.key,costPrice??'0',costPrice===null?'Needs Rate':'Active',costPrice===null?'Buying price pending.':'Buying cost per unit before sales tax.',actor]);
+    await c.query("INSERT INTO rate_versions(key,version,rate,status,notes,created_by) VALUES($1,1,0,'Needs Rate',$2,$3)",[item.key,costPrice===null?'Buying price pending.':'Buying price awaiting Management approval.',actor]);
+    if(costPrice!==null)await this.insertPriceRequest(c,actor,item.key,costPrice,1);
+  }
+  private async insertPriceRequest(c:PoolClient,actor:string,key:string,price:string,baseVersion:number){
+    const open=(await c.query("SELECT 1 FROM item_price_requests WHERE key=$1 AND status='Awaiting approval'",[key])).rowCount;
+    if(open)throw new HttpError(409,'A price for this item is already waiting for Management approval.');
+    const saved=(await c.query('INSERT INTO item_price_requests(key,price,base_rate_version,requested_by) VALUES($1,$2,$3,$4) RETURNING id',[key,price,baseVersion,actor])).rows[0];
+    await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.item-price.requested:'+JSON.stringify({id:saved.id,key,price,baseRateVersion:baseVersion})]);
+    return saved.id as string;
+  }
+  /** Coordination submits a price (first or changed) for an item added for quotations; Management approves it. */
+  async requestItemPrice(actor:string,raw:unknown){
+    const parsed=z.object({key:z.string().trim().min(1).max(200),version:z.number().int().positive(),price:priceText}).strict().safeParse(raw);
+    if(!parsed.success)throw new HttpError(400,parsed.error.issues.find(i=>i.code!=='unrecognized_keys'&&/price/i.test(i.message))?.message??'Enter a price for the item.');
+    const input=parsed.data;
+    return transaction(this.pool as Pool,async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(742019002)');
+      const user=(await c.query('SELECT active,role FROM users WHERE id=$1 FOR SHARE',[actor])).rows[0];
+      if(!user?.active)throw new HttpError(403,'Item database editing access required.');
+      const rate=(await c.query('SELECT r.version,i.item_group,i.pricing_basis,i.default_category FROM rate_versions r JOIN item_master i ON i.key=r.key WHERE r.key=$1 ORDER BY r.version DESC LIMIT 1',[input.key])).rows[0];
+      if(!rate||!isQuotationItem(rate))throw new HttpError(404,'This item is not priced for quotations here.');
+      await this.requireQuotationPricing(user.role,{key:input.key,group:rate.item_group});
+      if(rate.version!==input.version)throw new HttpError(409,'This price changed. Refresh and try again.');
+      return {id:await this.insertPriceRequest(c,actor,input.key,input.price,rate.version)};
+    });
+  }
+  /** Management's queue of prices awaiting approval, with the price currently in use. */
+  async pendingItemPrices(actor:string){
+    const user=(await this.pool.query('SELECT active,role FROM users WHERE id=$1',[actor])).rows[0];
+    if(!user?.active||user.role!=='Management')throw new HttpError(403,'Only Management approves item prices.');
+    const rows=(await this.pool.query(`SELECT p.id,p.key,p.price,p.requested_at,u.display_name AS requested_by,i.display_name AS description,i.unit,i.item_group,i.pricing_basis,
+       r.rate AS current_rate,r.status AS current_status
+     FROM item_price_requests p JOIN item_master i ON i.key=p.key JOIN users u ON u.id=p.requested_by
+     JOIN LATERAL(SELECT rate,status FROM rate_versions WHERE key=p.key ORDER BY version DESC LIMIT 1) r ON true
+     WHERE p.status='Awaiting approval' ORDER BY p.requested_at`)).rows;
+    return rows.filter(r=>canSeeBessCost(user.role)||!isBessEquipment({key:r.key,item_group:r.item_group})).map(({item_group:_group,current_rate,current_status,...r})=>({...r,basis:r.pricing_basis==='selling'?'Selling':'Buying',currentPrice:current_status==='Needs Rate'?null:current_rate}));
+  }
+  /** Management approves (the price becomes the next rate version) or rejects with a reason. */
+  async decideItemPrice(actor:string,id:string,raw:unknown){
+    const parsed=z.object({decision:z.enum(['Approved','Rejected']),reason:z.string().trim().max(1000).default('')}).strict().safeParse(raw);
+    if(!parsed.success||!z.uuid().safeParse(id).success)throw new HttpError(400,'Choose approve or reject.');
+    const input=parsed.data;
+    if(input.decision==='Rejected'&&input.reason.length<3)throw new HttpError(400,'Enter a reason for rejecting the price.');
+    return transaction(this.pool as Pool,async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(742019002)');
+      const user=(await c.query('SELECT active,role FROM users WHERE id=$1 FOR SHARE',[actor])).rows[0];
+      if(!user?.active||user.role!=='Management')throw new HttpError(403,'Only Management approves item prices.');
+      const request=(await c.query('SELECT p.*,i.pricing_basis FROM item_price_requests p JOIN item_master i ON i.key=p.key WHERE p.id=$1 FOR UPDATE OF p',[id])).rows[0];
+      if(!request)throw new HttpError(404,'Price request not found.');
+      if(request.status!=='Awaiting approval')throw new HttpError(409,'This price has already been decided.');
+      let rateVersion:number|null=null;
+      if(input.decision==='Approved'){
+        const latest=(await c.query('SELECT version FROM rate_versions WHERE key=$1 ORDER BY version DESC LIMIT 1',[request.key])).rows[0];
+        if(latest.version!==request.base_rate_version)throw new HttpError(409,'The item price changed after this request. Reject it and ask for a new price.');
+        rateVersion=latest.version+1;
+        await c.query("INSERT INTO rate_versions(key,version,rate,status,notes,created_by) VALUES($1,$2,$3,'Active',$4,$5)",[request.key,rateVersion,request.price,(request.pricing_basis==='selling'?'Selling':'Buying')+' price per unit before sales tax, approved by Management.',actor]);
+      }
+      await c.query('UPDATE item_price_requests SET status=$2,decided_by=$3,decided_at=now(),reason=$4,rate_version=$5 WHERE id=$1',[id,input.decision,actor,input.reason,rateVersion]);
+      await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.item-price.decided:'+JSON.stringify({id,key:request.key,decision:input.decision,price:request.price,rateVersion,reason:input.reason})]);
+      return {id,key:request.key,status:input.decision,rateVersion};
+    });
   }
   private async requireQuotationPricing(role:string,item:{key:string;group:string}){
     // Buying prices follow the rate-master write rule (permissions.ts); BESS prices stay with cost-cleared roles.
@@ -221,6 +286,9 @@ export class MastersRepository {
             )
           ).rows[0];
           if (!old) throw new HttpError(404, "Master record not found.");
+          // Prices of items added for quotations go through Management approval (migration 325), never a direct edit.
+          if (kind === "rates" && isQuotationItem((await c.query("SELECT pricing_basis,default_category FROM item_master WHERE key=$1", [id])).rows[0]))
+            throw new HttpError(409, "This item's price needs Management approval. Submit it from Item Descriptions.");
           if (old.version !== version)
             throw new HttpError(
               409,
