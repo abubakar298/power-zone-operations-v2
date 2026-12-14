@@ -42,7 +42,7 @@ export class AuthRepository {
   }
   async departmentUsers(principal: User) {
     this.requireManagement(principal);
-    return (await this.pool.query<User>(`SELECT id,email,display_name,role,EXISTS(SELECT 1 FROM restricted_cost_access a WHERE a.user_id=users.id) AS "restrictedCostAccess" FROM users WHERE active AND role IN ('Coordinator','Design','Accounts','Operations','Inventory') ORDER BY display_name,id`)).rows;
+    return (await this.pool.query<User>(`SELECT id,email,display_name,role,EXISTS(SELECT 1 FROM restricted_cost_access a WHERE a.user_id=users.id) AS "restrictedCostAccess" FROM users WHERE active AND (role IN ('Coordinator','Design','Accounts','Operations','Inventory') OR (role='Management' AND $1)) ORDER BY display_name,id`,[principal.role==='IT Support'])).rows;
   }
   async departmentUser(principal: User, id: string) {
     this.requireManagement(principal);
