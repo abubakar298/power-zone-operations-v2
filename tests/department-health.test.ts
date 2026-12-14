@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth} from '../web/workspaces/department-health.js';
-import {bucketCounts} from '../web/workspaces/bucket-counts.js';
+import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth,stuckLongest} from '../web/workspaces/department-health.js';
+import {bucketCounts,bucketMembers} from '../web/workspaces/bucket-counts.js';
 import {bucketLabel,coordinationBuckets,designBuckets} from '../web/workspaces/project-routes.js';
 import {boardCounts,stageNames,type Site} from '../web/pages/operations-board/types.js';
 import {groupDispatchDocumentSites,type DispatchDocumentRow} from '../shared/dispatch-document-status.js';
@@ -39,4 +39,30 @@ test('Accounts card shows the My Workspace queue counts',()=>{
  const card=accountsHealth({invoicesToSubmit:4,paymentsToRecord:7});
  assert.deepEqual(card.rows,[{label:'Invoices to Submit',count:4},{label:'Payments to Record',count:7}]);
  assert.equal(card.total,11);
+});
+
+test('bucket members are exactly what the sidebar counts',()=>{
+ const records=[{id:'a',stage:'survey_scheduled',designBucket:'Scheduled Surveys',data:{}},{id:'b',stage:'quotation',coordinationBucket:'Revisions Required',data:{}},{id:'c',stage:'issued',data:{ipoShared:true}}];
+ const legacy=[{id:'t',kind:'Survey / BOQ',status:'Draft'}];
+ for(const department of ['design','coordination'] as const){
+  const counts=bucketCounts(department,records,legacy),members=bucketMembers(department,records,legacy);
+  assert.deepEqual(Object.keys(members),Object.keys(counts));
+  for(const [bucket,m] of Object.entries(members))assert.equal(m.records.length+m.legacy.length,counts[bucket],bucket);
+ }
+});
+
+test('stuck list: open jobs only, longest without a change first, each job once',()=>{
+ const now=Date.parse('2026-12-14T12:00:00Z'),ago=(days:number)=>new Date(now-days*86_400_000).toISOString();
+ const scheduled={id:'r1',stage:'survey_scheduled',designBucket:'Scheduled Surveys',site:'Gulberg',siteCode:'UBL-1',customer:'UBL',started_at:ago(30),data:{}};
+ const coordination={records:[scheduled,{id:'r2',stage:'quotation',coordinationBucket:'Revisions Required',site:'Clifton',siteCode:'MBL-2',customer:'MBL',started_at:ago(12),data:{}},{id:'r3',stage:'issued',site:'Shared',started_at:ago(90),data:{ipoShared:true}}],legacyTasks:[]};
+ const design={records:[scheduled],legacyTasks:[]};
+ const operations=[{id:'s1',ipo:'CHP-1',name:'DHA',stage:'awaiting',updatedAt:ago(20)},{id:'s2',ipo:'CHP-2',name:'Done',stage:'completed',completed:true,updatedAt:ago(200)},{id:'s3',ipo:'CHP-3',name:'Gone',stage:'awaiting',cancelled:true,updatedAt:ago(300)},{id:'s4',ipo:'CHP-4',name:'No date',stage:'received'}] as unknown as Site[];
+ const list=stuckLongest({coordination,design,operations},now);
+ assert.deepEqual(list.map(j=>[j.key,j.department,j.step,j.site,j.days]),[
+  ['record:r1','Design',bucketLabel('Scheduled Surveys'),'Gulberg · UBL-1',30],
+  ['site:s1','Operations',stageNames.awaiting,'DHA · CHP-1',20],
+  ['record:r2','Project Coordination',bucketLabel('Revisions Required'),'Clifton · MBL-2',12],
+ ]);
+ assert.equal(stuckLongest({coordination,design,operations},now,2).length,2);
+ assert.deepEqual(stuckLongest({},now),[]);
 });

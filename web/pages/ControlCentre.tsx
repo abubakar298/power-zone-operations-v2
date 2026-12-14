@@ -9,12 +9,13 @@ import {useManagementReviews} from '../components/ManagementReviewQueues.js';
 import {useIpoRevisionApprovals} from '../components/ManagementIpoRevisions.js';
 import {useItemPriceApprovals} from '../components/ManagementItemPrices.js';
 import {awaitingQuotationApproval,salesPipeline,type ManagementCard} from '../workspaces/control-centre.js';
-import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth,type DepartmentHealth} from '../workspaces/department-health.js';
+import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth,stuckLongest,type DepartmentHealth} from '../workspaces/department-health.js';
 import type {Board} from './operations-board/types.js';
 import type {DispatchDocumentRow} from '../../shared/dispatch-document-status.js';
 
 type Destination='receivables'|'project-tracking'|'purchase-approvals';
 type Load<T>={data?:T;error:string};
+const changeDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Karachi'});
 const bands=[['0-7','0–7 days'],['8-15','8–15 days'],['15+','Over 15 days'],['unknown','Date not recorded']] as const;
 // Same total as the Receivables page: shared-stage balances counted once, plus each row's own pending amount.
 const pendingTotal=(rows:any[])=>rows.reduce((n:Decimal,r:any)=>n.plus(r.pending??0),unallocatedInvoiceValue(rows,'pending'));
@@ -57,6 +58,9 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
  const dispatches=useLoad<{rows:DispatchDocumentRow[]}>('/material-dispatches/document-status',refresh);
  const store=useLoad<{toReceive:{lines:{due:string}[]}[]}>('/procurement/store',refresh);
  const accounts=useLoad<{invoicesToSubmit:number;paymentsToRecord:number}>('/accounts-workspace/work-queues',refresh);
+ const stuckReady=!!(coordination.data&&design.data&&operations.data);
+ const stuck=stuckReady?stuckLongest({coordination:coordination.data,design:design.data,operations:operations.data?.sites},Date.now()):undefined;
+ const stuckErrors=[coordination.error&&`Project Coordination: ${coordination.error}`,design.error&&`Design: ${design.error}`,operations.error&&`Operations: ${operations.error}`].filter(Boolean);
  const departments:[string,DepartmentHealth|undefined,string][]=[
   ['Project Coordination',coordination.data&&coordinationHealth(coordination.data),coordination.error],
   ['Design',design.data&&designHealth(design.data),design.error],
@@ -77,6 +81,15 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
     <header><h3>{title}</h3><strong>{h?h.total:'—'}</strong></header>
     {h?<dl>{h.rows.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.count}</dd></div>)}</dl>:error?<p role="alert" className="form-error">Could not load: {error}</p>:<p role="status" className="pz-caption">Loading…</p>}
    </article>)}</div>
+  </Panel>
+
+  <Panel title="Stuck the longest" caption="Open jobs in Coordination, Design and Operations with no saved change for the longest time. The date is the last change, not the day the step began.">
+   {stuckErrors.map(e=><p key={e} role="alert" className="form-error">{e}</p>)}
+   {!stuck&&!stuckErrors.length&&<p role="status">Loading open jobs…</p>}
+   {stuck&&<div className="pz-table-scroll"><table className="master-table control-centre-table"><thead><tr><th>SR#</th><th>Site</th><th>Department</th><th>Waiting at</th><th>Last change</th><th className="control-centre-num">Days without change</th></tr></thead><tbody>
+    {stuck.map((j,n)=><tr key={j.key}><td>{n+1}</td><td><strong>{j.site}</strong>{j.customer&&<small>{j.customer}</small>}</td><td>{j.department}</td><td>{j.step}</td><td>{changeDate.format(new Date(j.since))}</td><td className={'control-centre-num'+(j.days>=15?' control-centre-late':'')}>{j.days}</td></tr>)}
+    {!stuck.length&&<tr><td colSpan={6}>No open jobs.</td></tr>}
+   </tbody></table></div>}
   </Panel>
 
   <Panel title="Money · customer receivables" caption={billing.data?<>PKR · as of {billing.data.asOf}. Original invoice totals are only partly loaded, so these are the amounts recorded so far.</>:'PKR'} action={<Button variant="neutral" onClick={()=>onGo('receivables')}>Open Receivables</Button>}>
