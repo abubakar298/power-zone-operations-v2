@@ -71,7 +71,7 @@ test('Management: Master data tabs, Operations board, Procurement and Inventory 
  await back(page);await selectedTab(page,/^Sites/);
  await back(page);await selectedTab(page,/^Customers/);
  await notReloaded(page);
- const viewAs=async(label:string)=>{await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:label,exact:true}).click();};
+ const viewAs=async(label:string)=>{await page.getByRole('button',{name:'Act as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:label,exact:true}).click();};
  // Operations board stage and type cards.
  await viewAs('Operations');await expect(page.getByRole('heading',{name:'Site updates',exact:true})).toBeVisible();await mark(page);
  await page.getByRole('button',{name:/Awaiting delivery Delivery evidence/}).click();await page.getByRole('button',{name:/Delivered Installation or QC/}).click();await pressed(page,/Delivered Installation or QC/);

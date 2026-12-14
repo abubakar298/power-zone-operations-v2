@@ -501,3 +501,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:700px){.pz-closure-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .pz-closure-comparison .pz-closure-per-watt{display:block;margin-top:4px;font-size:var(--pz-text-sm);font-weight:400;color:var(--pz-muted);white-space:nowrap}
+
+/* Acting-as reminder: fixed to the bottom so every portal's fixed header stays where it is. */
+.pz-acting-bar{position:fixed;left:0;right:0;bottom:0;z-index:120;display:flex;flex-wrap:wrap;align-items:center;gap:var(--pz-space-2) var(--pz-space-4);padding:var(--pz-space-2) var(--pz-space-5);background:var(--pz-age-attention);color:var(--pz-neutral);font-size:var(--pz-text-md);box-shadow:0 -4px 16px rgb(36 37 43 / 12%)}
+.pz-acting-bar p{margin:0;flex:1 1 320px;min-width:0;line-height:1.4}
+.pz-acting-bar .pz-button{flex-shrink:0;background:var(--pz-neutral);color:var(--pz-surface);border-color:var(--pz-neutral)}
+.pz-acting-bar .pz-button:hover{background:#000;border-color:#000}
+body.pz-acting{padding-bottom:64px}
+@media(max-width:600px){.pz-acting-bar{padding:var(--pz-space-2) var(--pz-space-3);font-size:var(--pz-text-sm)}body.pz-acting{padding-bottom:104px}}
+.pz-act-as-menu{max-height:min(70vh,560px);overflow:auto;min-width:260px}
+.pz-act-as-menu>.pz-button.pz-act-as-person{padding-left:28px;font-weight:400}
+.pz-act-as-note{margin:0 0 4px;padding:4px 8px;font-size:var(--pz-text-xs);color:var(--pz-muted);line-height:1.4;white-space:normal}
