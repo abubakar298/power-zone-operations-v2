@@ -501,3 +501,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:700px){.pz-closure-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .pz-closure-comparison .pz-closure-per-watt{display:block;margin-top:4px;font-size:var(--pz-text-sm);font-weight:400;color:var(--pz-muted);white-space:nowrap}
+
+/* Management Control Centre: reuses panels, stage cards and tables; only its layout lives here. */
+.control-centre{gap:var(--pz-space-5)}
+.control-centre-intro{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--pz-space-3)}
+.control-centre-intro p{margin:0}
+.control-centre-panel-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--pz-space-3)}
+.control-centre-panel-head h2{margin:0}
+.control-centre-panel-head p{margin:var(--pz-space-1) 0 0}
+.control-centre-decisions{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.control-centre-pipeline{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+.workspace-buckets.control-centre-pipeline .control-centre-step{padding:var(--pz-space-4)}
+.workspace-buckets.control-centre-pipeline .control-centre-step strong{font-size:24px;margin:var(--pz-space-2) 0}
+.control-centre-pipeline .control-centre-step{cursor:default}
+.control-centre-pipeline .control-centre-step:hover{background:var(--pz-surface);border-color:var(--pz-border)}
+.control-centre-figures{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--pz-space-3);margin:0}
+.control-centre-figures>div{padding:var(--pz-space-3) var(--pz-space-4);border-radius:var(--pz-radius-control);background:var(--pz-canvas)}
+.control-centre-figures dt{font-size:var(--pz-text-xs);color:var(--pz-muted)}
+.control-centre-figures dd{margin:var(--pz-space-1) 0 0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.control-centre-figures>.control-centre-overdue{background:var(--pz-danger-bg)}
+.control-centre-figures>.control-centre-overdue dt,.control-centre-figures>.control-centre-overdue dd{color:var(--pz-danger)}
+.control-centre-table td small{display:block;color:var(--pz-muted)}
+.control-centre-table .control-centre-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -14,8 +14,8 @@ import {useApprovedElsewhere,ApprovedElsewhereList} from './ManagementApprovedEl
 const QuotationReview=lazy(()=>import('./CoordinatorQuotationReview.js').then(m=>({default:m.CoordinatorQuotationReview}))); 
 
 /** Saved approval work; existing review/approval routes remain authoritative. */
-export function ManagementApprovals({session,onOpen,additionalBuckets,children}:{session:Session;onOpen:(task:any)=>void;additionalBuckets?:ReactNode;children?:ReactNode}){
- const [quotes,setQuotes]=useState<any[]>([]),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[expanded,setExpanded]=useState(false),[search,setSearch]=useState(''),[selected,setSelected]=useState<any>(),[approving,setApproving]=useState<string>(),[failure,setFailure]=useState<{id:string;message:string}>(),[notice,setNotice]=useState(''),[showElsewhere,setShowElsewhere]=useState(false);
+export function ManagementApprovals({session,onOpen,additionalBuckets,children,initialExpanded=false}:{session:Session;onOpen:(task:any)=>void;additionalBuckets?:ReactNode;children?:ReactNode;initialExpanded?:boolean}){
+ const [quotes,setQuotes]=useState<any[]>([]),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[expanded,setExpanded]=useState(initialExpanded),[search,setSearch]=useState(''),[selected,setSelected]=useState<any>(),[approving,setApproving]=useState<string>(),[failure,setFailure]=useState<{id:string;message:string}>(),[notice,setNotice]=useState(''),[showElsewhere,setShowElsewhere]=useState(false);
  const elsewhere=useApprovedElsewhere(session.user.id);
  useEffect(()=>{
   let active=true,inFlight=false;
