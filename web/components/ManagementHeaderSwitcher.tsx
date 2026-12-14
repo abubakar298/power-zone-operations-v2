@@ -10,11 +10,11 @@ export function ManagementHeaderSwitcher({session,value,operationsArea='operatio
  const [principal,setPrincipal]=useState<Session|undefined>(()=>canViewDepartments(session.user.role)?session:undefined);
  useEffect(()=>{let live=true;if(canViewDepartments(session.user.role))setPrincipal(session);else if(departmentContext())void api<Session>('/auth/session').then(s=>{if(live)setPrincipal(canViewDepartments(s.user.role)?s:undefined);}).catch(()=>{if(live)setPrincipal(undefined);});else setPrincipal(undefined);return()=>{live=false;};},[session.user.id,session.user.role]);
  if(!principal)return null;
- function open(destination:ManagementDepartment|'dashboard',area:'operations'|'procurement'='operations',userId?:string){
+ function open(destination:ManagementDepartment|'dashboard',area:'operations'|'procurement'='operations'){
   if(!principal||!confirmLeaveWorkspace())return false;
-  sessionStorage.setItem('pz:management-switch-intent',JSON.stringify({principalId:principal.user.id,destination,area,userId}));
+  sessionStorage.setItem('pz:management-switch-intent',JSON.stringify({principalId:principal.user.id,destination,area}));
   clearDepartmentUser();sessionStorage.removeItem('pz:management-procurement');
   location.assign('/dashboard');return true;
  }
- return <DepartmentViewSwitcher role={principal.user.role} value={value} operationsArea={operationsArea} onSelect={open} onProcurement={()=>open('operations','procurement')} onSelectPerson={(destination,userId)=>open(destination,'operations',userId)} actingUserId={departmentContext()?.user.id}/>;
+ return <DepartmentViewSwitcher role={principal.user.role} value={value} operationsArea={operationsArea} onSelect={open} onProcurement={()=>open('operations','procurement')}/>;
 }

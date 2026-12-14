@@ -52,10 +52,10 @@ test('Management View as Accounts discards an older principal inbox response', a
       if (!response.url().endsWith('/api/notifications') || response.request().headers()['x-pz-department-user'] !== accounts.id) return false;
       return (await response.json()).notifications.some((n:any) => n.id === accountsNotice.id);
     });
-    await page.getByRole('button',{name:'Act as',exact:true}).click();
+    await page.getByRole('button',{name:'View as',exact:true}).click();
     await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Accounts',exact:true}).click();
     const accountsInbox = await (await accountsLoaded).json();
-    await expect(page.getByRole('button',{name:'Act as',exact:true})).toHaveAttribute('title','Current view: Accounts');
+    await expect(page.getByRole('button',{name:'View as',exact:true})).toHaveAttribute('title','Current view: Accounts');
     await expect(page.getByRole('button',{name:`Notifications, ${accountsInbox.unreadCount} unread`,exact:true})).toBeVisible();
     releaseStale();
     await page.unrouteAll({behavior:'wait'});

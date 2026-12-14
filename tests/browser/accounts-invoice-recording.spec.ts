@@ -47,20 +47,20 @@ test('Accounts reviews delivered/completed documents and persists PT invoice ref
  for(const table of ['internal_purchase_orders','stock_on_hand_entries','accounts_job_closures'])expect((await pool.query('SELECT count(*)::int n FROM '+table)).rows[0].n).toBe(0);
  await page.screenshot({path:'test-results/accounts-invoice-recorded.png',fullPage:true});
  await login(page.request,'management-release@example.test');await page.goto('/dashboard');
- await page.getByRole('button',{name:'Act as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Accounts',exact:true}).click();
+ await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Accounts',exact:true}).click();
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Dashboard',exact:true}).click();
  await page.getByRole('button',{name:/Invoices to Submit/}).click();
  await expect(page.getByRole('heading',{name:'Delivery milestone invoices',exact:true})).toBeVisible();
  await page.getByRole('button',{name:/^Delivery-only/}).click();
  await page.locator('summary').filter({hasText:'Recorded PT invoices'}).click();await expect(page.getByRole('cell',{name:/PT-E2E-101/})).toBeVisible();
  await page.screenshot({path:'test-results/management-current-accounts.png',fullPage:true});
- await page.getByRole('button',{name:'Act as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Management',exact:true}).click();
- await page.getByRole('button',{name:'Act as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Procurement',exact:true}).click();
+ await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Management',exact:true}).click();
+ await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Procurement',exact:true}).click();
  await expect(page.getByRole('button',{name:'Power Zone — Dashboard',exact:true})).toContainText('Procurement');
  await expect(page.getByRole('heading',{name:'Stock overview',exact:true})).toBeVisible();
  await expect(page.getByRole('navigation',{name:'Procurement workspace',exact:true}).getByRole('button',{name:/^POs received/})).toHaveCount(0);
  await page.reload();await expect(page.getByRole('button',{name:'Power Zone — Dashboard',exact:true})).toContainText('Procurement');
  expect((await(await page.request.get('/api/auth/session')).json()).user.role).toBe('Management');
- await page.getByRole('button',{name:'Act as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Management',exact:true}).click();await expect(page.getByRole('button',{name:'Act as',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:'Management',exact:true}).click();await expect(page.getByRole('button',{name:'View as',exact:true})).toBeVisible();
  }finally{await pool.end();}
 });
