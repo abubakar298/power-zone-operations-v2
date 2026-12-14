@@ -80,6 +80,18 @@ export function mastersHttp(
     if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
     res.json(await repo.enableQuotationUse(session.user.id,req.body));
   });
+  // Quotation item prices: Coordination submits, Management approves or rejects (migration 325).
+  router.post('/item-price-requests',async(req,res)=>{
+    const session=req.authSession!;
+    if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
+    res.status(201).json(await repo.requestItemPrice(session.user.id,req.body));
+  });
+  router.get('/item-price-requests/pending',async(req,res)=>res.json({requests:await repo.pendingItemPrices(req.authSession!.user.id)}));
+  router.post('/item-price-requests/:id/decision',async(req,res)=>{
+    const session=req.authSession!;
+    if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
+    res.json(await repo.decideItemPrice(session.user.id,String(req.params.id),req.body));
+  });
   router.post("/catalogue-commercial-description", async (req, res) => {
     const session = req.authSession!;
     if (!equalSecrets(req.get("X-CSRF-Token") ?? "", session.csrfToken)) throw new HttpError(403, "Refresh and try again.");

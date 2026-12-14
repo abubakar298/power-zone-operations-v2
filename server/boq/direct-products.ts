@@ -1,4 +1,5 @@
 import {isSolarPanelProduct} from './solar-product.js';
+import {quotationPriceUnapproved} from '../../shared/quotation-item-price.js';
 import {identifyLines,selectCatalogueItem} from '../masters/catalogue.js';
 import {productBrandCategory} from './product-brand-category.js';
 import {Decimal} from 'decimal.js';
@@ -32,6 +33,8 @@ export function calculateDirectProducts(s:Survey,m:Masters):BoqSnapshot {
     const item=m.items.find(i=>i.key===component.key&&i.status!=='Inactive');
     const rate=m.rates.find(r=>r.key===component.key&&r.rate!==null&&r.status!=='Inactive');
     if(!item||!rate)throw new HttpError(422,`An active item and usable rate are required for ${component.key}.`);
+    // Items added for quotations need a Management-approved price first (owner request, 14 December 2026).
+    if(quotationPriceUnapproved(rate))throw new HttpError(422,`${component.key} cannot be used yet: its price is waiting for Management approval or has not been entered.`);
     if(/^(Labour|Delivery|Misc\. Accessories|Earthing Bore|Structure -)/.test(component.key))throw new HttpError(400,'Select products only; installation and EPC services do not belong in Direct Product Sale.');
     const quantity=new Decimal(component.qty),bess=/^(HYB-|BAT-|CH-BMS-|BMS-)/.test(component.key);
     if((bess||/meter|MCB|MCCB/i.test(component.key))&&!/cable/i.test(component.key)&&!quantity.isInteger())throw new HttpError(400,`Use a whole quantity for ${component.key}.`);
@@ -52,7 +55,7 @@ export function calculateDirectProducts(s:Survey,m:Masters):BoqSnapshot {
       existing.qty=new Decimal(existing.qty).add(quantity).toString();existing.total=new Decimal(existing.qty).mul(existing.rate).toString();continue;
     }
     if(item.status!=='Approved'||!item.approved_specification)warnings.push(`${component.key}: approved specification requires review.`);
-    if(rate.status==='Needs Rate')warnings.push(rate.pricing_basis==='selling'?`${component.key}: selling price pending; quoted at ${new Decimal(rate.rate!).toString()} until a price is entered.`:`${component.key}: rate marked Needs Rate; current numeric rate used.`);
+    if(rate.status==='Needs Rate')warnings.push(`${component.key}: rate marked Needs Rate; current numeric rate used.`);
     lines.push({itemId:stock?.item_id,itemVersion:stock?.version,stockBrand:stock?.payload.brandCategory,costingCategory:stock?.payload.category,key:component.key,description:component.key,brand:brand?.name??'',brandAlternatives:[],specification:s.specifications?.[component.key]??(item.status==='Approved'?item.approved_specification:null),specVersion:s.specifications?.[component.key]?null:item.version,qty:quantity.toString(),unit:rate.unit,rate:new Decimal(rate.rate!).toString(),rateVersion:rate.version,rateStatus:rate.status,...(rate.pricing_basis==='selling'?{sellingPrice:true as const}:{}),...(rate.default_category?{defaultCategory:rate.default_category}:{}),total:quantity.mul(rate.rate!).toString(),phase:bess?'BESS':isSolarPanelProduct({key:component.key,item_group:stock?.payload.itemGroup,costingCategory:stock?.payload.category})?'Solar Panels':'EPC',epc:''});
   }
   identifyLines(m,lines,s,warnings);
