@@ -542,3 +542,4 @@ body.pz-acting{padding-bottom:64px}
 .control-centre-dept dt{color:var(--pz-muted);min-width:0}
 .control-centre-dept dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .control-centre-dept .form-error{margin:0;font-size:13px}
+.control-centre-table .control-centre-late{color:var(--pz-danger);font-weight:650}

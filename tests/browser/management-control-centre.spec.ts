@@ -13,7 +13,7 @@ test('Management Control Centre shows decisions, money, pipeline and programmes,
  const menu=page.getByRole('navigation',{name:'Customer workspaces'});
  await menu.getByRole('button',{name:'Control Centre',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Control Centre',exact:true}).first()).toBeVisible();
- for(const title of ['Needs your decision','Departments · open work','Money · customer receivables','Sales pipeline','Bank programmes · after the sale'])await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+ for(const title of ['Needs your decision','Departments · open work','Stuck the longest','Money · customer receivables','Sales pipeline','Bank programmes · after the sale'])await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
  const decisions=page.getByRole('region',{name:'Needs your decision'});
  // Every count loads from its own queue (no dash left once loaded).
  for(const card of ['Quotations','IPO revisions','Item prices','Technical reviews','Jobs awaiting closure'])await expect(decisions.getByRole('button',{name:new RegExp('^'+card+' \\d+ ')})).toBeVisible({timeout:30000});
@@ -23,6 +23,9 @@ test('Management Control Centre shows decisions, money, pipeline and programmes,
  const accounts=departments.getByRole('article',{name:'Accounts'});
  await expect(accounts.locator('header strong')).toHaveText('11',{timeout:30000});await expect(accounts).toContainText('Invoices to Submit');await expect(accounts).toContainText('Payments to Record');
  await expect(departments.getByRole('alert')).toHaveCount(0);
+ // Stuck the longest: built from the same Coordination, Design and Operations lists.
+ const stuck=page.getByRole('region',{name:'Stuck the longest'});
+ await expect(stuck.getByRole('table')).toBeVisible({timeout:30000});await expect(stuck.getByRole('columnheader')).toHaveText(['SR#','Site','Department','Waiting at','Last change','Days without change']);await expect(stuck.getByRole('alert')).toHaveCount(0);
  const money=page.getByRole('region',{name:'Money · customer receivables'});
  await expect(money.getByText('Submitted · payment pending').first()).toBeVisible({timeout:30000});
  await expect(money).toContainText('only partly loaded');await expect(money).toContainText('Pending · Over 15 days');await expect(money.getByRole('table')).toContainText('United Bank Limited');

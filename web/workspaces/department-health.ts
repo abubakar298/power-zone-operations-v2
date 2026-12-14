@@ -1,7 +1,7 @@
 import {Decimal} from 'decimal.js';
-import {bucketCounts} from './bucket-counts.js';
+import {bucketCounts,bucketMembers} from './bucket-counts.js';
 import {bucketLabel,designBuckets,coordinationBuckets} from './project-routes.js';
-import {boardCounts,stageNames,type Site} from '../pages/operations-board/types.js';
+import {boardBucket,boardCounts,stageNames,type Site} from '../pages/operations-board/types.js';
 import {groupDispatchDocumentSites,type DispatchDocumentRow} from '../../shared/dispatch-document-status.js';
 
 /** One department's open work, counted by the same helper its own page uses, so each number matches what staff see. */
@@ -39,4 +39,32 @@ export function inventoryHealth(documents:DispatchDocumentRow[],toReceive:Purcha
 
 export function accountsHealth(queues:{invoicesToSubmit:number;paymentsToRecord:number}):DepartmentHealth{
  return health('accounts','Accounts',[{label:'Invoices to Submit',count:queues.invoicesToSubmit},{label:'Payments to Record',count:queues.paymentsToRecord}]);
+}
+
+/** One open job and how long it has gone without any change. */
+export type StuckJob={key:string;department:string;step:string;site:string;customer:string;since:string;days:number};
+const dayMs=86_400_000;
+const openStages=['received','intimated','awaiting','delivered'] as const;
+
+/** Open jobs from the same lists the department cards count, longest without a change first.
+ * "Since" is the last saved change (project record, older task or Operations board version), not the day the step began. */
+export function stuckLongest({coordination,design,operations}:{coordination?:WorkflowList;design?:WorkflowList;operations?:Site[]},now:number,limit=10):StuckJob[]{
+ const jobs=new Map<string,StuckJob>();
+ const add=(key:string,department:string,step:string,site:unknown,customer:unknown,since:unknown)=>{
+  const at=typeof since==='string'?Date.parse(since):NaN;
+  if(jobs.has(key)||!Number.isFinite(at))return;
+  jobs.set(key,{key,department,step,site:String(site??'')||'Site not named',customer:String(customer??''),since:new Date(at).toISOString(),days:Math.max(0,Math.floor((now-at)/dayMs))});
+ };
+ const fromList=(department:'design'|'coordination',title:string,list:WorkflowList|undefined,buckets:string[])=>{
+  if(!list)return;
+  const members=bucketMembers(department,list.records,list.legacyTasks??[]);
+  for(const bucket of buckets){
+   for(const r of members[bucket]?.records??[])add('record:'+r.id,title,bucketLabel(bucket),r.site&&r.siteCode?`${r.site} · ${r.siteCode}`:r.site,r.customer,r.started_at??r.created_at);
+   for(const t of members[bucket]?.legacy??[])add('task:'+t.id,title,bucketLabel(bucket),t.site||t.reference,t.customer,t.started_at??t.created_at);
+  }
+ };
+ fromList('design','Design',design,designBuckets);
+ fromList('coordination','Project Coordination',coordination,coordinationBuckets.slice(0,6));
+ for(const site of operations??[]){const stage=boardBucket(site);if((openStages as readonly string[]).includes(stage))add('site:'+site.id,'Operations',stageNames[stage as typeof openStages[number]],site.ipo?`${site.name} · ${site.ipo}`:site.name,(site as {customer?:unknown}).customer,(site as {updatedAt?:unknown}).updatedAt);}
+ return [...jobs.values()].sort((a,b)=>b.days-a.days||a.since.localeCompare(b.since)||a.site.localeCompare(b.site)).slice(0,limit);
 }
