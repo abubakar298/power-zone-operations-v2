@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {testDatabase} from './database.js';
+import {giveSitesParentDo} from './site-delivery-do-fixture.js';
 import {transaction} from '../server/db/transaction.js';
 import {ipoIdentity,operationsEmailIdentity,operationsStageEvidence,changedStageEvidence,ipoEmailTo,ipoEmailCc} from '../server/ipo-email/model.js';
 import {queueIpoEmail,queueOperationsEmails} from '../server/ipo-email/queue.js';
@@ -26,6 +27,7 @@ test('Authenticated upload alone sends nothing; committed delivery attaches exac
   await importThreadIndex(db.pool,actor,{schemaVersion:2,summary:{sourceSHA256:'a'.repeat(64)},threads:[{threadId:'known',identityKey:'CHP-1|',subject:'IPO: CHP-1',routingDecision:'unique_thread',replyAnchor:{messageId:'<known@example.test>',references:''}}]},true);
   const repo=new OperationsBoardRepository(db.pool),id='received-UBL:UPS:165/250';
   await repo.importSource(actor,{sourceSha256:'a'.repeat(64),rows:[{id,ipo:'CHP-163',name:'Isolated site',customer:'UBL',stage:'awaiting',installation:false,operationsTeam:'central',dispatchDate:'2026-01-01',documents:[]}]});
+  await giveSitesParentDo(db.pool,actor,[id]);
   const pdf=Buffer.from('%PDF-1.7\nsigned original fixture'),png=Buffer.from([137,80,78,71,13,10,26,10,0]);
   const signed=await repo.upload(actor,id,{filename:'signed-do.pdf',mediaType:'application/pdf',base64:pdf.toString('base64')});
   const photo=await repo.upload(actor,id,{filename:'delivery.png',mediaType:'image/png',base64:png.toString('base64')});

@@ -1,7 +1,8 @@
 import {sitesAwaitingQcUsage} from '../inventory/qc-usage-pending.js';
 import {isBoqViewer,siteBoqDetails} from './site-boq.js';
 import {readLocalPurchases,saveLocalPurchases,requireLocalPurchaseSite} from './local-purchases.js';
-import {siteDispatchChoices} from '../inventory/dispatch-document-status.js';
+import {siteDispatchChoices,siteHasOwnDeliveryDocument} from '../inventory/dispatch-document-status.js';
+import {canRecordSiteDelivery,noSiteDoMessage} from '../../shared/operations-delivery-ready.js';
 import {queueOperationsEmails} from '../ipo-email/queue.js';
 import {withInventoryReceiving} from './inventory-delivery.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
@@ -81,7 +82,7 @@ export class OperationsBoardRepository{
   }
   return {documents};
  }
- async deliveryDispatches(actor:string,id:string){const site=await this.site(actor,id);return {dispatches:await siteDispatchChoices(this.pool,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId)};}
+ async deliveryDispatches(actor:string,id:string){const site=await this.site(actor,id),ipoId=(site as {origin?:{ipoId?:string}}).origin?.ipoId,dispatches=await siteDispatchChoices(this.pool,id,ipoId);return {dispatches,ownDocument:dispatches.length>0||await siteHasOwnDeliveryDocument(this.pool,id,ipoId)};}
  async site(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {...r.snapshot,version:r.version};}
  /** Client intimated but the work is blocked (migration 321): history for one site. */
  async intimations(actor:string,id:string){const a=await this.access(actor),r=await this.current(this.pool,id);this.scope(a,r.snapshot);return {history:await intimationHistory(this.pool,id)};}
@@ -413,6 +414,8 @@ export class OperationsBoardRepository{
     snapshot=recordDeliveryReturn(site,v,now);kind='Delivery returned';audiences=['operations-head','management','accounts','inventory'];
     }else if(v.action==='delivery'){
     const choices=await siteDispatchChoices(c,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId);
+    // Owner rule (14 Dec 2026): a new delivery is recorded only against a DO Inventory issued for this exact site.
+    if(!v.edit&&canRecordSiteDelivery(site)&&!choices.length&&!await siteHasOwnDeliveryDocument(c,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId))throw new HttpError(422,noSiteDoMessage);
     if(choices.length&&!v.dispatchId)throw new HttpError(422,'Select the dispatched DO so its signed copy reaches Inventory.');
     if(v.dispatchId){
      if(!choices.some(d=>d.id===v.dispatchId))throw new HttpError(422,'Select an actually dispatched DO for this exact site.');
