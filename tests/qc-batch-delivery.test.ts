@@ -7,6 +7,7 @@ import{confirmDelivery,workflowSiteSchema,currentStage,siteBucket}from'../server
 import{OperationsBoardRepository}from'../server/operations-board/repository.js';
 import{batchSchema,type BoardSite}from'../server/operations-board/schema.js';
 import{testDatabase}from'./database.js';
+import{giveSitesParentDo}from'./site-delivery-do-fixture.js';
 const base:BoardSite={id:'site',name:'Fictional UPS',ipo:'TEST',stage:'received',operationsTeam:'central',installation:true,projectType:'ups'};
 const batch={id:'batch',team:'central',kind:'both',deliveryDate:'2026-10-29',stops:[{siteId:'site',kind:'both',plannedDate:'2026-10-30',start:'',end:''}]};
 test('only the exact current dated delivery/both stop makes an unadvanced site eligible; no input mutation',()=>{
@@ -30,6 +31,7 @@ test('regional QC can record a batch-scheduled UPS delivery with the existing si
   const scheduled=await repo.site(qc,'site');assert.equal(scheduled.stage,'received','Scheduling still does not rewrite the stored stage.');assert.equal(operationsSiteBucket(scheduled),'awaiting','A dated delivery batch appears in Awaiting delivery even with missing individual assignments.');assert.equal((await repo.sites(qc)).sites.filter(site=>operationsSiteBucket(site)==='awaiting').length,2);
   await repo.saveBatch(owner,batchSchema.parse({id:planned.id,team:planned.team,kind:planned.kind,deliveryDate:planned.deliveryDate,vehicle:planned.vehicle,driver:planned.driver,labourTeam:planned.labourTeam,inventoryReference:planned.inventoryReference,version:1,requestKey:randomUUID(),edit:true,reason:'Customer postponed the second site',stops:[{...planned.stops[0],siteVersion:2}],cancelledSites:[{siteId:'cancelled',siteVersion:2}]}));
   const upload=async(siteId:string)=>{const doc=await repo.upload(qc,siteId,{filename:'signed.pdf',mediaType:'application/pdf',base64:Buffer.from('%PDF-1.7 fictional delivery evidence').toString('base64')}),photo=await repo.upload(qc,siteId,{filename:'material.png',mediaType:'image/png',base64:Buffer.from([137,80,78,71,13,10,26,10,0]).toString('base64')});return{signedDoId:doc.id,materialPhotoId:photo.id};};
+  await giveSitesParentDo(db.pool,owner,['site']);
   const files=await upload('site'),cancelledFiles=await upload('cancelled');
   const current=await repo.site(qc,'site'),command={action:'delivery' as const,edit:false,reason:'',version:current.version,requestKey:randomUUID(),deliveryDate:'2026-10-29',partial:false,...files};
   await assert.rejects(repo.command(south,'site',command),/not found/);

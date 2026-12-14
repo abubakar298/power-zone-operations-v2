@@ -1,5 +1,8 @@
 type DeliverySite={id:string;stage:string;completed?:boolean;installation?:boolean|null;qc?:Record<string,unknown>;cancelled?:boolean;transferred?:boolean;superseded?:boolean;operationsTeam?:string|null;planningBatches?:{team?:string;kind?:string;deliveryDate?:string;cancelled?:boolean;stops:{siteId:string;kind?:string;cancelled?:boolean}[]}[]};
 const validDate=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+/** Owner rule (14 Dec 2026): a delivery needs a DO Inventory issued for this exact site, so one
+ * physical delivery can never be recorded on a duplicate order that holds no DO. */
+export const noSiteDoMessage='Inventory has not issued a DO for this site yet. A delivery can only be recorded against this site’s own DO: ask Inventory to issue it first.';
 /** A current saved delivery stop is a dispatch plan; vendor assignment is not
  * a second prerequisite after the same job has already been scheduled in a batch.
  * This is eligibility only: no status/date/evidence or record is inferred. */

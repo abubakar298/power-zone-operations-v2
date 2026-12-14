@@ -15,6 +15,14 @@ type Copy={document_id:string;source_site_id:string|null;copy_kind:string;eviden
 type File={id:string;site_id:string;created_at:string};
 type Usage={draft_id:string;site_id:string;created_at:string;snapshot:any;evidence_warehouse?:string};
 const instant=(v:string)=>new Date(v).getTime();
+/** Inventory sees the exact order and PO of a DO's site, and where Operations recorded its delivery.
+ * The Operations site label already names the IPO with its order ("CHP-163 · 278/250"). */
+export function siteReference(s:any,b:any,dispatchId:string){
+ const own=[s.ipo,s.orderNumber].filter(Boolean).join(' · '),board=typeof b?.ipo==='string'?b.ipo.trim():'';
+ const ipo=board&&(!s.ipo||board.startsWith(String(s.ipo)))&&board.length>own.length?board:own;
+ const delivered=(b?.deliveries??[]).filter((v:any)=>v.dispatchId===dispatchId).map((v:any)=>String(v.deliveryDate));
+ return {ipo,...(typeof b?.customerPo==='string'&&b.customerPo.trim()?{po:b.customerPo.trim()}:{}),...(delivered.length?{deliveryRecorded:{dates:delivered,site:[b?.name??s.siteName,ipo].filter(Boolean).join(' · ')}}:{})};
+}
 /** Only exact registered/native IPO identity; shared UPS PO numbers and names are never joins. */
 export function dispatchBoard(site:any,boards:Board[]){
  const matches=boards.filter(b=>site.registeredSiteId?b.site_id===site.registeredSiteId:b.snapshot.origin?.ipoId===site.siteId);
@@ -55,7 +63,7 @@ export function dispatchDocumentRows(dispatches:Dispatch[],boards:Board[],copies
    }
    const preparationIds=[d.draft_id,d.snapshot.combinedPlan?.fixedDraftId,d.snapshot.combinedPlan?.variableDraftId].filter(Boolean);
    const usageReady=s.installation===false||lines.filter((l:any)=>l.sites?.includes(s.siteId)&&!isSolarStructureItem(l.itemId)).every((l:any)=>usage.some(u=>preparationIds.includes(u.draft_id)&&u.site_id===s.siteId&&u.snapshot.workflowVersion===2&&u.snapshot.state==='signed'&&(d.retrospective||instant(u.created_at)>=instant(d.created_at))&&u.snapshot.lines?.some((v:any)=>v.lineKey===l.key&&v.used!==null)));
-   return {siteId:s.siteId,installation:s.installation,removedByOperations:!!removal,usageReady,usageNote:removal?dispatchSiteRemovalLabel:usageReady?'QC usage recorded':hold??'Awaiting QC material usage',registeredSiteId:board?.site_id??s.registeredSiteId,dispatchComplete:!removal&&!d.snapshot.parent&&d.snapshot.kind==='fixed'&&d.snapshot.partialDelivery===false,name:s.siteName,customer:s.customer,ipo:[s.ipo,s.orderNumber].filter(Boolean).join(' · '),documents:removal?documents.filter(doc=>doc.fileId):documents};
+   return {siteId:s.siteId,installation:s.installation,removedByOperations:!!removal,usageReady,usageNote:removal?dispatchSiteRemovalLabel:usageReady?'QC usage recorded':hold??'Awaiting QC material usage',registeredSiteId:board?.site_id??s.registeredSiteId,dispatchComplete:!removal&&!d.snapshot.parent&&d.snapshot.kind==='fixed'&&d.snapshot.partialDelivery===false,name:s.siteName,customer:s.customer,...siteReference(s,b,d.id),documents:removal?documents.filter(doc=>doc.fileId):documents};
   });
   return {id:d.id,number:d.number,draftId:d.draft_id,preparationIds:[...new Set((d.snapshot.combinedPlan?[d.snapshot.combinedPlan.fixedDraftId,d.snapshot.combinedPlan.variableDraftId]:[d.draft_id]).filter(Boolean))],preparationKinds:Object.fromEntries([[d.draft_id,d.snapshot.kind],[d.snapshot.combinedPlan?.fixedDraftId,'fixed'],[d.snapshot.combinedPlan?.variableDraftId,'variable']].filter(([id])=>id)),warehouse:d.warehouse,createdAt:new Date(d.created_at).toISOString(),parent:!!d.snapshot.parent,retrospective:!!d.retrospective,...(!d.snapshot.parent&&(sameMaterials.get(signature(d))?.length??0)>1?{reviewNote:'Possible duplicate: same site, warehouse and quantities also appear on '+sameMaterials.get(signature(d))!.filter(other=>other.id!==d.id).map(other=>other.number).join(', ')+'. Verify whether these were separate deliveries.'}:{}),sites,status:sites.length&&sites.every((s:any)=>s.documents.every((v:DispatchDocument)=>v.fileId))?'ready' as const:'awaiting' as const,reconciliationStatus:d.retrospective?'Retrospective DO: gate copy waived; usage and returns require reconciliation':'Usage and any returns require reconciliation'};
  });
@@ -68,7 +76,7 @@ export async function readDispatchDocuments(db:Db,warehouses:string[]|null){
  if(!dispatches.length)return {rows:[] as DispatchDocumentRow[]};
  const ids=dispatches.map(d=>d.id),draftIds=[...new Set(dispatches.flatMap(d=>[d.draft_id,d.snapshot.combinedPlan?.variableDraftId,d.snapshot.combinedPlan?.fixedDraftId]).filter(Boolean))],sites=dispatches.flatMap(d=>d.snapshot.sites??[]),boardIds=sites.map(s=>s.registeredSiteId).filter(Boolean),ipoIds=sites.map(s=>s.siteId);
  const [boardResult,copyResult,usageResult,closedResult,removals]=await Promise.all([
-  db.query(`SELECT DISTINCT ON(site_id) site_id,jsonb_build_object('origin',snapshot->'origin','installation',snapshot->'installation','deliveries',snapshot->'deliveries','qcJob',snapshot->'qcJob','qc',jsonb_build_object('signoff',snapshot#>'{qc,signoff}','handover',snapshot#>'{qc,handover}'),'documents',snapshot->'documents','installationHold',snapshot->'installationHold') snapshot FROM (SELECT DISTINCT ON(site_id) site_id,version,snapshot FROM operations_board_versions ORDER BY site_id,version DESC) latest WHERE site_id=ANY($1::text[]) OR snapshot#>>'{origin,ipoId}'=ANY($2::text[]) ORDER BY site_id,version DESC`,[boardIds,ipoIds]),
+  db.query(`SELECT DISTINCT ON(site_id) site_id,jsonb_build_object('origin',snapshot->'origin','ipo',snapshot->'ipo','name',snapshot->'name','customerPo',snapshot->'customerPo','installation',snapshot->'installation','deliveries',snapshot->'deliveries','qcJob',snapshot->'qcJob','qc',jsonb_build_object('signoff',snapshot#>'{qc,signoff}','handover',snapshot#>'{qc,handover}'),'documents',snapshot->'documents','installationHold',snapshot->'installationHold') snapshot FROM (SELECT DISTINCT ON(site_id) site_id,version,snapshot FROM operations_board_versions ORDER BY site_id,version DESC) latest WHERE site_id=ANY($1::text[]) OR snapshot#>>'{origin,ipoId}'=ANY($2::text[]) ORDER BY site_id,version DESC`,[boardIds,ipoIds]),
   db.query(`SELECT g.document_id,g.source_site_id,g.copy_kind,g.evidence_id FROM inventory_gate_pass_copies g JOIN inventory_material_evidence e ON e.id=g.evidence_id AND e.warehouse=g.warehouse WHERE g.document_kind='dispatch' AND g.document_id=ANY($1::uuid[]) AND g.copy_kind IN ('signed-customer','customer-signoff')`,[ids]),
   db.query(`SELECT DISTINCT ON(u.draft_id,u.site_id) u.draft_id,u.site_id,u.created_at,u.snapshot,e.warehouse evidence_warehouse FROM inventory_material_site_usage_versions u LEFT JOIN inventory_material_evidence e ON e.id::text=u.snapshot->>'customerEvidenceId' WHERE u.draft_id=ANY($1::uuid[]) ORDER BY u.draft_id,u.site_id,u.version DESC`,[draftIds]),
   db.query('SELECT DISTINCT ON(draft_id) draft_id,status FROM inventory_parent_reconciliation_versions WHERE draft_id=ANY($1::uuid[]) ORDER BY draft_id,version DESC',[draftIds]),
@@ -85,6 +93,12 @@ export async function dispatchDocumentEvidence(db:Db,rows:DispatchDocumentRow[],
  if(!result.rows[0])throw new HttpError(404,'Signed document not found.');return result.rows[0];
 }
 /** Called only after Operations site authorization, including inside its command transaction. */
+/** The site's own delivery document from Inventory: an issued DO naming this exact site (individual
+ * or Parent), or an open temporary DO (TMP-OGP) linked to it. Owner rule 14 Dec 2026. */
+export async function siteHasOwnDeliveryDocument(db:Db,boardId:string,ipoId?:string){
+ return !!(await db.query(`SELECT 1 FROM inventory_material_dispatches_active d WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))
+  UNION ALL SELECT 1 FROM inventory_temporary_do_links l WHERE l.unlinked_at IS NULL AND (l.board_site_id=$1 OR (l.board_site_id IS NULL AND l.ipo_id::text=$2)) LIMIT 1`,[boardId,ipoId??null])).rowCount;
+}
 export async function siteDispatchChoices(db:Db,boardId:string,ipoId?:string){
  const result=await db.query(`SELECT d.id,d.number,d.created_at FROM inventory_material_dispatches_active d
  WHERE coalesce((d.snapshot->>'parent')::boolean,false)=false AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))

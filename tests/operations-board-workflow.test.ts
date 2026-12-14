@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import request from 'supertest';
 import {testDatabase} from './database.js';
+import {giveSitesParentDo} from './site-delivery-do-fixture.js';
 import {workflowSiteSchema} from '../server/operations-board/workflow.js';
 import {OperationsBoardRepository} from '../server/operations-board/repository.js';
 import {commandSchema,targetStageIds} from '../server/operations-board/schema.js';
@@ -19,6 +20,7 @@ test('Operations planning, UPS/Solar/BESS QC, blockers and corrections preserve 
   const repo=new OperationsBoardRepository(db.pool);
   const rows=['ups','solar-bess','bess','delivery-only'].map(type=>({id:type,ipo:'IPO-'+type,name:'Safe '+type,stage:'received' as const,installation:type!=='delivery-only',projectType:type as 'ups'|'solar-bess'|'bess'|'delivery-only',completed:false}));
   await repo.importSource(users.owner,{sourceSha256:'a'.repeat(64),rows:[...rows,{id:'unknown',ipo:'IPO-unknown',name:'Unknown scope',stage:'received',installation:null,projectType:null,scopePending:true}]});
+  await giveSitesParentDo(db.pool,users.owner,rows.map(row=>row.id));
   const command=async(name:string,id:string,value:Record<string,unknown>)=>repo.command(users[name],id,commandSchema.parse({version:(await repo.site(users.owner,id)).version,requestKey:randomUUID(),...value}));
   await assert.rejects(command('lead','ups',{action:'assign-team',team:'central'}),/not found|Only Moaz/);
   await assert.rejects(command('head','ups',{action:'assign-team',team:'central'}),/Choose Lahore or Karachi/);
