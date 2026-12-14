@@ -22,8 +22,11 @@ export function standardItemPrices(boq:BoqSnapshot, input:PricingInput, policy:C
   return boq.lines.map(line=>{
     // A selling-price item (migration 323) is quoted at its entered price: no markup or uplift. It needs no
     // Management classification; it sits with "other" for discount eligibility unless Management classified it.
+    // An item added for quotations with a buying cost (migration 324) uses its default category's markup until
+    // Management classifies it.
     const sellingPrice=line.sellingPrice===true;
-    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??(sellingPrice?"other":undefined);
+    const fallback=sellingPrice?"other":policyCategories.find(c=>c===line.defaultCategory);
+    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??fallback;
     if(!category) throw new HttpError(422,`Commercial classification required for ${line.description || line.key}. Select an explicit additional scope category or ask Management to classify this item.`);
     const cost=new Exact(line.total);
     if(!cost.isFinite()||cost.lt(0)) throw new HttpError(422,`Invalid pre-tax cost for ${line.key}.`);
