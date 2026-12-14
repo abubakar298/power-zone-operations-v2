@@ -533,3 +533,15 @@ body.pz-acting{padding-bottom:64px}
 .pz-act-as-menu{max-height:min(70vh,560px);overflow:auto;min-width:260px}
 .pz-act-as-menu>.pz-button.pz-act-as-person{padding-left:28px;font-weight:400}
 .pz-act-as-note{margin:0 0 4px;padding:4px 8px;font-size:var(--pz-text-xs);color:var(--pz-muted);line-height:1.4;white-space:normal}
+
+/* Control Centre · department open work */
+.control-centre-departments{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--pz-space-4)}
+.control-centre-dept{display:flex;flex-direction:column;gap:var(--pz-space-3);padding:var(--pz-space-4);border:1px solid var(--pz-border);border-radius:12px;background:var(--pz-surface);min-width:0}
+.control-centre-dept>header{display:flex;align-items:baseline;justify-content:space-between;gap:var(--pz-space-3)}
+.control-centre-dept h3{margin:0;font-size:14px;font-weight:600}
+.control-centre-dept>header strong{font-size:24px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;color:var(--pz-primary)}
+.control-centre-dept dl{margin:0;display:grid;gap:6px}
+.control-centre-dept dl>div{display:flex;justify-content:space-between;gap:var(--pz-space-3);font-size:13px;line-height:1.4}
+.control-centre-dept dt{color:var(--pz-muted);min-width:0}
+.control-centre-dept dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.control-centre-dept .form-error{margin:0;font-size:13px}

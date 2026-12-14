@@ -9,6 +9,9 @@ import {useManagementReviews} from '../components/ManagementReviewQueues.js';
 import {useIpoRevisionApprovals} from '../components/ManagementIpoRevisions.js';
 import {useItemPriceApprovals} from '../components/ManagementItemPrices.js';
 import {awaitingQuotationApproval,salesPipeline,type ManagementCard} from '../workspaces/control-centre.js';
+import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth,type DepartmentHealth} from '../workspaces/department-health.js';
+import type {Board} from './operations-board/types.js';
+import type {DispatchDocumentRow} from '../../shared/dispatch-document-status.js';
 
 type Destination='receivables'|'project-tracking'|'purchase-approvals';
 type Load<T>={data?:T;error:string};
@@ -48,12 +51,32 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
  const waiting=decisions.reduce((n,d)=>n+(d[2]??0),0),decisionsLoaded=decisions.every(d=>d[2]!==undefined);
  const decisionErrors=[tasks.error&&`Quotations: ${tasks.error}`,ipoRevisions.error&&`IPO revisions: ${ipoRevisions.error}`,itemPrices.error&&`Item prices: ${itemPrices.error}`,reviews.technicalError&&`Technical reviews: ${reviews.technicalError}`,reviews.closureError&&`Closures: ${reviews.closureError}`].filter(Boolean);
  const pipeline=tasks.data?salesPipeline(tasks.data.tasks):undefined;
+ const coordination=useLoad<{records:any[];legacyTasks?:any[]}>('/project-workflow?department=coordination&scope=team',refresh);
+ const design=useLoad<{records:any[];legacyTasks?:any[]}>('/project-workflow?department=design&scope=team',refresh);
+ const operations=useLoad<Board>('/operations-board/sites',refresh);
+ const dispatches=useLoad<{rows:DispatchDocumentRow[]}>('/material-dispatches/document-status',refresh);
+ const store=useLoad<{toReceive:{lines:{due:string}[]}[]}>('/procurement/store',refresh);
+ const accounts=useLoad<{invoicesToSubmit:number;paymentsToRecord:number}>('/accounts-workspace/work-queues',refresh);
+ const departments:[string,DepartmentHealth|undefined,string][]=[
+  ['Project Coordination',coordination.data&&coordinationHealth(coordination.data),coordination.error],
+  ['Design',design.data&&designHealth(design.data),design.error],
+  ['Operations',operations.data&&operationsHealth(operations.data.sites),operations.error],
+  ['Inventory',dispatches.data&&store.data?inventoryHealth(dispatches.data.rows,store.data.toReceive):undefined,dispatches.error||store.error],
+  ['Accounts',accounts.data&&accountsHealth(accounts.data),accounts.error],
+ ];
  return <div className="control-centre pz-stack">
   <div className="control-centre-intro"><p className="pz-caption">Live figures from the portal. Open any card to act on it.</p><Button variant="neutral" onClick={()=>{setRefresh(n=>n+1);reviews.reload();ipoRevisions.reload();itemPrices.reload();}}>Refresh</Button></div>
 
   <Panel title="Needs your decision" caption={decisionsLoaded?`${waiting} waiting for you`:'Counting…'}>
    <div className="stage-grid workspace-buckets control-centre-decisions">{decisions.map(([key,label,count,caption])=><button type="button" key={key} className="stage-card" onClick={()=>key==='purchase-approvals'?onGo('purchase-approvals'):onOpenCard(key)}><span>{label}</span><strong>{count??'—'}</strong><small>{caption}</small></button>)}</div>
    {decisionErrors.map(e=><p key={e} role="alert" className="form-error">{e}</p>)}
+  </Panel>
+
+  <Panel title="Departments · open work" caption="Work waiting in each department, counted the same way as that department's own page.">
+   <div className="control-centre-departments">{departments.map(([title,h,error])=><article key={title} className="control-centre-dept" aria-label={title}>
+    <header><h3>{title}</h3><strong>{h?h.total:'—'}</strong></header>
+    {h?<dl>{h.rows.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.count}</dd></div>)}</dl>:error?<p role="alert" className="form-error">Could not load: {error}</p>:<p role="status" className="pz-caption">Loading…</p>}
+   </article>)}</div>
   </Panel>
 
   <Panel title="Money · customer receivables" caption={billing.data?<>PKR · as of {billing.data.asOf}. Original invoice totals are only partly loaded, so these are the amounts recorded so far.</>:'PKR'} action={<Button variant="neutral" onClick={()=>onGo('receivables')}>Open Receivables</Button>}>
