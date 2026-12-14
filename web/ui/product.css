@@ -530,6 +530,3 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pz-acting-bar .pz-button:hover{background:#000;border-color:#000}
 body.pz-acting{padding-bottom:64px}
 @media(max-width:600px){.pz-acting-bar{padding:var(--pz-space-2) var(--pz-space-3);font-size:var(--pz-text-sm)}body.pz-acting{padding-bottom:104px}}
-.pz-act-as-menu{max-height:min(70vh,560px);overflow:auto;min-width:260px}
-.pz-act-as-menu>.pz-button.pz-act-as-person{padding-left:28px;font-weight:400}
-.pz-act-as-note{margin:0 0 4px;padding:4px 8px;font-size:var(--pz-text-xs);color:var(--pz-muted);line-height:1.4;white-space:normal}
