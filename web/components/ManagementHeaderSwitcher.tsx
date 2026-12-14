@@ -16,5 +16,5 @@ export function ManagementHeaderSwitcher({session,value,operationsArea='operatio
   clearDepartmentUser();sessionStorage.removeItem('pz:management-procurement');
   location.assign('/dashboard');return true;
  }
- return <DepartmentViewSwitcher role={principal.user.role} value={value} operationsArea={operationsArea} onSelect={open} onSelectPerson={(destination,userId)=>open(destination,'operations',userId)} actingUserId={departmentContext()?.user.id}/>;
+ return <DepartmentViewSwitcher role={principal.user.role} value={value} operationsArea={operationsArea} onSelect={open} onProcurement={()=>open('operations','procurement')} onSelectPerson={(destination,userId)=>open(destination,'operations',userId)} actingUserId={departmentContext()?.user.id}/>;
 }
