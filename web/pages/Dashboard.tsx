@@ -3,6 +3,7 @@ import {staffNavigationIcon} from '../components/staff-navigation-icons.js';
 import {accountsPageName} from '../../shared/accounts-navigation.js';
 import {notificationPath} from '../../shared/notification-target.js';
 import {DepartmentViewSwitcher} from "../components/DepartmentViewSwitcher.js";
+import {rememberCard} from "../workspaces/control-centre.js";
 import {ActingAsBar} from "../components/ActingAsBar.js";
 import {OperationsAreaSwitcher,type OperationsArea} from "../components/OperationsAreaSwitcher.js";
 import {canViewDepartments,managementDepartment,managementDepartments,type ManagementDepartment} from "../workspaces/management-departments.js";
@@ -26,6 +27,7 @@ import { Brand } from "../components/Brand.js";
 import { Icon } from "../components/Icon.js";
 import { ChangePasswordDialog, ChangePasswordForm } from "../components/ChangePassword.js";
 
+const ControlCentre=lazy(()=>import("./ControlCentre.js").then(m=>({default:m.ControlCentre})));
 const Design = lazy(() =>
   import("./Design.js").then((module) => ({ default: module.Design })),
 );
@@ -212,6 +214,7 @@ export function Dashboard({
     | "stock-count"
     | "reports"
     | "inventory"
+    | "control-centre"
     | "project-tracking"
     | "receivables"
     | "finance"
@@ -315,6 +318,7 @@ export function Dashboard({
       | "stock-count"
       | "reports"
       | "inventory"
+      | "control-centre"
       | "project-tracking"
     | "receivables"
     | "finance"
@@ -430,7 +434,7 @@ export function Dashboard({
       }
       if(!departmentUser)setDepartmentView(undefined);
       // Restore authorized workspace links after a reload as well as sidebar navigation.
-      const linkedRoles:Record<string,string[]>={'project-tracking':['Management'],'receivables':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
+      const linkedRoles:Record<string,string[]>={'control-centre':['Management'],'project-tracking':['Management'],'receivables':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
       if(destination&&linkedRoles[destination]?.includes(session.user.role)){
         setView(destination as typeof view);return;
       }
@@ -550,7 +554,7 @@ export function Dashboard({
               {([["security-log","Security log","shield"],["procurement-access","Procurement access","file"],["team","Team access","file"],["masters","Databases","rates"]] as const).map(([destination,label,icon])=><button key={destination} className={view===destination?"nav-active":""} aria-current={view===destination?"page":undefined} onClick={()=>navigate(destination)}><Icon name={icon}/><span>{label}</span></button>)}
             </nav>
           ) : String(session.user.role) === "Management" ? (
-            <nav aria-label="Customer workspaces"><button onClick={()=>location.assign('/operations/sites')}><Icon name="file"/><span>Operations sites</span></button><button onClick={()=>location.assign('/inventory/reconciliations')}><Icon name="shield"/><span>Inventory reconciliations</span></button><button onClick={()=>location.assign('/inventory/materials')}><Icon name="file"/><span>Inventory material issuance</span></button>
+            <nav aria-label="Customer workspaces"><button className={view === "control-centre" ? "nav-active" : ""} aria-current={view === "control-centre" ? "page" : undefined} onClick={() => navigate("control-centre")}><Icon name="dashboard"/><span>Control Centre</span></button><button onClick={()=>location.assign('/operations/sites')}><Icon name="file"/><span>Operations sites</span></button><button onClick={()=>location.assign('/inventory/reconciliations')}><Icon name="shield"/><span>Inventory reconciliations</span></button><button onClick={()=>location.assign('/inventory/materials')}><Icon name="file"/><span>Inventory material issuance</span></button>
               <button className={view === "dashboard" ? "nav-active" : ""} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard", undefined, true)}><Icon name="dashboard"/><span>Dashboard</span></button>
               {([
                 ["ubl", "UBL Solar"],
@@ -997,7 +1001,7 @@ export function Dashboard({
                                     ? "Inventory workspace"
                                     : view === "finance"
                                       ? "Accounts workspace"
-                                      : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
+                                      : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
             </strong>
           </span>
           {["Operations", "Admin", "Management"].includes(session.user.role) && (
@@ -1161,7 +1165,7 @@ export function Dashboard({
                                           ? "Inventory workspace"
                                           : view === "finance"
                                             ? "Accounts workspace"
-                                            : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
+                                            : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
                   </h1>
                   <p className="dashboard-intro">
                     {[
@@ -1236,7 +1240,7 @@ export function Dashboard({
                                           ? "Stock preparation and dispatch document queues."
                                           : view === "finance"
                                             ? "IPO review and supporting-document queues."
-                                            : view === "project-tracking" ? "View-only project stages, invoice status and payments." : view === "receivables" ? "View-only customer receivables and invoice ageing." : "Your identity and access to the Power Zone workspace."}
+                                            : view === "control-centre" ? "Decisions waiting for you, money and where every project stands." : view === "project-tracking" ? "View-only project stages, invoice status and payments." : view === "receivables" ? "View-only customer receivables and invoice ageing." : "Your identity and access to the Power Zone workspace."}
                   </p>
                 </div>
               </div>
@@ -1321,6 +1325,7 @@ export function Dashboard({
               {view === "dashboard" && session.user.role === "Operations" && (
                 <OperationsHome session={session} onGo={(target) => { if (target === "operations") setOperationsIpoId(undefined); navigate(target); }} onOpenSite={openSiteFromAnywhere} onOpenStage={(stage) => { setStageToOpen(stage); setSiteToOpen(undefined); navigate("sites"); }} />
               )}
+              {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<p role="status">Opening Control Centre…</p>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
               {view==='project-tracking'&&session.user.role==='Management'&&<ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes"/>}
               {view==='receivables'&&session.user.role==='Management'&&<AccountsBilling mode="receivables"/>}
               {managementHome && <ManagementDashboard session={session} onOpenUps={()=>navigate("ubl-ups")} onOpenSolar={()=>navigate("ubl")} onOpen={(task)=>{
