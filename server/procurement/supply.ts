@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { SiteWorkflowRepository } from "../site-workflow/repository.js";
+import { correctedPoNumber, poCorrectionColumn } from "../orders/corrected-po.js";
 
 type Db = Pool | PoolClient;
 /** BOQ lines that are services, not stock: labour, delivery, structure, earthing bores, lump sums. */
@@ -97,7 +98,7 @@ export async function computeSupply(pool: Pool, c: Db) {
   const pos = (await c.query(
     `SELECT o.id AS issuance_id, i.number AS ipo_number, i.snapshot->'customer'->>'name' AS customer, i.snapshot->>'siteName' AS site_name,
       i.snapshot->>'siteCode' AS site_code, i.snapshot->'input'->>'orderDate' AS po_date, s.region, w.stage,
-      NULLIF(i.snapshot->'input'->>'poNumber','') AS po_number, NULLIF(i.snapshot->'input'->>'deliveryDate','') AS po_delivery_date,
+      NULLIF(i.snapshot->'input'->>'poNumber','') AS po_number, ${poCorrectionColumn('i')} AS po_correction, NULLIF(i.snapshot->'input'->>'deliveryDate','') AS po_delivery_date,
       NULLIF(i.snapshot->'input'->>'deliveryAddress','') AS delivery_address,
       to_char(w.delivered_on,'YYYY-MM-DD') AS delivered_on, to_char(w.expected_delivery,'YYYY-MM-DD') AS expected_delivery
      FROM operations_boq_issuances o JOIN internal_purchase_orders i ON i.id=o.ipo_id
@@ -232,7 +233,7 @@ export async function computeSupply(pool: Pool, c: Db) {
       issuanceId: p.issuance_id, ipoNumber: p.ipo_number, customer: p.customer ?? null, siteName: p.site_name ?? null, siteCode: p.site_code ?? null,
       region: p.region || null, poDate: p.po_date ?? null, stage: p.stage ?? null, deliveredOn: p.delivered_on, expectedDelivery: p.expected_delivery,
       items: mine.length, pending: isPending, shortItems, material: !isPending ? "delivered" : shortItems.length ? "short" : "ready",
-      poNumber: p.po_number ?? null, poDeliveryDate: p.po_delivery_date ?? null, deliveryAddress: p.delivery_address ?? null,
+      poNumber: correctedPoNumber(p.po_correction) ?? p.po_number ?? null, poDeliveryDate: p.po_delivery_date ?? null, deliveryAddress: p.delivery_address ?? null,
       lines: poLines.sort((a, b) => Number(a.misc) - Number(b.misc) || a.name.localeCompare(b.name)),
     };
   }).reverse();
