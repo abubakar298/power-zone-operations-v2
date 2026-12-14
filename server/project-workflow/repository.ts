@@ -1,4 +1,5 @@
 import {batchedDecorateLookups,directDecorateLookups,type DecorateLookups} from './decorate-lookups.js';
+import {correctedPoNumber} from '../orders/corrected-po.js';
 import { ipoInvoiceTerms } from "../../shared/ipo-invoice-terms.js";
 import {ublPoConfigurations,ublPoConfigurationChange} from './ubl-po-configuration.js';
 import {queueIssuedPo,queueSharedIpo} from '../ipo-email/queue.js';
@@ -500,7 +501,7 @@ export class ProjectWorkflowRepository {
         ipoNumber: shared?.ipo_number ?? data.ipoNumber ?? null,
         sharedOrderNumber: shared?.order_number ?? null,
         ipoSalesPerson: shared?.sales_person ?? null,
-        sharedPoReference: shared?.reference ?? null,
+        sharedPoReference: correctedPoNumber(shared?.po_correction) ?? shared?.reference ?? null,
         sharedPoDate: shared?.po_date ?? null,
         sharedAt: shared?.created_at ?? null,
         directPoDetails: data.directPoDetails??null,

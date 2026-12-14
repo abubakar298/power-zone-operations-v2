@@ -1,5 +1,6 @@
 import type {Pool} from 'pg';
 import {HttpError} from '../http/errors.js';
+import {correctedPoNumber,poCorrectionColumn} from '../orders/corrected-po.js';
 import {approvalTypes,type AccountsCustomerPo,type ApprovalType,type CustomerDocumentType} from '../../shared/accounts-customer-po.js';
 
 /**
@@ -16,6 +17,8 @@ type Row = {
   late_number: string | null; late_date: string | null; late_file: string | null; late_filename: string | null; late_record: string | null;
   receipt_reference: string | null; receipt_date: string | null; receipt_type: string | null; receipt_file: string | null; receipt_filename: string | null; receipt_record: string | null;
   order_number: string | null; order_file: string | null; order_filename: string | null;
+  /** The PO from a Management correction note (server/orders/corrected-po.ts), if any. */
+  corrected_po?: string | null;
 };
 
 const lookup = `SELECT i.id,i.snapshot->>'workflowRecordId' AS record_id,
@@ -24,7 +27,7 @@ const lookup = `SELECT i.id,i.snapshot->>'workflowRecordId' AS record_id,
   late.po_number AS late_number,late.po_date::text AS late_date,lf.id AS late_file,lf.filename AS late_filename,late.record_id AS late_record,
   rc.reference AS receipt_reference,rc.input->>'date' AS receipt_date,coalesce(rc.input->>'confirmationType',rc.input->>'evidenceType') AS receipt_type,
   rf.id AS receipt_file,rf.filename AS receipt_filename,rc.record_id AS receipt_record,
-  cpo.po_number AS order_number,cd.id AS order_file,cd.filename AS order_filename
+  cpo.po_number AS order_number,cd.id AS order_file,cd.filename AS order_filename,${poCorrectionColumn('i')} AS po_correction
  FROM internal_purchase_orders i
  LEFT JOIN LATERAL(SELECT * FROM project_late_customer_pos p WHERE p.record_id::text=i.snapshot->>'workflowRecordId' ORDER BY p.version DESC LIMIT 1) late ON true
  LEFT JOIN project_workflow_files lf ON lf.id=late.file_id AND lf.record_id=late.record_id
@@ -48,7 +51,7 @@ export function resolveCustomerPo(row: Row): {po: AccountsCustomerPo; source: So
       source: {kind: 'late', fileId: row.late_file, recordId: row.late_record ?? undefined}};
   const approval = [row.receipt_type, row.ipo_evidence_type].find((t): t is ApprovalType => approvalTypes.includes(t as ApprovalType));
   const documentType: CustomerDocumentType = approval ?? 'Customer PO';
-  const reference = approval ? clean(row.receipt_reference) : clean(row.receipt_reference) ?? clean(row.ipo_po_number) ?? clean(row.order_number);
+  const reference = approval ? clean(row.receipt_reference) : clean(row.corrected_po) ?? clean(row.receipt_reference) ?? clean(row.ipo_po_number) ?? clean(row.order_number);
   const date = day(row.receipt_date) ?? day(row.ipo_po_date);
   if (row.receipt_file)
     return {po: {documentType, reference, date, filename: row.receipt_filename, available: true, url},
@@ -60,7 +63,7 @@ export function resolveCustomerPo(row: Row): {po: AccountsCustomerPo; source: So
 
 async function rows(pool: Pool, ipoIds: string[]) {
   const ids = [...new Set(ipoIds.filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)))];
-  return ids.length ? ((await pool.query(lookup, [ids])).rows as Row[]) : [];
+  return ids.length ? (await pool.query(lookup, [ids])).rows.map(({po_correction, ...row}) => ({...row, corrected_po: correctedPoNumber(po_correction)}) as Row) : [];
 }
 
 /** Metadata only, for lists and the IPO review. The caller has already checked Accounts access. */
