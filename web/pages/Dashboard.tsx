@@ -534,9 +534,9 @@ export function Dashboard({
       </Suspense>
     );
   return (
-    <div className={`workspace fixed-header-layout ${(["Accounts","Admin","Management"].includes(session.user.role)&&(session.user.role==='Accounts'||['finance','receivables','project-tracking'].includes(view)))?'accounts-ui':''} ${session.user.role === "Coordinator" ? "coordinator-layout" : session.user.role === "Operations" ? "operations-layout" : ""}`}>
+    <div className={`workspace fixed-header-layout ${(session.user.role==='Accounts'||session.user.role==='Management'||(session.user.role==='Admin'&&['finance','receivables','project-tracking'].includes(view)))?'accounts-ui':''} ${session.user.role === "Coordinator" ? "coordinator-layout" : session.user.role === "Operations" ? "operations-layout" : ""}`}>
       {actingBar}
-      <aside data-staff-sidebar={["Accounts","Coordinator","Design","Operations","Inventory"].includes(session.user.role)?true:undefined} className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
+      <aside data-staff-sidebar={["Accounts","Management","Coordinator","Design","Operations","Inventory"].includes(session.user.role)?true:undefined} className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
           <Brand compact />
           <button
