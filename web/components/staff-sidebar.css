@@ -1,5 +1,6 @@
 /* Operations navigation reference, scoped to staff module sidebars only.
-   Admin and Management sidebars do not carry this marker. */
+   Management carries it too, so his menu matches the portals he moves between;
+   Admin sidebars do not carry this marker. */
 aside[data-staff-sidebar]{--staff-nav-bg:var(--pz-secondary-bg);--staff-nav-selected:var(--pz-primary);--staff-nav-text:var(--pz-muted,var(--pz-text-secondary));}
 :is(aside[data-staff-sidebar] nav,aside.approved-inventory-sidebar[data-staff-sidebar]) :is(button,.pz-button),.workspace .sidebar[data-staff-sidebar] nav button{
  display:grid;grid-template-columns:19px minmax(0,1fr);align-items:start;gap:12px;
