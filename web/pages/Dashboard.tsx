@@ -4,6 +4,7 @@ import {accountsPageName} from '../../shared/accounts-navigation.js';
 import {notificationPath} from '../../shared/notification-target.js';
 import {DepartmentViewSwitcher} from "../components/DepartmentViewSwitcher.js";
 import {rememberCard} from "../workspaces/control-centre.js";
+import {ActingAsBar} from "../components/ActingAsBar.js";
 import {OperationsAreaSwitcher,type OperationsArea} from "../components/OperationsAreaSwitcher.js";
 import {canViewDepartments,managementDepartment,managementDepartments,type ManagementDepartment} from "../workspaces/management-departments.js";
 import {savedDepartmentUser,saveDepartmentUser,clearDepartmentUser} from '../department-view.js';
@@ -363,7 +364,7 @@ export function Dashboard({
     params.set('operationsArea',area);
     window.history.replaceState(null,'',`/dashboard#${params}`);
   }
-  async function selectDepartment(destination:ManagementDepartment|'dashboard',area:OperationsArea='operations'){
+  async function selectDepartment(destination:ManagementDepartment|'dashboard',area:OperationsArea='operations',userId?:string){
     if(switchingDepartment||!confirmLeaveWorkspace())return false;
     setSwitchingDepartment(true);setDepartmentError('');
     try{
@@ -383,7 +384,10 @@ export function Dashboard({
         const candidates=users.filter(u=>u.role===role);
         const preferred=role==='Coordinator'?'Atif Hameed':role==='Design'?'Sajid Kasrana':role==='Inventory'?'Shaiggan Cheema':role==='Accounts'?'Salaas':role==='Operations'?(area==='procurement'?'Hamza Mir':'Moaz Ahsan'):'';
         const preferredTarget=candidates.find(u=>u.displayName.toLowerCase()===preferred.toLowerCase());
-        const target=preferredTarget??(role==='Operations'?undefined:candidates[0]);
+        // A person picked in Act as wins; otherwise the department's usual person opens.
+        const chosen=userId?candidates.find(u=>u.id===userId):undefined;
+        if(userId&&!chosen)throw Error('This person is inactive or unavailable.');
+        const target=chosen??preferredTarget??(role==='Operations'?undefined:candidates[0]);
         if(role==='Operations'&&!target)throw Error(`The ${area==='procurement'?'Procurement':'Operations'} workspace needs the active ${preferred} account.`);
         if(!target)throw Error(`No active ${managementDepartment(destination)!.label} account is available.`);
         selected=(await api<{user:User}>('/auth/department-view',{csrf:principalSession.csrfToken,body:{userId:target.id}})).user;
@@ -403,7 +407,7 @@ export function Dashboard({
     const raw=sessionStorage.getItem('pz:management-switch-intent');
     if(!raw)return;
     sessionStorage.removeItem('pz:management-switch-intent');
-    try{const intent=JSON.parse(raw);if(canViewDepartments(principalSession.user.role)&&intent.principalId===principalSession.user.id&&(intent.destination==='dashboard'||managementDepartment(intent.destination)))void selectDepartment(intent.destination,intent.area==='procurement'?'procurement':'operations');}catch{/* Ignore stale or invalid local navigation intent. */}
+    try{const intent=JSON.parse(raw);if(canViewDepartments(principalSession.user.role)&&intent.principalId===principalSession.user.id&&(intent.destination==='dashboard'||managementDepartment(intent.destination)))void selectDepartment(intent.destination,intent.area==='procurement'?'procurement':'operations',typeof intent.userId==='string'?intent.userId:undefined);}catch{/* Ignore stale or invalid local navigation intent. */}
   },[principalSession.user.id]);
   useEffect(()=>{
     if(view!=="dashboard")return;
@@ -519,15 +523,19 @@ export function Dashboard({
     return () => { live = false; clearInterval(t); };
   }, [session.user.id, isManagerRole]);
   if(managementProcurement&&canViewDepartments(principalSession.user.role))return <Suspense fallback={null}><CurrentProcurementShell session={principalSession} onLogout={onLogout} viewingAs={principalSession.user.displayName} onReturn={()=>void selectDepartment("dashboard")} onOpenAccounts={()=>void selectDepartment("finance")}/></Suspense>;
+  // Shown on every screen while Management, Admin or IT Support acts as another person.
+  const actingBar=departmentUser?<ActingAsBar principal={principalSession.user} user={departmentUser} label={departmentView?managementDepartment(departmentView)?.label:undefined} busy={switchingDepartment} onStop={()=>void selectDepartment("dashboard")}/>:null;
   // The Operations login has its own shell (Moaz, 19 Oct 2026); every other role keeps this one unchanged.
   if ((session.user.role as string) === "Operations")
     return (
       <Suspense fallback={null}>
+        {actingBar}
         <OperationsRoleGate session={session} onLogout={onLogout} selectedArea={departmentUser ? operationsArea : undefined} viewingAs={departmentUser ? principalSession.user.displayName : undefined} onReturn={departmentUser ? () => void selectDepartment("dashboard") : undefined} />
       </Suspense>
     );
   return (
     <div className={`workspace fixed-header-layout ${(["Accounts","Admin","Management"].includes(session.user.role)&&(session.user.role==='Accounts'||['finance','receivables','project-tracking'].includes(view)))?'accounts-ui':''} ${session.user.role === "Coordinator" ? "coordinator-layout" : session.user.role === "Operations" ? "operations-layout" : ""}`}>
+      {actingBar}
       <aside data-staff-sidebar={["Accounts","Coordinator","Design","Operations","Inventory"].includes(session.user.role)?true:undefined} className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
           <Brand compact />
@@ -1018,7 +1026,7 @@ export function Dashboard({
               setOperationsIpoId(task.ipo_id ?? undefined);
             }}
           />
-          <DepartmentViewSwitcher role={principalSession.user.role} value={departmentView} operationsArea={operationsArea} onProcurement={()=>selectDepartment('operations','procurement')} busy={switchingDepartment} error={departmentError} onSelect={selectDepartment}/>
+          <DepartmentViewSwitcher role={principalSession.user.role} value={departmentView} operationsArea={operationsArea} onProcurement={()=>selectDepartment('operations','procurement')} busy={switchingDepartment} error={departmentError} onSelect={selectDepartment} onSelectPerson={(destination,userId)=>selectDepartment(destination,'operations',userId)} actingUserId={departmentUser?.id}/>
           {false&&session.user.role==='Operations'&&<OperationsAreaSwitcher value={operationsArea} busy={switchingDepartment} onSelect={selectOperationsArea}/>}
           <div className="account">
             <button
@@ -1031,8 +1039,8 @@ export function Dashboard({
                 {initials}
               </span>
               <span>
-                <strong>{session.user.displayName}</strong>
-                <small>{session.user.role}</small>
+                <strong>{departmentUser?`${principalSession.user.displayName} → ${departmentUser.displayName}`:session.user.displayName}</strong>
+                <small>{departmentUser?`Acting as ${departmentUser.role}`:session.user.role}</small>
               </span>
               <Icon name="chevron" />
             </button>
