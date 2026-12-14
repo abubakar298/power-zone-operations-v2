@@ -1,4 +1,4 @@
-import {catalogueItemInput,sellingPriceText} from './catalogue-item-input.js';
+import {catalogueItemInput,priceText} from './catalogue-item-input.js';
 import {z} from 'zod';
 import { importCustomers, customerImportSchema } from "./customer-import.js";
 import type { Pool, PoolClient } from "pg";
@@ -37,7 +37,7 @@ export class MastersRepository {
       "SELECT * FROM customers c WHERE NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.key LIKE 'LOCAL-REVIEW-SAMPLES-%' AND (a.records->'portalCustomerIds' ? c.id::text)) ORDER BY id",
       "SELECT s.*,c.name AS customer_name FROM sites s JOIN customers c ON c.id=s.customer_id WHERE NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.key LIKE 'LOCAL-REVIEW-SAMPLES-%' AND (a.records->'portalSiteIds' ? s.id::text OR a.records->'portalCustomerIds' ? c.id::text)) ORDER BY s.id",
       "SELECT * FROM brands ORDER BY id",
-      "SELECT DISTINCT ON(r.key) r.*,i.unit,i.item_group,i.pricing_basis FROM rate_versions r JOIN item_master i ON i.key=r.key ORDER BY r.key,r.version DESC",
+      "SELECT DISTINCT ON(r.key) r.*,i.unit,i.item_group,i.pricing_basis,i.default_category FROM rate_versions r JOIN item_master i ON i.key=r.key ORDER BY r.key,r.version DESC",
       "SELECT DISTINCT ON(key) * FROM rule_versions ORDER BY key,version DESC",
       `SELECT DISTINCT ON(i.key) i.key,i.unit,i.display_name,i.item_group,s.specification AS approved_specification,
     s.status,s.notes,s.version FROM item_master i JOIN item_spec_versions s ON s.key=i.key ORDER BY i.key,s.version DESC`,
@@ -95,7 +95,7 @@ export class MastersRepository {
   }
   async createCatalogueItem(actor:string,raw:unknown){
     const parsed=catalogueItemInput.safeParse(raw);
-    if(!parsed.success)throw new HttpError(400,parsed.error.issues.find(i=>/price/i.test(i.message))?.message??'Enter the item ID, description, group and unit. Other pricing fields are not accepted here.');
+    if(!parsed.success)throw new HttpError(400,parsed.error.issues.find(i=>i.code!=='unrecognized_keys'&&/price/i.test(i.message))?.message??'Enter the item ID, description, group and unit. Other pricing fields are not accepted here.');
     const input=parsed.data;
     return transaction(this.pool as Pool,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(742019002)');
@@ -110,32 +110,33 @@ export class MastersRepository {
       let rateKey:string|null=null;
       if(input.useInQuotations){
         rateKey=input.itemId;
-        await this.addSellingPriceItem(c,actor,{key:rateKey,unit:input.unit,name:input.commercialDescription,group:input.itemGroup,specification:input.technicalDescription},input.sellingPrice);
+        await this.addQuotationCostItem(c,actor,{key:rateKey,unit:input.unit,name:input.commercialDescription,group:input.itemGroup,specification:input.technicalDescription},input.costPrice);
       }
       const payload={itemId:input.itemId,commercialDescription:input.commercialDescription,technicalDescription:input.technicalDescription||input.commercialDescription,itemGroup:input.itemGroup,category:input.itemGroup,unit:input.unit,brandCategory:input.brandCategory||'General',itemType:input.itemType,status:'Needs review',
-        reviewNotes:rateKey?'Created in the Items database for quotations with a selling price. Warehouse stock link remains unrecorded.':'Created in the Items database. Rate and warehouse stock links remain unrecorded.',...(rateKey?{}:{rateLinkPending:true})};
+        reviewNotes:rateKey?'Created in the Items database for quotations with a buying price. Warehouse stock link remains unrecorded.':'Created in the Items database. Rate and warehouse stock links remain unrecorded.',...(rateKey?{}:{rateLinkPending:true})};
       const saved=(await c.query('INSERT INTO inventory_catalogue_versions(item_id,version,payload,rate_key) VALUES($1,1,$2,$3) RETURNING *',[input.itemId,payload,rateKey])).rows[0];
-      await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.catalogue-item.created:'+JSON.stringify({itemId:input.itemId,version:1,...(rateKey?{sellingPrice:input.sellingPrice}:{})})]);
+      await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.catalogue-item.created:'+JSON.stringify({itemId:input.itemId,version:1,...(rateKey?{costPrice:input.costPrice}:{})})]);
       return saved;
     });
   }
-  /** Rate-master rows for a selling-price item (migration 323): the BOQ product list offers it and pricing
-   * quotes it without markup. With no price it is 0 marked Needs Rate, shown as "price pending". */
-  private async addSellingPriceItem(c:PoolClient,actor:string,item:{key:string;unit:string;name:string;group:string;specification:string},sellingPrice:string|null){
-    await c.query("INSERT INTO item_master(key,unit,display_name,item_group,pricing_basis) VALUES($1,$2,$3,$4,'selling')",[item.key,item.unit,item.name,item.group]);
+  /** Rate-master rows for an item added for quotations (migration 324): the BOQ product list offers it and
+   * pricing adds markup to its buying cost, using the 'other' category until Management classifies it.
+   * With no cost it is 0 marked Needs Rate, shown as "price pending". */
+  private async addQuotationCostItem(c:PoolClient,actor:string,item:{key:string;unit:string;name:string;group:string;specification:string},costPrice:string|null){
+    await c.query("INSERT INTO item_master(key,unit,display_name,item_group,pricing_basis,default_category) VALUES($1,$2,$3,$4,'cost','other')",[item.key,item.unit,item.name,item.group]);
     await c.query("INSERT INTO item_spec_versions(key,version,specification,status,notes,created_by) VALUES($1,1,$2,'Needs review',$3,$4)",[item.key,item.specification||null,'Added for quotations with its Item ID; specification needs review.',actor]);
-    await c.query('INSERT INTO rate_versions(key,version,rate,status,notes,created_by) VALUES($1,1,$2,$3,$4,$5)',[item.key,sellingPrice??'0',sellingPrice===null?'Needs Rate':'Active',sellingPrice===null?'Selling price pending.':'Selling price per unit before sales tax.',actor]);
+    await c.query('INSERT INTO rate_versions(key,version,rate,status,notes,created_by) VALUES($1,1,$2,$3,$4,$5)',[item.key,costPrice??'0',costPrice===null?'Needs Rate':'Active',costPrice===null?'Buying price pending.':'Buying cost per unit before sales tax.',actor]);
   }
   private async requireQuotationPricing(role:string,item:{key:string;group:string}){
-    // Selling prices follow the rate-master write rule (permissions.ts); BESS prices stay with cost-cleared roles.
+    // Buying prices follow the rate-master write rule (permissions.ts); BESS prices stay with cost-cleared roles.
     if(!canWriteMaster(role,'rates',item.key))throw new HttpError(403,'Only Coordination or Admin can add an item with a quotation price.');
     if(isBessEquipment({key:item.key,item_group:item.group})&&!canSeeBessCost(role))throw new HttpError(403,'BESS equipment prices are restricted to Management.');
   }
-  /** An existing Item ID with no price link joins quotations as a selling-price item. Its catalogue entry gains
+  /** An existing Item ID with no price link joins quotations with a buying price. Its catalogue entry gains
    * a new version linked to the price; earlier versions and saved documents are unchanged. */
   async enableQuotationUse(actor:string,raw:unknown){
-    const parsed=z.object({itemId:z.string().trim().min(1).max(200),version:z.number().int().positive(),sellingPrice:sellingPriceText.nullable()}).strict().safeParse(raw);
-    if(!parsed.success)throw new HttpError(400,parsed.error.issues.find(i=>/price/i.test(i.message))?.message??'Choose the item and enter a price, or leave it blank.');
+    const parsed=z.object({itemId:z.string().trim().min(1).max(200),version:z.number().int().positive(),costPrice:priceText.nullable()}).strict().safeParse(raw);
+    if(!parsed.success)throw new HttpError(400,parsed.error.issues.find(i=>i.code!=='unrecognized_keys'&&/price/i.test(i.message))?.message??'Choose the item and enter a price, or leave it blank.');
     const input=parsed.data;
     return transaction(this.pool as Pool,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(742019002)');
@@ -146,11 +147,11 @@ export class MastersRepository {
       if(current.rate_key)throw new HttpError(409,'This item is already priced through costing or quotations.');
       await this.requireQuotationPricing(role,{key:current.item_id,group:current.payload.itemGroup});
       if((await c.query('SELECT 1 FROM item_master WHERE lower(btrim(key))=lower($1)',[current.item_id])).rowCount)throw new HttpError(409,'A costing item with this ID already exists. Ask Management to link it.');
-      await this.addSellingPriceItem(c,actor,{key:current.item_id,unit:current.payload.unit,name:current.payload.commercialDescription,group:current.payload.itemGroup,specification:current.payload.technicalDescription===current.payload.commercialDescription?'':current.payload.technicalDescription??''},input.sellingPrice);
+      await this.addQuotationCostItem(c,actor,{key:current.item_id,unit:current.payload.unit,name:current.payload.commercialDescription,group:current.payload.itemGroup,specification:current.payload.technicalDescription===current.payload.commercialDescription?'':current.payload.technicalDescription??''},input.costPrice);
       const {rateLinkPending:_pending,...rest}=current.payload;
-      const payload={...Object.fromEntries(Object.entries(rest).filter(([k])=>!['finalStockId','stockUnits','stockDescription','stockIdentityStatus'].includes(k))),reviewNotes:'Linked for quotations with a selling price. Warehouse stock link remains as before.'};
+      const payload={...Object.fromEntries(Object.entries(rest).filter(([k])=>!['finalStockId','stockUnits','stockDescription','stockIdentityStatus'].includes(k))),reviewNotes:'Linked for quotations with a buying price. Warehouse stock link remains as before.'};
       const saved=(await c.query('INSERT INTO inventory_catalogue_versions(item_id,version,payload,rate_key) VALUES($1,$2,$3,$4) RETURNING *',[current.item_id,current.version+1,payload,current.item_id])).rows[0];
-      await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.catalogue-item.quotation-use:'+JSON.stringify({itemId:current.item_id,beforeVersion:current.version,afterVersion:current.version+1,sellingPrice:input.sellingPrice})]);
+      await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'master.catalogue-item.quotation-use:'+JSON.stringify({itemId:current.item_id,beforeVersion:current.version,afterVersion:current.version+1,costPrice:input.costPrice})]);
       return {item_id:saved.item_id,version:saved.version};
     });
   }

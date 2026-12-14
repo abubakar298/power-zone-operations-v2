@@ -40,6 +40,8 @@ export interface RateMaster {
   notes: string;
   /** 'selling': the rate is the customer selling price before sales tax (migration 323). */
   pricing_basis?: string;
+  /** Pricing category used until Management classifies the item (migration 324). */
+  default_category?: string | null;
 }
 export interface RuleMaster {
   key: string;
@@ -102,6 +104,8 @@ export interface CostLine {
   rateStatus: string;
   /** The rate is a selling price, not a buying cost: pricing quotes it without markup. */
   sellingPrice?: true;
+  /** Pricing category (markup) used when Management has not classified this item. */
+  defaultCategory?: string;
   total: string;
   phase: string;
   epc: string;

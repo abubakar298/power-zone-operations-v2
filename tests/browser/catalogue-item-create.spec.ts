@@ -1,16 +1,16 @@
 import {test,expect} from '@playwright/test';
 import {actors,login} from './release-fixtures.js';
-test('Atif adds an item from Item Descriptions without costing fields',async({page})=>{
+test('Atif adds an item from Item Descriptions with an optional buying price and no markup field',async({page})=>{
  await actors(page.request);await login(page.request,'coordinator-release@example.test');
  await page.goto('/dashboard#workspace=masters');
  await page.getByRole('tab',{name:/Item Descriptions/}).click();
  await page.getByRole('button',{name:'Add Item ID',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Add Item ID'});
  await expect(dialog).toBeVisible();
- // Coordinators never see cost or markup fields. Since the 10 December 2026 owner request they may
- // enter an optional customer selling price; leaving it blank keeps the item "price pending".
- await expect(dialog.getByLabel(/markup|cost price|cost per unit/i)).toHaveCount(0);
- await expect(dialog.getByLabel(/Selling price per unit/)).toHaveValue('');
+ // Coordinators may enter an optional buying price for quotations (owner request, 14 December 2026);
+ // markup stays with Management's policy and is never entered here. Blank keeps the item "price pending".
+ await expect(dialog.getByLabel(/markup|selling price/i)).toHaveCount(0);
+ await expect(dialog.getByLabel(/Buying price per unit/)).toHaveValue('');
  const id='E2E-ITEM-'+Date.now();
  await dialog.getByLabel('Item ID',{exact:true}).fill(id);
  await dialog.getByLabel('Unit',{exact:true}).fill('piece');
