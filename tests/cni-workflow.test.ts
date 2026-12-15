@@ -35,7 +35,7 @@ test("C&I standard/revision/discount workflow, immutable history and departmenta
  for(const role of ["Management","Admin"])assert.equal((await cniTasks(role,true))[0].id,saved.id);
  assert.doesNotMatch(JSON.stringify(pending),/internal_cost|11000000|unitCostBeforeTax/);
  await request(app).get("/api/coordinator?scope=team").set("Cookie",users.Coordinator.cookie).expect(403);
- assert.equal(saved.snapshot.pricing.payable,"51750000.00");assert.equal(saved.snapshot.pricing.requiresDiscountApproval,false);
+ assert.equal(saved.snapshot.pricing.payable,"49500000.00");assert.equal(saved.snapshot.pricing.requiresDiscountApproval,false);
  assert.equal((await get("/").expect(200)).body.proposals.length,1);
  assert.equal((await get("/","OtherCoordinator").expect(200)).body.proposals.length,0);
  const pdfPath=`/${saved.id}/versions/${saved.versionId}/proposal.pdf`;
@@ -55,12 +55,12 @@ test("C&I standard/revision/discount workflow, immutable history and departmenta
  await post(`/${saved.id}/financial-preview`,{targetMarkup:"30"}).expect(403);
  const finances=(await get(`/${saved.id}/financial-review`,"Management").expect(200)).body;
  assert.equal(finances.original.cost,"33000000.00");assert.equal(finances.unitCostBeforeTax,"11000000.00");
- const target=(await post(`/${saved.id}/financial-preview`,{targetMarkup:"30"},"Management").expect(200)).body;
- assert.equal(target.proposed.markup,"30.00");assert.equal(target.proposed.payable,"50622000.00");
+ const target=(await post(`/${saved.id}/financial-preview`,{targetMarkup:"25"},"Management").expect(200)).body;
+ assert.equal(target.proposed.markup,"25.00");assert.equal(target.proposed.payable,"48675000.00");
  await post(`/${saved.id}/financial-preview`,{targetMarkup:"15"},"Management").expect(400);
  await post(`/${saved.id}/review`,{versionId:saved.versionId,action:"Approved",remarks:"Standard quotation approved"},"Management").expect(200);
  assert.equal((await cniTasks())[0].stage,"Approved quotations awaiting send");
- await post("/",{...base,discount:"5250000.01"}).expect(400);
+ await post("/",{...base,discount:"3000000.01"}).expect(400);
  await post("/",{...base,unitPayable:"1"}).expect(400);
  const revised=(await post("/",{...base,presentation:"Separate",discount:"1000000",proposalId:saved.id,expectedVersion:1}).expect(201)).body;
  assert.equal((await cniTasks()).length,1);assert.equal((await cniTasks())[0].stage,"Quotation approval");assert.equal((await cniTasks())[0].reference,revised.number);
@@ -72,7 +72,7 @@ test("C&I standard/revision/discount workflow, immutable history and departmenta
  assert.ok(projectView.documents.filter((d:any)=>d.resource==='cni').every((d:any)=>d.task.id===d.proposal_id));
  assert.doesNotMatch(JSON.stringify(projectView),/internal_cost|unitCostBeforeTax|11000000|33000000/);
  await request(app).get('/api/coordinator/project').query({key:projectKey}).set('Cookie',users.OtherCoordinator.cookie).expect(404);
- assert.equal(revised.version,2);assert.equal(revised.snapshot.pricing.payable,"50750000.00");
+ assert.equal(revised.version,2);assert.equal(revised.snapshot.pricing.payable,"48500000.00");
  await post("/",{...base,proposalId:saved.id,expectedVersion:1}).expect(409);
  await post(`/${saved.id}/review`,{versionId:revised.versionId,action:"Approved",remarks:""}).expect(403);
  const draftPdf=await get(`/${saved.id}/versions/${revised.versionId}/proposal.pdf`).expect(200);assert.match(draftPdf.headers["content-disposition"],/DRAFT/);
@@ -89,7 +89,7 @@ test("C&I standard/revision/discount workflow, immutable history and departmenta
  assert.equal((await cniTasks()).find((t:any)=>t.id===saved.id).stage,"Customer confirmation");
  await assert.rejects(db.pool.query("DELETE FROM quotation_dispatch_records WHERE id=$1",[sent.id]),/immutable/);
  const ready=await get(`/${saved.id}/versions/${revised.versionId}/proposal.pdf`).expect(200);assert.doesNotMatch(ready.headers["content-disposition"],/DRAFT/);
- const history=(await get(`/${saved.id}`).expect(200)).body;assert.equal(history.versions.length,2);assert.equal(history.versions[1].snapshot.pricing.payable,"51750000.00");
+ const history=(await get(`/${saved.id}`).expect(200)).body;assert.equal(history.versions.length,2);assert.equal(history.versions[1].snapshot.pricing.payable,"49500000.00");
  const revisionSample=(await post("/",{...base,siteName:"Revision bucket fixture"}).expect(201)).body;
  await post(`/${revisionSample.id}/review`,{versionId:revisionSample.versionId,action:"Revision requested",remarks:"Review quantity"},"Management").expect(200);
  assert.equal((await cniTasks()).find((t:any)=>t.id===revisionSample.id).stage,"Revision required");

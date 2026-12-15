@@ -19,7 +19,7 @@ import { z } from "zod";
 import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
-import { priceCni, cniPolicy } from "./cni-policy.js";
+import { priceCni, cniPolicy, savedCniPrice } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
 const schema = z
@@ -440,7 +440,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
               presentation: prior.snapshot.pricing.presentation,
               taxRate: prior.snapshot.pricing.taxRate,
               discount: v.recommendedDiscount,
-            }),
+            }, savedCniPrice(prior.snapshot.pricing)),
           };
         const nextId = randomUUID(),
           version = prior.version + 1,

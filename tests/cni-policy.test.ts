@@ -6,7 +6,8 @@ test("C&I quantity pricing preserves inclusive total in both presentations", () 
   for (const quantity of [1,3,1000]) {
     const a=priceCni({ quantity, taxRate:"18", presentation:"Inclusive" });
     const b=priceCni({ quantity, taxRate:"18", presentation:"Separate" });
-    assert.equal(a.payable,new Decimal("17250000").mul(quantity).toFixed(2));
+    assert.equal(a.payable,new Decimal("16500000").mul(quantity).toFixed(2));
+    assert.equal(a.unitPayable,"16500000.00");
     assert.equal(a.payable,b.payable);
     assert.equal(new Decimal(b.beforeTax).plus(b.tax).toFixed(2),b.payable);
     assert.deepEqual(cniCustomerAmounts(a),{payable:a.payable});
@@ -14,22 +15,53 @@ test("C&I quantity pricing preserves inclusive total in both presentations", () 
   }
 });
 test("C&I discounts require approval and enforce per-cabinet floor", () => {
-  const atFloor=priceCni({quantity:2,discount:"3500000",taxRate:"18",presentation:"Separate"});
+  const atFloor=priceCni({quantity:2,discount:"2000000",taxRate:"18",presentation:"Separate"});
   assert.equal(atFloor.payable,"31000000.00");
   assert.equal(atFloor.requiresDiscountApproval,true);
-  assert.throws(()=>priceCni({quantity:2,discount:"3500000.01",taxRate:"18",presentation:"Inclusive"}));
+  assert.throws(()=>priceCni({quantity:2,discount:"2000000.01",taxRate:"18",presentation:"Inclusive"}));
   for (const quantity of [0,-1,1.5,1001]) assert.throws(()=>priceCni({quantity,taxRate:"18",presentation:"Inclusive"}));
   assert.throws(()=>priceCni({quantity:1,discount:"-1",taxRate:"18",presentation:"Inclusive"}));
   assert.throws(()=>priceCni({quantity:1,unitPayable:"1",taxRate:"18",presentation:"Inclusive"}));
 });
 
 import { snapshotCniCost, reviewCni } from "../server/commercial/cni-costing.js";
+const savedAt1725={unitPayable:"17250000.00",policyVersion:"CNI-2-STANDARD-DISCOUNT"};
+test("A proposal saved at the old price keeps it when re-priced with a new discount",()=>{
+  const p=priceCni({quantity:2,discount:"500000",taxRate:"18",presentation:"Separate"},savedAt1725);
+  assert.equal(p.unitPayable,"17250000.00");
+  assert.equal(p.policyVersion,"CNI-2-STANDARD-DISCOUNT");
+  assert.equal(p.standardPayable,"34500000.00");
+  assert.equal(p.payable,"34000000.00");
+  // Same minimum price (GST included) applies to old and new proposals.
+  assert.equal(priceCni({quantity:2,discount:"3500000",taxRate:"18",presentation:"Inclusive"},savedAt1725).payable,"31000000.00");
+  assert.throws(()=>priceCni({quantity:2,discount:"3500000.01",taxRate:"18",presentation:"Inclusive"},savedAt1725));
+  // A new proposal (or a revision Coordination saves) uses the new standard price.
+  const fresh=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"});
+  assert.equal(fresh.unitPayable,"16500000.00");
+  assert.notEqual(fresh.policyVersion,"CNI-2-STANDARD-DISCOUNT");
+  assert.equal(priceCni({quantity:1,discount:"1000000",taxRate:"18",presentation:"Inclusive"}).payable,"15500000.00");
+  assert.throws(()=>priceCni({quantity:1,discount:"1000000.01",taxRate:"18",presentation:"Inclusive"}));
+});
+test("Management review of an old-price proposal keeps the saved price",()=>{
+  const p=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"},savedAt1725);
+  const r=reviewCni(p,snapshotCniCost(1),{discount:"250000"});
+  assert.equal(r.proposed.payable,"17000000.00");
+  assert.equal(r.recommendedDiscount,"250000.00");
+});
 test("C&I internal pre-GST cost and cost-based target markup reconcile",()=>{
- const p=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"});
+ const p=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"},savedAt1725);
  const r=reviewCni(p,snapshotCniCost(1),{targetMarkup:"30"});
  assert.equal(r.original.cost,"11000000.00");assert.equal(r.original.profit,"3618644.07");
  assert.equal(r.proposed.profit,"3300000.00");assert.equal(r.proposed.markup,"30.00");
  assert.equal(r.proposed.payable,"16874000.00");assert.equal(r.recommendedDiscount,"376000.00");
  assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"15"}));
  assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"99"}));
+});
+test("Target markup on a new 16.5M proposal",()=>{
+ const p=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"});
+ const r=reviewCni(p,snapshotCniCost(1),{targetMarkup:"25"});
+ assert.equal(r.original.profit,"2983050.85");
+ assert.equal(r.proposed.payable,"16225000.00");assert.equal(r.recommendedDiscount,"275000.00");
+ assert.equal(r.proposed.markup,"25.00");
+ assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"30"}));
 });

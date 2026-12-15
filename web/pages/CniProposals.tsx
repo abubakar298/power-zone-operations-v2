@@ -447,7 +447,7 @@ export function CniProposals({
       )}
       {dirty && <p role="status">Unsaved C&I proposal changes</p>}
       <p>
-        Standard final price: PKR 17,250,000 per cabinet. No separate costing
+        Standard final price: PKR 16,500,000 per cabinet. No separate costing
         approval is required. Every quotation is sent to Management for
         approval.
       </p>
