@@ -7,6 +7,8 @@ export type DispatchSiteRemoval={
  number:string;
  batchNumber:string;
  removedAt:string;
+ /** Operations cancelled the whole site (no batch trip involved); batchNumber is empty. */
+ cancelled:boolean;
 };
 
 /** The matching Operations site and batch revisions share a request key. Use the
@@ -22,10 +24,10 @@ export async function readDispatchSiteRemovals(db:Pool|PoolClient,dispatchIds:st
    CROSS JOIN LATERAL jsonb_array_elements(d.snapshot->'sites') s
    WHERE d.id=ANY($1::uuid[]) AND ${dispatchReconciliationEligibleSql}
      AND nullif(s->>'registeredSiteId','') IS NOT NULL
-  )
+  ), batch_removals AS (
   SELECT DISTINCT ON (d.id,d.site_id)
    d.id AS "dispatchId",d.site_id AS "siteId",d.number,
-   decision.number AS "batchNumber",removed.created_at::text AS "removedAt"
+   decision.number AS "batchNumber",removed.created_at::text AS "removedAt",false AS cancelled
   FROM dispatch_sites d
   JOIN operations_board_versions removed ON removed.site_id=d.board_id AND removed.action='Batch site cancelled'
   JOIN operations_board_batch_versions decision ON decision.request_key=removed.request_key
@@ -80,6 +82,32 @@ export async function readDispatchSiteRemovals(db:Pool|PoolClient,dispatchIds:st
     )
    )
   ORDER BY d.id,d.site_id,removed.created_at DESC
+  )
+  SELECT * FROM batch_removals
+  UNION ALL (
+  -- A site Operations cancelled outright (user request 15 Dec 2026): its posted DO goes to the
+  -- return ledger like a removed trip, unless anything shows the material reached the site.
+  SELECT d.id,d.site_id,d.number,'',cancel.created_at::text,true
+  FROM dispatch_sites d
+  JOIN LATERAL (SELECT v.snapshot FROM operations_board_versions v WHERE v.site_id=d.board_id ORDER BY v.version DESC LIMIT 1) latest ON latest.snapshot->>'cancelled'='true'
+  JOIN LATERAL (SELECT min(v.created_at) created_at FROM operations_board_versions v WHERE v.site_id=d.board_id AND v.snapshot->>'cancelled'='true') cancel ON true
+  WHERE NOT EXISTS(SELECT 1 FROM batch_removals r WHERE r."dispatchId"=d.id AND r."siteId"=d.site_id)
+   AND EXISTS(SELECT 1 FROM inventory_warehouse_operational_movements m WHERE m.dispatch_id=d.id AND m.kind='dispatch-out')
+   AND NOT EXISTS(SELECT 1 FROM inventory_gate_pass_copies g
+    WHERE g.document_kind='dispatch' AND g.document_id=d.id
+     AND ((g.copy_kind='signed-customer' AND coalesce(d.snapshot->>'parent','false')<>'true') OR (g.copy_kind='customer-signoff' AND g.source_site_id::text=d.site_id)))
+   AND NOT EXISTS(SELECT 1 FROM inventory_material_site_usage_versions u
+    WHERE u.site_id::text=d.site_id AND (u.draft_id=d.draft_id
+     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,fixedDraftId}'
+     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,variableDraftId}')
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(u.snapshot->'lines','[]')) used
+     JOIN inventory_material_dispatch_lines_active l ON l.dispatch_id=d.id AND l.line_key::text=used->>'lineKey'))
+   AND NOT EXISTS(SELECT 1 FROM operations_board_versions evidence WHERE evidence.site_id=d.board_id AND (
+     jsonb_array_length(coalesce(nullif(evidence.snapshot->'deliveries','null'::jsonb),'[]'::jsonb))>0
+     OR evidence.snapshot->>'signedDo' IS NOT NULL
+     OR evidence.snapshot->>'qcJob' IS NOT NULL
+     OR evidence.snapshot#>>'{qc,signoff}' IS NOT NULL OR evidence.snapshot#>>'{qc,handover}' IS NOT NULL))
+  )
  `,[[...new Set(dispatchIds)]]);
  return rows;
 }
