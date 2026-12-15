@@ -119,6 +119,9 @@ function currentOperationsArea(user:User):OperationsArea {
   return user.role==='Operations'&&user.displayName.toLowerCase()==='hamza mir'?'procurement':'operations';
 }
 
+/** Management's four bank programme pages: one menu item, switched by buttons on the page. */
+const bankProgrammeViews=[["ubl","UBL Solar"],["ubl-ups","UBL UPS"],["mbl-ups","MBL UPS"],["bafl-solar","BAFL Solar"]] as const;
+
 export function Dashboard({
   session: principalSession,
   onLogout,
@@ -552,13 +555,10 @@ export function Dashboard({
               {([["security-log","Security log","shield"],["procurement-access","Procurement access","file"],["team","Team access","file"],["masters","Databases","rates"]] as const).map(([destination,label,icon])=><button key={destination} className={view===destination?"nav-active":""} aria-current={view===destination?"page":undefined} onClick={()=>navigate(destination)}><Icon name={icon}/><span>{label}</span></button>)}
             </nav>
           ) : String(session.user.role) === "Management" ? (
-            <nav aria-label="Customer workspaces"><button className={view === "control-centre" ? "nav-active" : ""} aria-current={view === "control-centre" ? "page" : undefined} onClick={() => navigate("control-centre")}><Icon name="dashboard"/><span>Control Centre</span></button><button onClick={()=>location.assign('/operations/sites')}><Icon name="file"/><span>Operations sites</span></button><button onClick={()=>location.assign('/inventory/reconciliations')}><Icon name="shield"/><span>Inventory reconciliations</span></button><button onClick={()=>location.assign('/inventory/materials')}><Icon name="file"/><span>Inventory material issuance</span></button>
+            <nav aria-label="Customer workspaces"><button className={view === "control-centre" ? "nav-active" : ""} aria-current={view === "control-centre" ? "page" : undefined} onClick={() => navigate("control-centre")}><Icon name="dashboard"/><span>Control Centre</span></button><button onClick={()=>location.assign('/operations/sites')}><Icon name="file"/><span>Operations sites<small className="nav-opens">Opens Operations</small></span></button><button onClick={()=>location.assign('/inventory/reconciliations')}><Icon name="shield"/><span>Inventory reconciliations<small className="nav-opens">Opens Inventory</small></span></button><button onClick={()=>location.assign('/inventory/materials')}><Icon name="file"/><span>Inventory material issuance<small className="nav-opens">Opens Inventory</small></span></button>
               <button className={view === "dashboard" ? "nav-active" : ""} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard", undefined, true)}><Icon name="dashboard"/><span>Dashboard</span></button>
+              <button className={bankProgrammeViews.some(([v])=>v===view) ? "nav-active" : ""} aria-current={bankProgrammeViews.some(([v])=>v===view) ? "page" : undefined} onClick={() => navigate("ubl")}><Icon name="file"/><span>Bank programmes</span></button>
               {([
-                ["ubl", "UBL Solar"],
-                ["ubl-ups", "UBL UPS"],
-                ["mbl-ups", "MBL UPS"],
-                ["bafl-solar", "BAFL Solar"],
                 ["alerts", "Alerts"],
                 ["project-tracking", "Project Tracking"],
                 ["receivables", "Receivables"],
@@ -1498,6 +1498,7 @@ export function Dashboard({
               )}
               {view === "alerts" && ["Admin","Management","Accounts"].includes(session.user.role) && <><MaterialCorrectionAlerts session={session}/><UpsAlerts/></>}
               {view === "ubl-workflow" && <UblWorkflow session={session} />}
+              {session.user.role === "Management" && bankProgrammeViews.some(([v])=>v===view) && <nav className="bank-programme-tabs" aria-label="Bank programmes">{bankProgrammeViews.map(([v,label])=><Button variant="neutral" key={v} className={view===v?"selected":""} aria-current={view===v?"page":undefined} onClick={()=>{if(view!==v)navigate(v);}}>{label}</Button>)}</nav>}
               {view === "ubl" &&
                 ["Admin", "Management"].includes(session.user.role) && (
                   <UblConfigurations
