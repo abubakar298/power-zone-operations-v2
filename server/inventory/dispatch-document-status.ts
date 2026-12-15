@@ -99,8 +99,11 @@ export async function siteHasOwnDeliveryDocument(db:Db,boardId:string,ipoId?:str
  return !!(await db.query(`SELECT 1 FROM inventory_material_dispatches_active d WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))
   UNION ALL SELECT 1 FROM inventory_temporary_do_links l WHERE l.unlinked_at IS NULL AND (l.board_site_id=$1 OR (l.board_site_id IS NULL AND l.ipo_id::text=$2)) LIMIT 1`,[boardId,ipoId??null])).rowCount;
 }
+/** Every active individual DO issued for this site, as Material Usage lists them: a later variation or
+ * remaining-material DO is offered while its signed gate copy is still awaited. Parent DO pools are not
+ * per-delivery DOs. */
 export async function siteDispatchChoices(db:Db,boardId:string,ipoId?:string){
  const result=await db.query(`SELECT d.id,d.number,d.created_at FROM inventory_material_dispatches_active d
  WHERE coalesce((d.snapshot->>'parent')::boolean,false)=false AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))
- AND ${dispatchReconciliationEligibleSql} ORDER BY d.created_at DESC,d.id`,[boardId,ipoId??null]);return result.rows as {id:string;number:string;created_at:string}[];
+ ORDER BY d.created_at DESC,d.id`,[boardId,ipoId??null]);return result.rows as {id:string;number:string;created_at:string}[];
 }
