@@ -1,11 +1,11 @@
 {
-  "version": 4,
-  "fingerprint": "d8f94764ed030b1500afa3cd514ae0969aa52bbbd389ff8071fc7b6cd50eacb3",
+  "version": 5,
+  "fingerprint": "f45305dbc361567b89acfb57c2037020e4f5998c74d02d505fa723b556546d8d",
   "files": {
     "server/commercial/report.ts": "a473c0c0f92d4f0d3bafc6b12b1223a6e0485e447c4878b5e826f47ab94d19cd",
     "server/commercial/quotation-rows.ts": "ce0aeccd27e5775f37bdb398ff7c740d98c85ac7b2a7064b1fc6317bb527aeee",
-    "server/commercial/cni-report.ts": "7e802c3cd8c4b06c0d36dabcdeba9441a41632e33e2e3ea37a7e59186379326f",
-    "server/commercial/cni-approved-report.ts": "bd71f08bb76963be48a711b563f5845c97efe96e7af50d8592f56a0301bcdc7d",
+    "server/commercial/cni-report.ts": "10ac8c925954c51e9528f22cec3bab4c281c9653a8fb5712eafd41fa36ab2202",
+    "server/commercial/cni-approved-report.ts": "3c4024430866161b4b6bc644388323639bcc780c69db75cdd2b9c6d008f73a3e",
     "server/commercial/cni-assets.ts": "97dd4bbacc17164f3650046489ae5959c26fe21c951054ee37d4c4c5888fae96",
     "server/orders/report.ts": "2ae60afb47881d1c969fa68a5140a5c7f5301113f571d8c6d5ce9aa62722ea47",
     "server/orders/peachtree-report.ts": "3bf68fe4956c3f70c3dfc6a1a89792afc4b57d95b71b7e40a992fd30915a998b",
@@ -18,6 +18,6 @@
     "server/reports/branding.ts": "15dc0b5aa21f55a893ca90abee7402d42dfa3f8a07e16e908cd3c24e53a7840a",
     "server/reports/brand-assets.ts": "942554f9f269c7dfea745e6a835c5f24a2402f54287323b54fb452ce4f60c7e0"
   },
-  "previousVersionManifest": "data/finalized-document-formats-v3.json",
-  "change": "Owner approved standard selling-price rows and the optional revision discount-in-price presentation on 23 October 2026. Discount and GST display reconcile with the accepted payable; previous renderer and format manifest remain archived."
+  "previousVersionManifest": "data/finalized-document-formats-v4.json",
+  "change": "Abu Bakar (owner) approved, relayed by the user on 15 December 2026: C&I BESS proposals may carry one additional costing item on top of the cabinet price. Both C&I renderers add its row and show combined totals; proposals without it render unchanged. The previous format manifest remains archived as v4."
 }
