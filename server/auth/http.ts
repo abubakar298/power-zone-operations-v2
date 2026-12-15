@@ -71,6 +71,8 @@ export function authHttp(service: AuthService, config: Config) {
       if(!['GET','HEAD','OPTIONS'].includes(req.method)){
         if(!equalSecrets(req.get('X-CSRF-Token')??'',req.authSession.csrfToken))throw new HttpError(403,'Refresh and try again.');
         await service.repository.departmentAudit(principal,target,{kind:'request-attempt',method:req.method,path:req.originalUrl.split('?')[0],requestKey:typeof req.body?.requestKey==='string'?req.body.requestKey.slice(0,100):null});
+        // IT Support may look at the Management portal, never save or approve as Management (user decision, 14 Dec 2026).
+        if(target.role==='Management')throw new HttpError(403,'Viewing the Management portal is look-only. Nothing can be saved or approved.');
       }
       req.authSession={...req.authSession,user:target};
       req.departmentViewApplied=true;

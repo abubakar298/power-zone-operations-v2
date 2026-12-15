@@ -364,7 +364,7 @@ export function Dashboard({
     params.set('operationsArea',area);
     window.history.replaceState(null,'',`/dashboard#${params}`);
   }
-  async function selectDepartment(destination:ManagementDepartment|'dashboard',area:OperationsArea='operations'){
+  async function selectDepartment(destination:ManagementDepartment|'dashboard'|'management',area:OperationsArea='operations'){
     if(switchingDepartment||!confirmLeaveWorkspace())return false;
     setSwitchingDepartment(true);setDepartmentError('');
     try{
@@ -379,19 +379,20 @@ export function Dashboard({
       if(destination==='inventory'&&principalSession.user.role!=='IT Support'){clearDepartmentUser();window.location.assign('/inventory');return true;}
       let selected:User|undefined;
       if(destination!=='dashboard'){
-        const role=managementDepartment(destination)!.role;
+        const role=destination==='management'?'Management':managementDepartment(destination)!.role;
+        const label=destination==='management'?'Management':managementDepartment(destination)!.label;
         const {users}=await api<{users:User[]}>('/auth/department-views');
         const candidates=users.filter(u=>u.role===role);
-        const preferred=role==='Coordinator'?'Atif Hameed':role==='Design'?'Sajid Kasrana':role==='Inventory'?'Shaiggan Cheema':role==='Accounts'?'Salaas':role==='Operations'?(area==='procurement'?'Hamza Mir':'Moaz Ahsan'):'';
+        const preferred=role==='Management'?'Abu Bakar Siddique':role==='Coordinator'?'Atif Hameed':role==='Design'?'Sajid Kasrana':role==='Inventory'?'Shaiggan Cheema':role==='Accounts'?'Salaas':role==='Operations'?(area==='procurement'?'Hamza Mir':'Moaz Ahsan'):'';
         const preferredTarget=candidates.find(u=>u.displayName.toLowerCase()===preferred.toLowerCase());
         const target=preferredTarget??(role==='Operations'?undefined:candidates[0]);
         if(role==='Operations'&&!target)throw Error(`The ${area==='procurement'?'Procurement':'Operations'} workspace needs the active ${preferred} account.`);
-        if(!target)throw Error(`No active ${managementDepartment(destination)!.label} account is available.`);
+        if(!target)throw Error(`No active ${label} account is available.`);
         selected=(await api<{user:User}>('/auth/department-view',{csrf:principalSession.csrfToken,body:{userId:target.id}})).user;
         saveDepartmentUser(principalSession.user,selected);
         if(destination==='inventory'){window.location.assign('/inventory');return true;}
       }else{await api('/auth/department-view',{csrf:principalSession.csrfToken,body:{userId:null}});clearDepartmentUser();}
-      setDepartmentUser(selected);setDepartmentView(destination==='dashboard'?undefined:destination);
+      setDepartmentUser(selected);setDepartmentView(destination==='dashboard'||destination==='management'?undefined:destination);
       setOperationsArea(destination==='operations'?area:'operations');
       sessionStorage.removeItem('pz:department-page');sessionStorage.removeItem('pz:workflow-open');
       setBucketTask(undefined);setDepartmentPage('Workspace');setView('dashboard');setMenuOpen(false);setMobileOpen(false);
@@ -404,7 +405,7 @@ export function Dashboard({
     const raw=sessionStorage.getItem('pz:management-switch-intent');
     if(!raw)return;
     sessionStorage.removeItem('pz:management-switch-intent');
-    try{const intent=JSON.parse(raw);if(canViewDepartments(principalSession.user.role)&&intent.principalId===principalSession.user.id&&(intent.destination==='dashboard'||managementDepartment(intent.destination)))void selectDepartment(intent.destination,intent.area==='procurement'?'procurement':'operations');}catch{/* Ignore stale or invalid local navigation intent. */}
+    try{const intent=JSON.parse(raw);if(canViewDepartments(principalSession.user.role)&&intent.principalId===principalSession.user.id&&(intent.destination==='dashboard'||managementDepartment(intent.destination)||(intent.destination==='management'&&principalSession.user.role==='IT Support')))void selectDepartment(intent.destination,intent.area==='procurement'?'procurement':'operations');}catch{/* Ignore stale or invalid local navigation intent. */}
   },[principalSession.user.id]);
   useEffect(()=>{
     if(view!=="dashboard")return;
@@ -1023,7 +1024,7 @@ export function Dashboard({
               setOperationsIpoId(task.ipo_id ?? undefined);
             }}
           />
-          <DepartmentViewSwitcher role={principalSession.user.role} value={departmentView} operationsArea={operationsArea} onProcurement={()=>selectDepartment('operations','procurement')} busy={switchingDepartment} error={departmentError} onSelect={selectDepartment}/>
+          <DepartmentViewSwitcher role={principalSession.user.role} value={departmentView} operationsArea={operationsArea} onProcurement={()=>selectDepartment('operations','procurement')} busy={switchingDepartment} error={departmentError} onSelect={selectDepartment} onManagement={principalSession.user.role==='IT Support'?()=>selectDepartment('management'):undefined} managementSelected={departmentUser?.role==='Management'}/>
           {false&&session.user.role==='Operations'&&<OperationsAreaSwitcher value={operationsArea} busy={switchingDepartment} onSelect={selectOperationsArea}/>}
           <div className="account">
             <button
@@ -1037,7 +1038,7 @@ export function Dashboard({
               </span>
               <span>
                 <strong>{departmentUser?`${principalSession.user.displayName} → ${departmentUser.displayName}`:session.user.displayName}</strong>
-                <small>{departmentUser?`Acting as ${departmentUser.role}`:session.user.role}</small>
+                <small>{departmentUser?(departmentUser.role==="Management"?"Viewing Management (look only)":`Acting as ${departmentUser.role}`):session.user.role}</small>
               </span>
               <Icon name="chevron" />
             </button>

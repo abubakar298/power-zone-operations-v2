@@ -10,7 +10,9 @@ export function ActingAsBar({principal,user,label,busy=false,onStop}:{principal:
  useEffect(()=>{document.body.classList.add('pz-acting');return()=>document.body.classList.remove('pz-acting');},[]);
  if(typeof document==='undefined')return null;
  return createPortal(<div className="pz-acting-bar" role="region" aria-label="Acting as another person">
-  <p><span>You are acting as </span><strong>{user.displayName} ({label??user.role})</strong><span>. Every change is saved as “{principal.displayName} acting as {user.displayName}”.</span></p>
-  <Button variant="neutral" loading={busy} loadingLabel="Returning…" onClick={onStop}>Stop acting</Button>
+  {user.role==='Management'
+   ?<p><span>You are viewing </span><strong>{user.displayName} (Management)</strong><span>. Look only: nothing can be saved or approved.</span></p>
+   :<p><span>You are acting as </span><strong>{user.displayName} ({label??user.role})</strong><span>. Every change is saved as “{principal.displayName} acting as {user.displayName}”.</span></p>}
+  <Button variant="neutral" loading={busy} loadingLabel="Returning…" onClick={onStop}>{user.role==='Management'?'Stop viewing':'Stop acting'}</Button>
  </div>,document.body);
 }

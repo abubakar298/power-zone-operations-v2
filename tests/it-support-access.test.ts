@@ -15,9 +15,12 @@ test('IT support uses audited real staff scopes without gaining Management, cost
  for(const role of ['IT Support','Management','Coordinator','Design','Accounts','Inventory','Employee']){const id=ids[role]=randomUUID(),token=randomBytes(32).toString('base64url');csrf[role]=randomUUID();cookies[role]='pz_session='+token;await db.pool.query("INSERT INTO users(id,email,display_name,password_hash,role) VALUES($1,$2,$3,'isolated',$4)",[id,id+'@example.test',role,role]);await db.pool.query("INSERT INTO auth_sessions(token_hash,user_id,csrf_token,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[digest(token),id,csrf[role]]);}
  const support='IT Support';const get=(path:string,role=support,target?:string)=>{const r=request(app).get(path).set('Cookie',cookies[role]);if(target)r.set('X-PZ-Department-User',ids[target]).set('X-PZ-Management-User',ids[role]);return r;};
  const post=(path:string,target?:string)=>{const r=request(app).post(path).set('Origin',origin).set('Cookie',cookies[support]).set('X-CSRF-Token',csrf[support]);if(target)r.set('X-PZ-Department-User',ids[target]).set('X-PZ-Management-User',ids[support]);return r;};
- const users=await get('/api/auth/department-views').expect(200);assert.equal(users.body.users.some((u:any)=>['Admin','Management','IT Support'].includes(u.role)),false);
+ const users=await get('/api/auth/department-views').expect(200);assert.equal(users.body.users.some((u:any)=>['Admin','IT Support'].includes(u.role)),false);
+ // Management is offered look-only (user decision, 14 Dec 2026): it can be opened, every save is refused.
+ assert.equal(users.body.users.some((u:any)=>u.role==='Management'),true);
  const selected=await post('/api/auth/department-view').send({userId:ids.Accounts}).expect(200);assert.equal(selected.body.user.supportAccess,true);assert.equal(selected.body.user.restrictedCostAccess,false);
- await post('/api/auth/department-view').send({userId:ids.Management}).expect(403);
+ await post('/api/auth/department-view').send({userId:ids.Management}).expect(200);
+ await post('/api/project-workflow/'+randomUUID()+'/revision-source','Management').send({}).expect(403).expect(r=>assert.match(r.body.message??r.text,/look-only/));
  await get('/api/auth/session').expect(200).expect(r=>assert.equal(r.body.user.role,support));
  for(const target of ['Coordinator','Design','Accounts','Inventory'])await get('/api/dashboard',support,target).expect(200).expect(r=>{assert.equal(r.body.user.id,ids[target]);assert.equal(r.body.user.supportAccess,true);assert.equal(r.body.user.restrictedCostAccess,false);});
  await get('/api/director/portfolio',support,'Accounts').expect(403);
