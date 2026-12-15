@@ -663,6 +663,7 @@ export function Commercial({
         );
         data.additionalItem = prior.additionalItem;
       }
+      if (directSale && keptRemarks.current?.length && !data.remarks) data.remarks = keptRemarks.current;
       data=await prepareReviewedQuotationInput(data,(path,body)=>api<any>(path,{body,csrf:session.csrfToken}));
       const result = await api<{
         snapshot: QuotationSnapshot;
@@ -750,6 +751,8 @@ export function Commercial({
   }
   const [quotePdfInput, setQuotePdfInput] = useState<QuotationInput>();
   const previewSequence = useRef(0);
+  // Direct Product Sale remarks do not depend on the rows, so they survive Back to Quotation Settings.
+  const keptRemarks = useRef<string[] | undefined>(undefined);
   const quoteFields = quoteInput
     ? JSON.stringify({ ...quoteInput, discount: undefined })
     : "";
@@ -1258,7 +1261,7 @@ export function Commercial({
       )}
       {quoteInput && manager && (
         <>
-          <div className="pz-action-row"><h2>Quotation Preview</h2><Button variant="secondary" onClick={()=>{setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}>Back to Quotation Settings</Button></div>
+          <div className="pz-action-row"><h2>Quotation Preview</h2><Button variant="secondary" onClick={()=>{keptRemarks.current=quoteInput?.remarks;setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}>Back to Quotation Settings</Button></div>
           <p>
             {revisionInfo &&
               `${revisionInfo.origin} revision: ${revisionInfo.reason}`}
