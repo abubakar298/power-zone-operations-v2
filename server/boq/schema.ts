@@ -8,7 +8,10 @@ const quantity = z
 export const surveySchema = z
   .object({
     family: z.enum(["solar-hybrid", "bess-only", "direct-product"]).optional(),
-    directProducts: z.array(z.object({kind:z.enum(["item","bess"]),key:z.string().trim().min(1).max(200),qty:quantity.refine(v=>Number(v)>0),brandId:z.number().int().positive().optional()}).strict()).min(1).max(30).optional(),
+    // Direct Product Sale rows. The quotation document is editable for this document only (owner request,
+    // 15 December 2026): customer wording, a selling price per unit before tax, extra rows ('custom', key = an
+    // existing or new Item ID) and rows shown with the row above as one price. The Items database never changes.
+    directProducts: z.array(z.object({kind:z.enum(["item","bess","custom"]),key:z.string().trim().min(1).max(200),qty:quantity.refine(v=>Number(v)>0),brandId:z.number().int().positive().optional(),description:z.string().trim().min(1).max(1500).optional(),unitPrice:z.string().regex(/^\d{1,12}(\.\d{1,4})?$/,"Enter a price with up to four decimals.").optional(),unit:z.string().trim().min(1).max(20).optional(),withPrevious:z.boolean().optional()}).strict()).min(1).max(60).optional(),
     saleType: z.enum(["Tax Deal", "Cash Deal"]).optional(),
     cashGstTreatment: z.enum(["Included in selling price", "No GST added"]).optional(),
     sourceMode: z.enum(["Survey", "General quotation"]).optional(),

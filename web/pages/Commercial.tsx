@@ -808,8 +808,9 @@ export function Commercial({
     );
   }
   const p = preview?.snapshot;
-  // Any additional item (quotation or BOQ) sends the quotation to Management (owner request, 15 December 2026).
-  const additionalScope = !!quoteInput?.additionalItem || !!(p ?? savedPrice?.snapshot)?.rows?.some((r: any) => r.key === "additional");
+  // Any additional item (quotation or BOQ), or a price or row set in a Direct Product Sale document, sends the
+  // quotation to Management (owner request, 15 December 2026).
+  const additionalScope = !!quoteInput?.additionalItem || !!(p ?? savedPrice?.snapshot)?.rows?.some((r: any) => r.key === "additional") || !!(p ?? savedPrice?.snapshot as any)?.documentEdits;
   const sellingOnly=session.user.role==='Coordinator';
   const discountReview=p?discountedSellingReview(p):undefined;
   const visibleRows = p?.rows.filter(r=>sellingOnly||financialManager||(r.key!=="bess"&&r.cost!=null&&r.markup!=null))??[];
@@ -1338,6 +1339,35 @@ export function Commercial({
                   />
                 </label>
               ))}
+              {directSale && (
+                <>
+                  <h3>Remarks on this quotation</h3>
+                  <p>
+                    Printed under the notes, one remark per line. To change
+                    prices, add rows or show rows with one price, use Back to
+                    BOQ Settings.
+                  </p>
+                  <label className="source-label quote-description">
+                    Remarks
+                    <textarea
+                      aria-label="Quotation remarks"
+                      maxLength={5000}
+                      value={(quoteInput.remarks ?? []).join("\n")}
+                      onChange={(e) => {
+                        const remarks = e.target.value
+                          .split("\n")
+                          .map((r) => r.slice(0, 500))
+                          .slice(0, 10);
+                        quoteChange({
+                          remarks: remarks.some((r) => r.trim())
+                            ? remarks
+                            : undefined,
+                        });
+                      }}
+                    />
+                  </label>
+                </>
+              )}
               {!sellingOnly && !savedPrice?.snapshot.policy &&
                 savedPrice?.snapshot.input.presentation === "Full Breakup" &&
                 !savedPrice.snapshot.rows.some(

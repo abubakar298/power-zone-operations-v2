@@ -73,5 +73,7 @@ export const quotationSchema = z.object({
   validity: z.string().trim().min(1).max(100),
   proposedBy: z.string().trim().min(1).max(100),
   descriptions: z.array(z.string().trim().min(1).max(1500)).max(90).optional(),
+  // Direct Product Sale: remarks printed under the notes of this quotation only (owner request, 15 December 2026).
+  remarks: z.preprocess((v) => { if (!Array.isArray(v)) return v; const r = v.map((s) => (typeof s === "string" ? s.trim() : s)).filter(Boolean); return r.length ? r : undefined; }, z.array(z.string().min(1).max(500)).max(10).optional()),
 });
 export type QuotationInput = z.infer<typeof quotationSchema>;

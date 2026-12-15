@@ -499,9 +499,9 @@ export class CoordinatorRepository {
       const pricing=(await c.query('SELECT snapshot FROM commercial_pricing_versions WHERE id=$1',[q.pricing_id])).rows[0]?.snapshot;
       const allowance=pricing?.discountAuthorization;
       const requested=q.snapshot?.discountAuthorization?.requestedBeforeTax;
-      // A BOQ additional costing item always goes to Management (owner request, 15 December 2026), like the
-      // quotation-level additional item below.
-      const boqAdditionalScope=Array.isArray(pricing?.rows)&&pricing.rows.some((r:any)=>r?.key==='additional')||Array.isArray(pricing?.itemPricing)&&pricing.itemPricing.some((l:any)=>l?.group==='additional');
+      // A BOQ additional costing item, or a price or row set in a Direct Product Sale document, always goes to
+      // Management (owner request, 15 December 2026), like the quotation-level additional item below.
+      const boqAdditionalScope=pricing?.documentEdits===true||Array.isArray(pricing?.rows)&&pricing.rows.some((r:any)=>r?.key==='additional')||Array.isArray(pricing?.itemPricing)&&pricing.itemPricing.some((l:any)=>l?.group==='additional'||l?.priceOverride===true);
       const delegatedDiscount=!boqAdditionalScope && u.role==='Coordinator' && kind==='Approved' && allowance && pricing.policy?.costUpliftPercent==='5' && pricing.policy?.preapprovedCostDiscountPercent==='5' && requested!==undefined && new Decimal(requested).lte(allowance.preapprovedBeforeTax) && !q.snapshot?.input?.additionalItem && !q.snapshot?.revision;
 
       if (!management && q.created_by !== actor)

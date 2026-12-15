@@ -25,16 +25,20 @@ export function standardItemPrices(boq:BoqSnapshot, input:PricingInput, policy:C
     // An item added for quotations with a buying cost (migration 324) uses its default category's markup until
     // Management classifies it.
     const sellingPrice=line.sellingPrice===true;
-    const fallback=sellingPrice?"other":policyCategories.find(c=>c===line.defaultCategory);
-    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??fallback;
+    // Direct Product Sale document edits (owner request, 15 December 2026): a selling price set in the document is
+    // quoted as entered while the cost stays visible to Management. Rows added in the document use the Item ID's
+    // Management classification when it has one, otherwise "other".
+    const override=line.sellingPriceOverride!==undefined;
+    const fallback=sellingPrice||line.documentItem?"other":policyCategories.find(c=>c===line.defaultCategory);
+    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??(line.documentItem&&line.rateKey?policy.itemCategories[line.rateKey]:undefined)??fallback;
     if(!category) throw new HttpError(422,`Commercial classification required for ${line.description || line.key}. Select an explicit additional scope category or ask Management to classify this item.`);
     const cost=new Exact(line.total);
     if(!cost.isFinite()||cost.lt(0)) throw new HttpError(422,`Invalid pre-tax cost for ${line.key}.`);
-    const markup=sellingPrice?"0":policy.markups[category];
-    const selling=sellingPrice?cost:cost.mul(new Exact(markup).add(policy.costUpliftPercent??0).div(100).add(1));
+    const selling=override?new Exact(line.qty).mul(line.sellingPriceOverride!):sellingPrice?cost:cost.mul(new Exact(policy.markups[category]).add(policy.costUpliftPercent??0).div(100).add(1));
+    const markup=override?(cost.gt(0)?selling.div(cost).sub(1).mul(100).toFixed(6):"0"):sellingPrice?"0":policy.markups[category];
     // Retain existing tax buckets and quotation group mapping, independently of markup classification.
     const group=line.key==="Additional Item"?"additional":line.phase==="Solar Panels"?"solar":line.phase==="Structure"?"structure":line.phase==="BESS"?"bess":line.epc==="Earthing Cost"?"earthing":"balance";
     const taxRate=group==="additional"?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??"18"):group==="solar"?"10":"18";
-    return {key:line.key,description:line.description,category,group,cost:cost.toString(),markup,beforeTax:selling.toString(),taxRate,tax:selling.mul(taxRate).div(100).toString(),...(sellingPrice?{sellingPrice:true as const}:{})};
+    return {key:line.key,description:line.description,category,group,cost:cost.toString(),markup,beforeTax:selling.toString(),taxRate,tax:selling.mul(taxRate).div(100).toString(),...(sellingPrice&&!override?{sellingPrice:true as const}:{}),...(override||line.documentItem?{priceOverride:true as const}:{})};
   });
 }

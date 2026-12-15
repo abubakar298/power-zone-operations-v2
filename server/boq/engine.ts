@@ -105,6 +105,12 @@ export interface CostLine {
   rateStatus: string;
   /** The rate is a selling price, not a buying cost: pricing quotes it without markup. */
   sellingPrice?: true;
+  /** Direct Product Sale: selling price per unit before tax set in this document; the rate stays the cost. */
+  sellingPriceOverride?: string;
+  /** Direct Product Sale: a row added in this document (not a product chosen from the BOQ list). */
+  documentItem?: true;
+  /** Direct Product Sale: customer wording set in this document. */
+  documentDescription?: string;
   /** Pricing category (markup) used when Management has not classified this item. */
   defaultCategory?: string;
   total: string;
