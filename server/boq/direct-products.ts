@@ -5,6 +5,7 @@ import {productBrandCategory} from './product-brand-category.js';
 import {Decimal} from 'decimal.js';
 import {HttpError} from '../http/errors.js';
 import {findBess} from './bess.js';
+import {ADDITIONAL_ITEM_KEY,additionalItemLine,linkAdditionalItem} from './additional-item.js';
 import {singlePhaseConfigurations} from './equipment.js';
 import type {Survey} from './schema.js';
 import type {Masters,CostLine,BoqSnapshot} from './engine.js';
@@ -59,6 +60,9 @@ export function calculateDirectProducts(s:Survey,m:Masters):BoqSnapshot {
     lines.push({itemId:stock?.item_id,itemVersion:stock?.version,stockBrand:stock?.payload.brandCategory,costingCategory:stock?.payload.category,key:component.key,description:component.key,brand:brand?.name??'',brandAlternatives:[],specification:s.specifications?.[component.key]??(item.status==='Approved'?item.approved_specification:null),specVersion:s.specifications?.[component.key]?null:item.version,qty:quantity.toString(),unit:rate.unit,rate:new Decimal(rate.rate!).toString(),rateVersion:rate.version,rateStatus:rate.status,...(rate.pricing_basis==='selling'?{sellingPrice:true as const}:{}),...(rate.default_category?{defaultCategory:rate.default_category}:{}),total:quantity.mul(rate.rate!).toString(),phase:bess?'BESS':isSolarPanelProduct({key:component.key,item_group:stock?.payload.itemGroup,costingCategory:stock?.payload.category})?'Solar Panels':'EPC',epc:''});
   }
   identifyLines(m,lines,s,warnings);
+  // The additional costing item (owner request, 15 December 2026): its own quotation row, priced as entered.
+  const additional=additionalItemLine(s);
+  if(additional){lines.push(additional);linkAdditionalItem(m,lines,s,warnings);groups.push({id:'additional',package:false,label:'Additional item',quantity:additional.qty,brandId:undefined,components:[{key:ADDITIONAL_ITEM_KEY,qty:additional.qty}]});}
   const total=lines.reduce((v,l)=>v.add(l.total),new Decimal(0));
   return {customer:{id:customer.id,name:customer.name,shortCode:customer.short_code},survey:s,selectedBrands:{},engineering:{pvWatts:'0',pvKwp:'0',strings:0,batteryModules:'0',bms:'0',bmsRuleVersion:'direct-product-equipment-v1',bmsPerInverter:'0',batteryPerInverter:'0',bessId:'PRODUCTS',solutionId:'DIRECT-PRODUCT'},lines,summary:['Solar Panels','BESS','EPC'].map(name=>({name,cost:lines.filter(l=>l.phase===name).reduce((v,l)=>v.add(l.total),new Decimal(0)).toString(),perWatt:'0.00'})),epc:[],total:total.toString(),perWatt:'0.00',warnings,rules:[],inverterConfig:{configuration:'Direct Product Sale',total_kw:'0',sku:'',quantity:1},classifications:m.classifications,directProductGroups:groups,engineVersion:1};
 }

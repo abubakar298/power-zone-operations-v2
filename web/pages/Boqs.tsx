@@ -394,8 +394,9 @@ export function Boqs({
       brands: Object.fromEntries(Object.entries(brandFields).map(([key,category])=>{const ids=f.getAll(`brand-${key}`).map(Number);return[key,ids.length===1?ids[0]:ids.length>1?masters.brands.find((brand:any)=>brand.category===category&&brand.status==='Active'&&brand.name==='Any of the Above')?.id??0:0];})),
       brandSelections:Object.fromEntries(Object.keys(brandFields).map(key=>[key,f.getAll(`brand-${key}`).map(Number)])),
       preparedBy: f.get("preparedBy"),
-      additionalItem:
-        boqFamily === "direct-product" ? undefined : additionalItem,
+      additionalItem: additionalItem
+        ? {...additionalItem,itemId:additionalItem.itemId?.trim()||undefined}
+        : undefined,
       specifications: Object.keys(specifications).length
         ? specifications
         : undefined,
@@ -1590,7 +1591,6 @@ export function Boqs({
                   </label>
                 </div>
               </fieldset></details>
-              {boqFamily !== "direct-product" && (
                 <fieldset disabled={busy}>
                   <legend>
                     Additional scope — included in BOQ costing and approval
@@ -1609,6 +1609,8 @@ export function Boqs({
                                 unit: "LS",
                                 unitCost: "0",
                                 taxRate: "18",
+                                itemId: "",
+                                priceBasis: "selling",
                               }
                             : undefined,
                         );
@@ -1619,6 +1621,50 @@ export function Boqs({
                   </label>
                   {additionalItem && (
                     <div className="survey-grid">
+                      <label>
+                        Additional item Item ID
+                        <input
+                          aria-label="Additional item Item ID"
+                          list="additional-item-ids"
+                          value={additionalItem.itemId ?? ""}
+                          maxLength={100}
+                          placeholder="Existing or new Item ID"
+                          onChange={(e) => {
+                            const itemId = e.target.value;
+                            // An Item ID from the Items database fills the form. Every field stays editable
+                            // and changes apply to this BOQ only; the database is never changed here.
+                            const stock = (masters.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
+                            setAdditionalItem({
+                              ...additionalItem,
+                              itemId,
+                              ...(stock
+                                ? {
+                                    description: stock.payload.commercialDescription || additionalItem.description,
+                                    specification: stock.payload.technicalDescription || "",
+                                    unit: (stock.payload.unit || additionalItem.unit).slice(0, 20),
+                                  }
+                                : {}),
+                            });
+                            setPreview(undefined);
+                          }}
+                        />
+                        <datalist id="additional-item-ids">
+                          {(masters.catalogue ?? []).map((i: any) => (
+                            <option key={i.item_id} value={i.item_id}>
+                              {i.payload.commercialDescription}
+                            </option>
+                          ))}
+                        </datalist>
+                        <small>
+                          {!additionalItem.itemId?.trim()
+                            ? "Optional. Pick an Item ID from the Items database or type a new one."
+                            : (masters.catalogue ?? []).some((i: any) => i.item_id === additionalItem.itemId.trim())
+                              ? "Found in the Items database. Changes here apply to this BOQ only."
+                              : boqFamily === "direct-product"
+                                ? "Not in the Items database: kept in this BOQ only. Before Confirm Sale, add it to the Items database and get its rate approved by Management."
+                                : "Not in the Items database: kept in this BOQ only."}
+                        </small>
+                      </label>
                       {[
                         ["description", "Additional item description"],
                         [
@@ -1627,7 +1673,12 @@ export function Boqs({
                         ],
                         ["qty", "Additional item quantity"],
                         ["unit", "Additional item unit"],
-                        ["unitCost", "Additional item unit cost (PKR)"],
+                        [
+                          "unitCost",
+                          additionalItem.priceBasis === "selling"
+                            ? "Additional item selling price per unit before tax (PKR)"
+                            : "Additional item unit cost (PKR)",
+                        ],
                       ].map(([k, label]) => (
                         <label key={k}>
                           {label}
@@ -1674,7 +1725,6 @@ export function Boqs({
                     </div>
                   )}
                 </fieldset>
-              )}
               {baseRevisionId && technicalLines.length > 0 && (
                 <details className="revision-specifications">
                   <summary>Review / change technical specifications</summary>

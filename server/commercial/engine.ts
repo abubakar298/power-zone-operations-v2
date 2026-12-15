@@ -86,6 +86,10 @@ export function price(
       taxMode: "Tax Included",
       cashGstTreatment: input.cashGstTreatment ?? "No GST added",
     };
+  // An additional item with no category chosen is priced as "Everything else" (owner request, 15 December
+  // 2026). The coordinator or Management can still choose another category on Quotation Settings.
+  if (policy && boq.survey.additionalItem && !input.additionalCategory)
+    input = { ...input, additionalCategory: "other" };
   const itemPricing = policy
     ? standardItemPrices(boq, input, policy).map((l) =>
         cashDeal(input)
@@ -173,7 +177,10 @@ export function price(
   });
   const extraRows = boq.survey.additionalItem
     ? (() => {
-        const markup = input.additionalMarkup ?? input.markups.balance;
+        // A selling price is quoted as entered: no markup.
+        const markup = boq.lines.find((l) => l.key === "Additional Item")?.sellingPrice
+          ? "0"
+          : (input.additionalMarkup ?? input.markups.balance);
         const selling = itemPricing
           ? D(itemPricing.find((l) => l.group === "additional")!.beforeTax)
           : additional
@@ -1223,7 +1230,8 @@ function directQuotationLines(boq: BoqSnapshot): QuoteLine[] {
     group.components.map((component) => {
       const source = boq.lines.find((l) => l.key === component.key)!;
       return {
-        description: source.commercialDescription || [source.specification || source.description, source.brand]
+        // The additional item shows the description the coordinator entered, as in the other BOQ types.
+        description: source.key === "Additional Item" ? source.description : source.commercialDescription || [source.specification || source.description, source.brand]
           .filter(Boolean)
           .join(" — "),
         unit: source.unit,

@@ -980,7 +980,7 @@ export function Commercial({
                   Additional scope category (if included in the BOQ)
                   <select
                     aria-label="Additional scope category"
-                    value={input.additionalCategory ?? ""}
+                    value={input.additionalCategory ?? (p?.rows.some((r) => r.key === "additional") ? p.input.additionalCategory : undefined) ?? ""}
                     onChange={(e) =>
                       update({
                         additionalCategory:

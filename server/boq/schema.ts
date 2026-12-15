@@ -67,6 +67,12 @@ export const surveySchema = z
         unit: z.string().trim().min(1).max(20),
         unitCost: quantity,
         taxRate: z.enum(["0", "10", "18"]),
+        // Item ID from the Items database, or a new one kept in this document only (owner request,
+        // 15 December 2026). The database is never changed from here.
+        itemId: z.string().trim().max(100).optional(),
+        // 'selling': unitCost is the customer selling price per unit before sales tax, quoted without
+        // markup. Absent on older BOQs, where unitCost stays a buying cost with markup added.
+        priceBasis: z.literal("selling").optional(),
       })
       .strict()
       .optional(),

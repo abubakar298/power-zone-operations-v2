@@ -24,6 +24,7 @@ import {discountedSellingReview} from '../commercial/engine.js';
 import {allocateApprovedDiscount,distributeCents,DISCOUNT_POLICY} from '../commercial/discount-strategy.js';
 import { peachtreeDivision } from "./peachtree-v5.js";
 import {ptDetail} from './pt-detail.js';
+import {requireDatabaseAdditionalItem} from './direct-sale-additional-item.js';
 import type { OrderInput } from "./schema.js";
 
 export const IPO_ALLOCATION_PENDING = "IPO allocation is paused because the saved quotation’s discount and tax cannot be safely reconciled. The accepted quotation remains unchanged.";
@@ -108,6 +109,7 @@ export class OrdersRepository {
         [q.id],
       )
     ).rows[0]?.input;
+    if(!reportingOnly) await requireDatabaseAdditionalItem(c,b.snapshot);
     if(cashDeal(p.snapshot.input) && input.invoiceCompany !== "Energy Solutions") throw new HttpError(422,"Cash deals must use Energy Solutions as the invoicing company.");
     if(!reportingOnly&&input.ipoNumber&&!await manualIpoAvailable(c,input.ipoNumber))throw new HttpError(409,'This IPO number is already in use. Enter a different number or select automatic numbering.');
     const source = q.snapshot;
