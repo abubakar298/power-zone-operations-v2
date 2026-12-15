@@ -663,6 +663,7 @@ export function Commercial({
         );
         data.additionalItem = prior.additionalItem;
       }
+      if (directSale && keptRemarks.current?.length && !data.remarks) data.remarks = keptRemarks.current;
       data=await prepareReviewedQuotationInput(data,(path,body)=>api<any>(path,{body,csrf:session.csrfToken}));
       const result = await api<{
         snapshot: QuotationSnapshot;
@@ -713,7 +714,7 @@ export function Commercial({
     if (
       !(await confirmRevision(
         submit
-          ? !quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !quoteInput.additionalItem ? "Approve quotation within pre-approved allowance" : "Save and send quotation for approval"
+          ? !quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !additionalScope ? "Approve quotation within pre-approved allowance" : "Save and send quotation for approval"
           : quoteInput.revisionRequestId ? "Save revision" : "Save quotation version",
         "This preserves the quotation prices, discount and terms as an immutable version.",
         submit ? "Save and send" : quoteInput.revisionRequestId ? "Save Revision" : "Save quotation",
@@ -726,7 +727,7 @@ export function Commercial({
       setDirty(false);setSavedQuote(q);setQuoteInput(undefined);
       if (submit) {
         try{await api("/coordinator/events", {
-          body: { quotationId: q.id, kind: !quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !quoteInput.additionalItem ? "Approved" : "Submitted", notes: "" },
+          body: { quotationId: q.id, kind: !quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !additionalScope ? "Approved" : "Submitted", notes: "" },
           csrf: session.csrfToken,
         });}catch(e){throw new Error(`Quotation saved, but it was not sent. ${e instanceof Error?e.message:"Please retry the send action."}`);}
         setDirty(false);setSavedQuote(await api(`/commercial/quotations/${q.id}`));setQuoteInput(undefined);
@@ -750,6 +751,8 @@ export function Commercial({
   }
   const [quotePdfInput, setQuotePdfInput] = useState<QuotationInput>();
   const previewSequence = useRef(0);
+  // Direct Product Sale remarks do not depend on the rows, so they survive Back to Quotation Settings.
+  const keptRemarks = useRef<string[] | undefined>(undefined);
   const quoteFields = quoteInput
     ? JSON.stringify({ ...quoteInput, discount: undefined })
     : "";
@@ -808,6 +811,9 @@ export function Commercial({
     );
   }
   const p = preview?.snapshot;
+  // Any additional item (quotation or BOQ), or a price or row set in a Direct Product Sale document, sends the
+  // quotation to Management (owner request, 15 December 2026).
+  const additionalScope = !!quoteInput?.additionalItem || !!(p ?? savedPrice?.snapshot)?.rows?.some((r: any) => r.key === "additional") || !!(p ?? savedPrice?.snapshot as any)?.documentEdits;
   const sellingOnly=session.user.role==='Coordinator';
   const discountReview=p?discountedSellingReview(p):undefined;
   const visibleRows = p?.rows.filter(r=>sellingOnly||financialManager||(r.key!=="bess"&&r.cost!=null&&r.markup!=null))??[];
@@ -980,7 +986,7 @@ export function Commercial({
                   Additional scope category (if included in the BOQ)
                   <select
                     aria-label="Additional scope category"
-                    value={input.additionalCategory ?? ""}
+                    value={input.additionalCategory ?? (p?.rows.some((r) => r.key === "additional") ? p.input.additionalCategory : undefined) ?? ""}
                     onChange={(e) =>
                       update({
                         additionalCategory:
@@ -1255,7 +1261,7 @@ export function Commercial({
       )}
       {quoteInput && manager && (
         <>
-          <div className="pz-action-row"><h2>Quotation Preview</h2><Button variant="secondary" onClick={()=>{setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}>Back to Quotation Settings</Button></div>
+          <div className="pz-action-row"><h2>Quotation Preview</h2><Button variant="secondary" onClick={()=>{keptRemarks.current=quoteInput?.remarks;setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}>Back to Quotation Settings</Button></div>
           <p>
             {revisionInfo &&
               `${revisionInfo.origin} revision: ${revisionInfo.reason}`}
@@ -1336,6 +1342,35 @@ export function Commercial({
                   />
                 </label>
               ))}
+              {directSale && (
+                <>
+                  <h3>Remarks on this quotation</h3>
+                  <p>
+                    Printed under the notes, one remark per line. To change
+                    prices, add rows or show rows with one price, use Back to
+                    BOQ Settings.
+                  </p>
+                  <label className="source-label quote-description">
+                    Remarks
+                    <textarea
+                      aria-label="Quotation remarks"
+                      maxLength={5000}
+                      value={(quoteInput.remarks ?? []).join("\n")}
+                      onChange={(e) => {
+                        const remarks = e.target.value
+                          .split("\n")
+                          .map((r) => r.slice(0, 500))
+                          .slice(0, 10);
+                        quoteChange({
+                          remarks: remarks.some((r) => r.trim())
+                            ? remarks
+                            : undefined,
+                        });
+                      }}
+                    />
+                  </label>
+                </>
+              )}
               {!sellingOnly && !savedPrice?.snapshot.policy &&
                 savedPrice?.snapshot.input.presentation === "Full Breakup" &&
                 !savedPrice.snapshot.rows.some(
@@ -1488,7 +1523,7 @@ export function Commercial({
             acknowledged={priceChangeAcknowledged}
             onAcknowledge={setPriceChangeAcknowledged}
           />
-          {quoteInput?.revisionRequestId?<p>Save Revision to finish later, or send the reviewed revision directly to Management. Both actions save the exact version shown.</p>:<p>{!quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !quoteInput?.additionalItem ? 'Download the preview or approve it within the pre-approved discount allowance.' : 'Download the preview or send the reviewed quotation to Management for approval.'}</p>}
+          {quoteInput?.revisionRequestId?<p>Save Revision to finish later, or send the reviewed revision directly to Management. Both actions save the exact version shown.</p>:<p>{!quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !additionalScope ? 'Download the preview or approve it within the pre-approved discount allowance.' : 'Download the preview or send the reviewed quotation to Management for approval.'}</p>}
           <div className="pz-action-row">
             <Button
               variant="secondary"
@@ -1513,7 +1548,7 @@ export function Commercial({
               }
               onClick={() => void saveQuote(true)}
             >
-              {!quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !quoteInput?.additionalItem ? 'Approve Quotation' : 'Send to Management'}
+              {!quoteInput?.revisionRequestId && quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval && !(quotePreview.snapshot as QuotationSnapshot & {revision?:unknown}).revision && !additionalScope ? 'Approve Quotation' : 'Send to Management'}
             </Button>
               {sendError&&<p className="form-error" role="alert">{sendError}</p>}
             </div>

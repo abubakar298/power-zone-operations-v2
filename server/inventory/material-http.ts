@@ -95,6 +95,7 @@ export function materialDraftHttp(repo:MaterialDraftRepository,requireSession:Re
     const removedSites=record.siteRemovals.map((removal:DispatchSiteRemoval)=>({
      siteName:record.snapshot.sites.find((site:any)=>site.siteId===removal.siteId)?.siteName,
      batchNumber:removal.batchNumber,
+     cancelled:removal.cancelled,
     }));
     res.json({...(req.query.with==='vso'?deliveryOrderWithVso(record,model):model),removedSites});return;
    }

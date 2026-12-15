@@ -86,6 +86,10 @@ export function price(
       taxMode: "Tax Included",
       cashGstTreatment: input.cashGstTreatment ?? "No GST added",
     };
+  // An additional item with no category chosen is priced as "Everything else" (owner request, 15 December
+  // 2026). The coordinator or Management can still choose another category on Quotation Settings.
+  if (policy && boq.survey.additionalItem && !input.additionalCategory)
+    input = { ...input, additionalCategory: "other" };
   const itemPricing = policy
     ? standardItemPrices(boq, input, policy).map((l) =>
         cashDeal(input)
@@ -173,7 +177,10 @@ export function price(
   });
   const extraRows = boq.survey.additionalItem
     ? (() => {
-        const markup = input.additionalMarkup ?? input.markups.balance;
+        // A selling price is quoted as entered: no markup.
+        const markup = boq.lines.find((l) => l.key === "Additional Item")?.sellingPrice
+          ? "0"
+          : (input.additionalMarkup ?? input.markups.balance);
         const selling = itemPricing
           ? D(itemPricing.find((l) => l.group === "additional")!.beforeTax)
           : additional
@@ -213,7 +220,7 @@ export function price(
   );
   const sum = (field: "beforeTax" | "tax" | "profit") =>
     allRows.reduce((a, r) => a.add(r[field]), D("0"));
-  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??'18'):'18';return {...item,approvedAllowance:item.sellingPrice?'0':D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
+  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??'18'):'18';return {...item,approvedAllowance:item.sellingPrice||item.priceOverride?'0':D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
   const preapprovedDiscountBeforeTax = discountStrategy ? money(discountStrategy.items.reduce((sum,item)=>sum.add(item.approvedAllowance),D('0'))) : undefined;
   const preapprovedPercent = preapprovedDiscountBeforeTax === undefined || sum("beforeTax").isZero() ? '0' : D(preapprovedDiscountBeforeTax).div(money(sum("beforeTax"))).mul(100).toDecimalPlaces(6).toString();
   if(preapprovedDiscountBeforeTax!==undefined && (input.discountMode==='Pre-approved' || (input.discountPercent===undefined && input.roundedTotal===undefined))) input={...input,discountMode:'Pre-approved',discountPercent:preapprovedPercent,roundedTotal:undefined};
@@ -267,6 +274,8 @@ export function price(
         }
       : {}),
     input,
+    // Prices or rows set in a Direct Product Sale document: the quotation always goes to Management.
+    ...(boq.lines.some((l) => l.sellingPriceOverride !== undefined || l.documentItem) ? { documentEdits: true as const } : {}),
     boqNumber,
     customer: boq.customer,
     siteName: boq.survey.siteName,
@@ -1223,9 +1232,10 @@ function directQuotationLines(boq: BoqSnapshot): QuoteLine[] {
     group.components.map((component) => {
       const source = boq.lines.find((l) => l.key === component.key)!;
       return {
-        description: source.commercialDescription || [source.specification || source.description, source.brand]
+        // The additional item shows the description the coordinator entered, as in the other BOQ types.
+        description: source.documentDescription ?? (source.key === "Additional Item" ? source.description : source.commercialDescription || [source.specification || source.description, source.brand]
           .filter(Boolean)
-          .join(" — "),
+          .join(" — ")),
         unit: source.unit,
         qty: component.qty,
         group:
@@ -1259,7 +1269,8 @@ function quoteDirectProducts(
     throw new HttpError(400, "Provide one description for each quotation row.");
   let offset = 0;
   for (const group of boq.directProductGroups ?? []) {
-    const grouped = group.package && p.input.groupBessPackages === true;
+    // "combined": rows the coordinator chose to show with one price (owner request, 15 December 2026).
+    const grouped = (group.package && p.input.groupBessPackages === true) || group.combined === true;
     let amount = D("0"),
       allowance = D("0");
     group.components.forEach((component, index) => {
@@ -1291,7 +1302,7 @@ function quoteDirectProducts(
             ? D(priced.taxRate).div(100).add(1)
             : 1,
         );
-      const introductory = ["bess", "other"].includes(priced.category)
+      const introductory = !priced.priceOverride && ["bess", "other"].includes(priced.category)
         ? D(priced.cost).mul(share).mul("0.05")
         : D("0");
       amount = amount.add(selling);
@@ -1359,6 +1370,7 @@ function quoteDirectProducts(
     notes: [
       "All prices are ex-warehouse Lahore/Karachi.",
       ...NOTES.slice(0, 1),
+      ...(input.remarks ?? []),
     ],
     terms: TERMS,
   };

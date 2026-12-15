@@ -1,5 +1,5 @@
 import {readDispatchSiteRemovals,type DispatchSiteRemoval} from './dispatch-site-removals.js';
-import {dispatchSiteRemovalLabel,installationHoldNote} from '../../shared/dispatch-document-status.js';
+import {dispatchSiteCancelledLabel,dispatchSiteRemovalLabel,installationHoldNote} from '../../shared/dispatch-document-status.js';
 import {parentPoolLines} from '../../shared/parent-material-pool.js';
 import {completionEvidence} from '../../shared/qc-completion-evidence.js';
 import {dispatchReconciliationEligibleSql} from './dispatch-reconciliation-eligibility.js';
@@ -63,7 +63,7 @@ export function dispatchDocumentRows(dispatches:Dispatch[],boards:Board[],copies
    }
    const preparationIds=[d.draft_id,d.snapshot.combinedPlan?.fixedDraftId,d.snapshot.combinedPlan?.variableDraftId].filter(Boolean);
    const usageReady=s.installation===false||lines.filter((l:any)=>l.sites?.includes(s.siteId)&&!isSolarStructureItem(l.itemId)).every((l:any)=>usage.some(u=>preparationIds.includes(u.draft_id)&&u.site_id===s.siteId&&u.snapshot.workflowVersion===2&&u.snapshot.state==='signed'&&(d.retrospective||instant(u.created_at)>=instant(d.created_at))&&u.snapshot.lines?.some((v:any)=>v.lineKey===l.key&&v.used!==null)));
-   return {siteId:s.siteId,installation:s.installation,removedByOperations:!!removal,usageReady,usageNote:removal?dispatchSiteRemovalLabel:usageReady?'QC usage recorded':hold??'Awaiting QC material usage',registeredSiteId:board?.site_id??s.registeredSiteId,dispatchComplete:!removal&&!d.snapshot.parent&&d.snapshot.kind==='fixed'&&d.snapshot.partialDelivery===false,name:s.siteName,customer:s.customer,...siteReference(s,b,d.id),documents:removal?documents.filter(doc=>doc.fileId):documents};
+   return {siteId:s.siteId,installation:s.installation,removedByOperations:!!removal,usageReady,usageNote:removal?(removal.cancelled?dispatchSiteCancelledLabel:dispatchSiteRemovalLabel):usageReady?'QC usage recorded':hold??'Awaiting QC material usage',registeredSiteId:board?.site_id??s.registeredSiteId,dispatchComplete:!removal&&!d.snapshot.parent&&d.snapshot.kind==='fixed'&&d.snapshot.partialDelivery===false,name:s.siteName,customer:s.customer,...siteReference(s,b,d.id),documents:removal?documents.filter(doc=>doc.fileId):documents};
   });
   return {id:d.id,number:d.number,draftId:d.draft_id,preparationIds:[...new Set((d.snapshot.combinedPlan?[d.snapshot.combinedPlan.fixedDraftId,d.snapshot.combinedPlan.variableDraftId]:[d.draft_id]).filter(Boolean))],preparationKinds:Object.fromEntries([[d.draft_id,d.snapshot.kind],[d.snapshot.combinedPlan?.fixedDraftId,'fixed'],[d.snapshot.combinedPlan?.variableDraftId,'variable']].filter(([id])=>id)),warehouse:d.warehouse,createdAt:new Date(d.created_at).toISOString(),parent:!!d.snapshot.parent,retrospective:!!d.retrospective,...(!d.snapshot.parent&&(sameMaterials.get(signature(d))?.length??0)>1?{reviewNote:'Possible duplicate: same site, warehouse and quantities also appear on '+sameMaterials.get(signature(d))!.filter(other=>other.id!==d.id).map(other=>other.number).join(', ')+'. Verify whether these were separate deliveries.'}:{}),sites,status:sites.length&&sites.every((s:any)=>s.documents.every((v:DispatchDocument)=>v.fileId))?'ready' as const:'awaiting' as const,reconciliationStatus:d.retrospective?'Retrospective DO: gate copy waived; usage and returns require reconciliation':'Usage and any returns require reconciliation'};
  });
@@ -99,8 +99,11 @@ export async function siteHasOwnDeliveryDocument(db:Db,boardId:string,ipoId?:str
  return !!(await db.query(`SELECT 1 FROM inventory_material_dispatches_active d WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))
   UNION ALL SELECT 1 FROM inventory_temporary_do_links l WHERE l.unlinked_at IS NULL AND (l.board_site_id=$1 OR (l.board_site_id IS NULL AND l.ipo_id::text=$2)) LIMIT 1`,[boardId,ipoId??null])).rowCount;
 }
+/** Every active individual DO issued for this site, as Material Usage lists them: a later variation or
+ * remaining-material DO is offered while its signed gate copy is still awaited. Parent DO pools are not
+ * per-delivery DOs. */
 export async function siteDispatchChoices(db:Db,boardId:string,ipoId?:string){
  const result=await db.query(`SELECT d.id,d.number,d.created_at FROM inventory_material_dispatches_active d
  WHERE coalesce((d.snapshot->>'parent')::boolean,false)=false AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 OR (nullif(s->>'registeredSiteId','') IS NULL AND $2::text IS NOT NULL AND s->>'siteId'=$2))
- AND ${dispatchReconciliationEligibleSql} ORDER BY d.created_at DESC,d.id`,[boardId,ipoId??null]);return result.rows as {id:string;number:string;created_at:string}[];
+ ORDER BY d.created_at DESC,d.id`,[boardId,ipoId??null]);return result.rows as {id:string;number:string;created_at:string}[];
 }

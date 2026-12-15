@@ -19,8 +19,9 @@ import { z } from "zod";
 import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
-import { priceCni, cniPolicy } from "./cni-policy.js";
+import { priceCni, cniPolicy, savedCniPrice } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
+import { cniAdditionalSchema, priceCniAdditional } from "./cni-additional.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
 const schema = z
   .object({
@@ -46,6 +47,8 @@ const schema = z
     requestKey: z.uuid().optional(),
     // The technically reviewed survey this quotation is prepared from (new quotations only).
     workflowRecordId: z.uuid().optional(),
+    // An additional costing item added on top of the cabinet price (owner request, 15 December 2026).
+    additionalItem: cniAdditionalSchema.optional(),
   })
   .strict();
 export function cniHttp(pool: Pool, requireSession: RequestHandler) {
@@ -204,8 +207,10 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
                 version,
               );
       const commercialItem=await cniCommercialItem(client);
+      const additionalItem = v.additionalItem ? priceCniAdditional(v.additionalItem, pricing) : undefined;
       const snapshot = {
         ...(commercialItem?{commercialItem}:{}),
+        ...(additionalItem ? { additionalItem } : {}),
         customer: customer.rows[0],
         siteName: v.siteName,
         siteCode,
@@ -440,7 +445,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
               presentation: prior.snapshot.pricing.presentation,
               taxRate: prior.snapshot.pricing.taxRate,
               discount: v.recommendedDiscount,
-            }),
+            }, savedCniPrice(prior.snapshot.pricing)),
           };
         const nextId = randomUUID(),
           version = prior.version + 1,

@@ -273,10 +273,10 @@ test("M1 isolated migration, policy authorization, automatic item prices and imm
       ],
       total: new Decimal(boq.total).add("100.01").toString(),
     };
-    assert.throws(
-      () => price(extra, "M1-extra", input, policy),
-      /classification required/,
-    );
+    // No category chosen: priced as "Everything else" (owner request, 15 December 2026).
+    const defaulted = price(extra, "M1-extra", input, policy);
+    assert.equal(defaulted.itemPricing!.at(-1)!.category, "other");
+    assert.equal(defaulted.itemPricing!.at(-1)!.beforeTax, "130.013");
     const classified = price(
       extra,
       "M1-extra",

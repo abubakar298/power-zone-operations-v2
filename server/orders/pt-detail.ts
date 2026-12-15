@@ -21,7 +21,8 @@ function sourceOf(lines:any[],line:any){
  * reconcile exactly, the split is left as it was. */
 function separateBessRows(d:any,snapshot:any,boq:any){
  const policy=snapshot.allocation?.policy,lines=boq.lines??[],allocated=snapshot.allocation?.lines??[];
- if(!allocated.length||[DISCOUNT_POLICY,'fixed-bank-ups','ubl-bess-approved-proportional-v1'].includes(policy))return;
+ // A C&I cabinet keeps its saved rows: one BESS row, plus an EPC row for an additional item (15 December 2026).
+ if(!allocated.length||[DISCOUNT_POLICY,'fixed-bank-ups','ubl-bess-approved-proportional-v1','approved-cni-cabinet'].includes(policy))return;
  const field=d.taxMode==='Tax Included'?'total':'beforeTax',sum=(ls:any[])=>ls.reduce((s:Decimal,l:any)=>s.add(l[field]??0),new Decimal(0));
  const parts=['Inverter','Batteries','BMS'];
  if(boq.survey?.family==='bess-only'){

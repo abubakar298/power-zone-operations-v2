@@ -1,4 +1,7 @@
 export const dispatchSiteRemovalLabel='Removed by Operations · reschedule for a later trip';
+export const dispatchSiteCancelledLabel='Site cancelled by Operations · return the issued material';
+/** Text for one removal: a trip removal names its batch; a cancelled site has none. */
+export function dispatchSiteRemovalText(removal:{cancelled?:boolean;batchNumber?:string}){return removal.cancelled?dispatchSiteCancelledLabel:dispatchSiteRemovalLabel+' · '+(removal.batchNumber??'');}
 export type DispatchDocument={label:'Signed DO'|'Variable Items Sign Off'|'Acknowledgment';fileId?:string;source?:'qc'|'warehouse';boardId?:string;note?:string;notDue?:string};
 /** Installation taken off or moved later by Operations (owner rule, 27 Nov 2026): the VSO and acknowledgment are not due yet. */
 export function installationHoldNote(hold:{kind:string;until?:string|null;reason?:string}){return `Not due · installation ${hold.kind}${hold.until?' to '+hold.until:''}${hold.reason?' · '+hold.reason:''}`;}
