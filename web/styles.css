@@ -166,3 +166,6 @@
 .pz-sale-requirements li{padding:0;margin:4px 0}
 /* A tick box inside a two-column form takes its own full-width line (Direct Product Sale rows). */
 .survey-grid>label.grid-checkbox{grid-column:1/-1;grid-row:auto;display:flex;align-items:flex-start;gap:10px;font-weight:400;line-height:1.4}.survey-grid>label.grid-checkbox>input{width:18px;height:18px;flex:none;margin-top:1px}
+/* C&I additional items: each item is its own block; the item title and its Remove button share one line. */
+.cni-extra-item{border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0}.cni-extra-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.cni-note{color:var(--muted);font-size:13px}

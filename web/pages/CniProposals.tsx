@@ -7,6 +7,7 @@ import { ExternalApproval } from "../components/ExternalApproval.js";
 import { QuotationDispatch } from "../components/QuotationDispatch.js";
 import { SharePdf } from "../components/SharePdf.js";
 import { DocumentPreview } from "../components/DocumentPreview.js";
+import { departmentFetch } from "../department-view.js";
 import { CniFinancialReview } from "../components/CniFinancialReview.js";
 import { NewCustomer } from "../components/NewCustomer.js";
 import {
@@ -20,7 +21,7 @@ import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
 import { priceCni, cniPolicy } from "../../server/commercial/cni-policy.js";
-import { priceCniAdditional, cniTotals, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
+import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
 import { displayDate } from "../../server/display/dates.js";
 export function CniProposals({
   session,
@@ -60,9 +61,14 @@ export function CniProposals({
       "Inclusive",
     ),
     [discount, setDiscount] = useState("0");
-  // Additional costing item on top of the cabinet price (owner request, 15 December 2026).
-  const [extra, setExtra] = useState<CniAdditionalInput>();
-  const loadExtra = (s: any) => setExtra(s.additionalItem ? { itemId: s.additionalItem.itemId ?? "", description: s.additionalItem.description, specification: s.additionalItem.specification ?? "", qty: s.additionalItem.qty, unit: s.additionalItem.unit, unitPrice: s.additionalItem.unitPrice, taxRate: s.additionalItem.taxRate } : undefined);
+  // Additional costing items on top of the cabinet price (owner request, 15 December 2026; several from 16 December 2026).
+  const [extras, setExtras] = useState<CniAdditionalInput[]>([]);
+  const loadExtra = (s: any) => setExtras(cniExtras<any>(s).map((x: any) => ({ itemId: x.itemId ?? "", description: x.description, specification: x.specification ?? "", qty: x.qty, unit: x.unit, unitPrice: x.unitPrice, taxRate: x.taxRate })));
+  const newExtra = (): CniAdditionalInput => ({ itemId: "", description: "Additional item", specification: "", qty: "1", unit: "LS", unitPrice: "0", taxRate: "18" });
+  const changeExtra = (index: number, change: Partial<CniAdditionalInput>) => { setExtras((list) => list.map((x, i) => (i === index ? { ...x, ...change } : x))); setDirty(true); };
+  // The unsaved quotation PDF, shown before it is sent to Management (owner request, 16 December 2026).
+  const [draftPdf, setDraftPdf] = useState<Blob>();
+  const [previewing, setPreviewing] = useState(false);
   const [includeDiscount, setIncludeDiscount] = useState(false);
   const [saleType,setSaleType]=useState<"Tax Deal"|"Cash Deal">("Tax Deal"),[cashGstTreatment,setCashGstTreatment]=useState<"Included in selling price"|"No GST added">("No GST added");
   const [busy, setBusy] = useState(false),
@@ -92,11 +98,45 @@ export function CniProposals({
       taxRate: cniPolicy.taxRate,
     });
   } catch {}
-  let extraPreview: ReturnType<typeof priceCniAdditional> | undefined, extraInvalid = false;
+  const sentExtras = extras.map((x) => ({ ...x, itemId: x.itemId?.trim() || undefined }));
+  let extraPreviews: ReturnType<typeof priceCniAdditional>[] = [], extraInvalid = false;
   try {
-    if (extra) extraPreview = priceCniAdditional({ ...extra, itemId: extra.itemId?.trim() || undefined }, { saleType, cashGstTreatment });
-  } catch { extraInvalid = !!extra; }
-  const totals = preview ? cniTotals({ pricing: preview, additionalItem: extraPreview }) : undefined;
+    extraPreviews = sentExtras.map((x) => priceCniAdditional(x, { saleType, cashGstTreatment }));
+  } catch { extraInvalid = true; }
+  const totals = preview ? cniTotals({ pricing: preview, additionalItems: extraPreviews }) : undefined;
+  const saveBody = () => ({
+    customerId: Number(customerId),
+    siteName,
+    siteCode,
+    saleType, cashGstTreatment,
+    quantity: Number(quantity),
+    presentation,
+    discount: discount || "0",
+    ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
+    ...(sentExtras.length ? { additionalItems: sentExtras } : {}),
+  });
+  // Any change to the form hides an old preview, so the PDF shown always matches the form.
+  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, extras]);
+  async function previewQuotation() {
+    if (!preview || !customerId || extraInvalid) return;
+    setPreviewing(true);
+    setError("");
+    try {
+      const response = await departmentFetch("/api/cni/preview.pdf", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken },
+        body: JSON.stringify({ ...saveBody(), ...(editing ? { proposalId: editing.id } : {}) }),
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message ?? "Unable to preview the quotation.");
+      setDraftPdf(await response.blob());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPreviewing(false);
+    }
+  }
   function editReview(proposal: any) {
     const version = proposal.versions[0];
     const snapshot = version.snapshot;
@@ -143,7 +183,7 @@ export function CniProposals({
     setQuantity("1");
     setDiscount("0");
     setIncludeDiscount(false);
-    setExtra(undefined);
+    setExtras([]);
     setDetail(undefined);
     setSaved(undefined);
   };
@@ -203,15 +243,7 @@ export function CniProposals({
                 body: {
                   requestKey: saveKey.current,
                   ...(fromSurvey ? { workflowRecordId: initialContext.workflowRecordId } : {}),
-                  customerId: Number(customerId),
-                  siteName,
-                  siteCode,
-                  saleType,cashGstTreatment,
-      quantity: Number(quantity),
-                  presentation,
-                  discount: discount || "0",
-                  ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
-                  ...(extra ? { additionalItem: { ...extra, itemId: extra.itemId?.trim() || undefined } } : {}),
+                  ...saveBody(),
                   ...(editing
                     ? {
                         proposalId: editing.id,
@@ -389,120 +421,115 @@ export function CniProposals({
           </fieldset>
           <fieldset disabled={busy}>
             <legend>Additional scope — added on top of the cabinet price</legend>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!extra}
-                onChange={(e) => {
-                  setExtra(e.target.checked ? { itemId: "", description: "Additional item", specification: "", qty: "1", unit: "LS", unitPrice: "0", taxRate: "18" } : undefined);
-                  setDirty(true);
-                }}
-              />
-              Include an additional costing item
-            </label>
-            {extra && (
-              <div className="survey-grid">
-                <label>
-                  Additional item Item ID
-                  <input
-                    aria-label="Additional item Item ID"
-                    list="cni-additional-item-ids"
-                    maxLength={100}
-                    placeholder="Existing or new Item ID"
-                    value={extra.itemId ?? ""}
-                    onChange={(e) => {
-                      // An Item ID from the Items database fills the form; changes apply to this proposal only.
-                      const itemId = e.target.value;
-                      const stock = (masters?.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
-                      setExtra({ ...extra, itemId, ...(stock ? { description: stock.payload.commercialDescription || extra.description, specification: stock.payload.technicalDescription || "", unit: (stock.payload.unit || extra.unit).slice(0, 20) } : {}) });
-                      setDirty(true);
-                    }}
-                  />
-                  <datalist id="cni-additional-item-ids">
-                    {(masters?.catalogue ?? []).map((i: any) => (
-                      <option key={i.item_id} value={i.item_id}>{i.payload.commercialDescription}</option>
-                    ))}
-                  </datalist>
-                  <small>
-                    {!extra.itemId?.trim()
-                      ? "Optional. Pick an Item ID from the Items database or type a new one."
-                      : (masters?.catalogue ?? []).some((i: any) => i.item_id === extra.itemId!.trim())
-                        ? "Found in the Items database. Changes here apply to this proposal only."
-                        : "Not in the Items database: kept in this proposal only."}
-                  </small>
-                </label>
-                    <label>
-                      Additional item description
-                      <input
-                        aria-label="Additional item description"
-                        value={extra.description ?? ""}
-                        maxLength={1500}
-                        required
-                        disabled={busy}
-                        onChange={(e) => { setExtra({ ...extra, description: e.target.value }); setDirty(true); }}
-                      />
-                    </label>
-                    <label>
-                      Additional item technical specification
-                      <input
-                        aria-label="Additional item technical specification"
-                        value={extra.specification ?? ""}
-                        maxLength={1500}
-                        disabled={busy}
-                        onChange={(e) => { setExtra({ ...extra, specification: e.target.value }); setDirty(true); }}
-                      />
-                    </label>
-                    <label>
-                      Additional item quantity
-                      <input
-                        aria-label="Additional item quantity"
-                        value={extra.qty ?? ""}
-                        type="number"
-                        min="0.0001"
-                        step="0.0001"
-                        required
-                        disabled={busy}
-                        onChange={(e) => { setExtra({ ...extra, qty: e.target.value }); setDirty(true); }}
-                      />
-                    </label>
-                    <label>
-                      Additional item unit
-                      <input
-                        aria-label="Additional item unit"
-                        value={extra.unit ?? ""}
-                        maxLength={20}
-                        required
-                        disabled={busy}
-                        onChange={(e) => { setExtra({ ...extra, unit: e.target.value }); setDirty(true); }}
-                      />
-                    </label>
-                    <label>
-                      Additional item selling price per unit before tax (PKR)
-                      <input
-                        aria-label="Additional item selling price per unit before tax (PKR)"
-                        value={extra.unitPrice ?? ""}
-                        type="number"
-                        min="0"
-                        step="0.0001"
-                        required
-                        disabled={busy}
-                        onChange={(e) => { setExtra({ ...extra, unitPrice: e.target.value }); setDirty(true); }}
-                      />
-                    </label>
-                <label>
-                  Additional item tax category
-                  <select
-                    aria-label="Additional item tax category"
-                    value={extra.taxRate}
-                    onChange={(e) => { setExtra({ ...extra, taxRate: e.target.value as CniAdditionalInput["taxRate"] }); setDirty(true); }}
-                  >
-                    <option value="18">Other items — 18%</option>
-                    <option value="10">Solar — 10%</option>
-                    <option value="0">No tax — 0%</option>
-                  </select>
-                </label>
+            <datalist id="cni-additional-item-ids">
+              {(masters?.catalogue ?? []).map((i: any) => (
+                <option key={i.item_id} value={i.item_id}>{i.payload.commercialDescription}</option>
+              ))}
+            </datalist>
+            {!extras.length && <p className="cni-note">No additional items. Use "Add additional item" to add one or more.</p>}
+            {extras.map((extra, index) => (
+              <div key={index} className="cni-extra-item">
+                <div className="cni-extra-head">
+                  <strong>Additional item {index + 1}</strong>
+                  <button type="button" onClick={() => { setExtras((list) => list.filter((_, i) => i !== index)); setDirty(true); }}>
+                    Remove item
+                  </button>
+                </div>
+                <div className="survey-grid">
+                  <label>
+                    Additional item Item ID
+                    <input
+                      aria-label={`Additional item ${index + 1} Item ID`}
+                      list="cni-additional-item-ids"
+                      maxLength={100}
+                      placeholder="Existing or new Item ID"
+                      value={extra.itemId ?? ""}
+                      onChange={(e) => {
+                        // An Item ID from the Items database fills the form; changes apply to this proposal only.
+                        const itemId = e.target.value;
+                        const stock = (masters?.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
+                        changeExtra(index, { itemId, ...(stock ? { description: stock.payload.commercialDescription || extra.description, specification: stock.payload.technicalDescription || "", unit: (stock.payload.unit || extra.unit).slice(0, 20) } : {}) });
+                      }}
+                    />
+                    <small>
+                      {!extra.itemId?.trim()
+                        ? "Optional. Pick an Item ID from the Items database or type a new one."
+                        : (masters?.catalogue ?? []).some((i: any) => i.item_id === extra.itemId!.trim())
+                          ? "Found in the Items database. Changes here apply to this proposal only."
+                          : "Not in the Items database: kept in this proposal only."}
+                    </small>
+                  </label>
+                  <label>
+                    Additional item description
+                    <input
+                      aria-label={`Additional item ${index + 1} description`}
+                      value={extra.description ?? ""}
+                      maxLength={1500}
+                      required
+                      onChange={(e) => changeExtra(index, { description: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Additional item technical specification
+                    <input
+                      aria-label={`Additional item ${index + 1} technical specification`}
+                      value={extra.specification ?? ""}
+                      maxLength={1500}
+                      onChange={(e) => changeExtra(index, { specification: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Additional item quantity
+                    <input
+                      aria-label={`Additional item ${index + 1} quantity`}
+                      value={extra.qty ?? ""}
+                      type="number"
+                      min="0.0001"
+                      step="0.0001"
+                      required
+                      onChange={(e) => changeExtra(index, { qty: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Additional item unit
+                    <input
+                      aria-label={`Additional item ${index + 1} unit`}
+                      value={extra.unit ?? ""}
+                      maxLength={20}
+                      required
+                      onChange={(e) => changeExtra(index, { unit: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Additional item selling price per unit before tax (PKR)
+                    <input
+                      aria-label={`Additional item ${index + 1} selling price per unit before tax (PKR)`}
+                      value={extra.unitPrice ?? ""}
+                      type="number"
+                      min="0"
+                      step="0.0001"
+                      required
+                      onChange={(e) => changeExtra(index, { unitPrice: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Additional item tax category
+                    <select
+                      aria-label={`Additional item ${index + 1} tax category`}
+                      value={extra.taxRate}
+                      onChange={(e) => changeExtra(index, { taxRate: e.target.value as CniAdditionalInput["taxRate"] })}
+                    >
+                      <option value="18">Other items — 18%</option>
+                      <option value="10">Solar — 10%</option>
+                      <option value="0">No tax — 0%</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-            )}
+            ))}
+            <button type="button" disabled={extras.length >= 20} onClick={() => { setExtras((list) => [...list, newExtra()]); setDirty(true); }}>
+              {extras.length ? "Add another item" : "Add additional item"}
+            </button>
           </fieldset>
           {preview ? (
             <div className="summary-grid">
@@ -514,10 +541,10 @@ export function CniProposals({
                 Management-approved discount
                 <strong>PKR {money(preview.standardDiscount)}</strong>
               </div>
-              {extraPreview && (
+              {extraPreviews.length > 0 && (
                 <div className="summary-card">
-                  Additional item
-                  <strong>PKR {money(presentation === "Separate" ? extraPreview.beforeTax : extraPreview.payable)}</strong>
+                  {extraPreviews.length === 1 ? "Additional item" : `Additional items (${extraPreviews.length})`}
+                  <strong>PKR {money(cniTotals({ pricing: { beforeTax: "0", tax: "0", payable: "0" }, additionalItems: extraPreviews })[presentation === "Separate" ? "beforeTax" : "payable"])}</strong>
                 </div>
               )}
               {presentation === "Separate" && (
@@ -526,7 +553,7 @@ export function CniProposals({
                     Before GST<strong>PKR {money(totals!.beforeTax)}</strong>
                   </div>
                   <div className="summary-card">
-                    {!extraPreview || extraPreview.taxRate === preview.taxRate ? "GST 18%" : "GST"}<strong>PKR {money(totals!.tax)}</strong>
+                    {extraPreviews.every((x) => x.taxRate === preview!.taxRate) ? "GST 18%" : "GST"}<strong>PKR {money(totals!.tax)}</strong>
                   </div>
                 </>
               )}
@@ -545,12 +572,25 @@ export function CniProposals({
               New proposal
             </button>
             <button
+              type="button"
+              disabled={busy || previewing || !customerId || !preview || extraInvalid}
+              onClick={() => void previewQuotation()}
+            >
+              {previewing ? "Preparing preview…" : "Preview quotation"}
+            </button>
+            <button
               className="primary"
               disabled={busy || !customerId || !preview || extraInvalid}
             >
               {busy ? "Saving…" : "Save & send for approval"}
             </button>
           </div>
+          {draftPdf && (
+            <section className="pz-panel" aria-label="Quotation preview">
+              <DocumentPreview title="Quotation preview — not saved" url="/api/cni/preview.pdf" data={draftPdf} downloadFilename="CNI-QUOTATION-PREVIEW-DRAFT.pdf" />
+              <p className="cni-note">This is a draft. It is saved and sent only when you press "Save & send for approval".</p>
+            </section>
+          )}
         </form>);
   if(reviewOnly && session.user.role === "Coordinator") return <section className="pz-stack">
     <button onClick={()=>{if(confirmLeaveWorkspace())onBack();}}>{followupPreview?"Back to Customer Follow-up":"Back to Management Review"}</button>

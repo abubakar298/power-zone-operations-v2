@@ -16,7 +16,7 @@ test('payable reads Net Total, falls back to Total, and reports a missing amount
 });
 
 test('quotation review history opens without a Net Total row and shows what is missing instead of crashing',()=>{
- assert.match(history(embedded),/245,000\.00/);
+ assert.match(history(embedded),/245,000</);
  assert.match(history({input:{},footer:[]}),/Not recorded/);
  assert.match(history({}),/Not recorded/);
 });

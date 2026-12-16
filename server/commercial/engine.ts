@@ -631,6 +631,8 @@ export function quote(
   // Keep the discount separate from the standard-price line amounts and subtotal.
   const result=quoteBase(p,boq,{...input,discount:requestedDiscount},bmsDescription,currentCableRates);
   if(input.includeDiscountInSellingPrice&&D(requestedDiscount).gt(0))applyDiscountToSellingPrices(result,p,requestedDiscount,input);
+  // With "Add discount to selling price" ticked and no discount, the quotation shows no discount line at all.
+  else if(input.includeDiscountInSellingPrice)result.footer=result.footer.filter(row=>!(row.label==='Special Discount'&&D(row.amount).isZero()));
   // Keep standard prices in the visible rows, but calculate the payable using
   // the approved discount allocation and saved tax treatment.
   // A discount entered on the quotation replaces any draft pricing discount;

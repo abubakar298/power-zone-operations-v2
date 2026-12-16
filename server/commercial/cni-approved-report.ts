@@ -5,7 +5,7 @@ import { logo } from "../reports/brand-assets.js";
 import { cniWhiteLogo, cniReferenceTerms } from "./cni-assets.js";
 import { displayDate } from "../display/dates.js";
 import type { CniSnapshot } from "./cni-report.js";
-import { cniTotals } from "./cni-additional.js";
+import { cniExtras, cniTotals } from "./cni-additional.js";
 
 // Coordinates and typography reproduce the owner-approved Photon design preview.
 // The selected template is stored on each immutable quotation snapshot.
@@ -90,10 +90,10 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
  const rows:Array<[string,string]>=[[folded?"Unit offer price":"Standard unit offer price",`PKR ${money(new Decimal(offer).div(qty).toFixed(2))}`],["Quantity",`${qty} ${qty===1?"cabinet":"cabinets"}`],[folded?"Offer price":"Offer before discounts",`PKR ${money(offer)}`]];
  if(s.pricing.standardDiscount&&!folded)rows.push(["Management-approved discount",`PKR ${money(s.pricing.standardDiscount)}`]);
  if(new Decimal(s.pricing.discount).gt(0)&&!folded)rows.push(["Special discount",`PKR ${money(s.pricing.discount)}`]);
- // An additional costing item is added on top of the cabinet price (15 December 2026, Abu Bakar approved).
- const totals=cniTotals(s),extra=s.additionalItem;
- if(extra){const label=fit(`Additional item: ${extra.description} (${extra.qty} ${extra.unit})`.replace(/[^\x20-\x7e]/g,""),330,11);rows.push([label.length>1?`${label[0].replace(/\s+\S*$/,"")}...`:label[0],`PKR ${money(s.pricing.presentation==="Separate"?extra.beforeTax:extra.payable)}`]);}
- if(s.pricing.presentation==="Separate")rows.push(["Price before GST",`PKR ${money(totals.beforeTax)}`],[!extra||extra.taxRate===s.pricing.taxRate?`GST ${s.pricing.taxRate}%`:"GST",`PKR ${money(totals.tax)}`]);
+ // Additional costing items are added on top of the cabinet price (15 December 2026, Abu Bakar approved; several items from 16 December 2026).
+ const totals=cniTotals(s),extras=cniExtras(s);
+ for(const extra of extras){const label=fit(`Additional item: ${extra.description} (${extra.qty} ${extra.unit})`.replace(/[^\x20-\x7e]/g,""),330,11);rows.push([label.length>1?`${label[0].replace(/\s+\S*$/,"")}...`:label[0],`PKR ${money(s.pricing.presentation==="Separate"?extra.beforeTax:extra.payable)}`]);}
+ if(s.pricing.presentation==="Separate")rows.push(["Price before GST",`PKR ${money(totals.beforeTax)}`],[extras.every(extra=>extra.taxRate===s.pricing.taxRate)?`GST ${s.pricing.taxRate}%`:"GST",`PKR ${money(totals.tax)}`]);
  rows.push(["Total payable",`PKR ${money(totals.payable)}`]);
  y-=headingHeight+36;const spacing=Math.min(58,340/rows.length);
  rows.forEach(([a,b],i)=>{if(y<220){header(++commercialPage,"03 / Commercial offer continued","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.");y=H-230;}const last=i===rows.length-1;if(last)rect(42,y-14,511,Math.min(48,spacing+12),light,5);text(55,y,a,11,blue,last);text(540,y,b,12,blue,last,"right");y-=spacing;});
