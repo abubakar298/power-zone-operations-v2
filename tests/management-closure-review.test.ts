@@ -39,10 +39,10 @@ test('one Management card keeps phase comparisons and EPC breakup without adding
  const html=renderToStaticMarkup(createElement(ClosureComparison,{job,actual,epcAggregate:'80',epc}));
  assert.equal((html.match(/class="pz-panel /g)??[]).length,1);assert.ok(html.includes('Job cost comparison'));
  for(const name of Object.keys(epc))assert.ok(html.includes(name));
- const total=html.split('<tfoot>')[1].split('</tfoot>')[0];for(const amount of ['1,200.00','600.00','480.00','-120.00','720.00'])assert.ok(total.includes(amount),amount);
- const electrical=html.split('<tr').find(r=>r.includes('Electrical Labour'))!;assert.ok(electrical.includes('0.00'));assert.ok(!electrical.includes('Not entered'));
+ const total=html.split('<tfoot>')[1].split('</tfoot>')[0];for(const amount of ['1,200<','600<','480<','-120<','720<'])assert.ok(total.includes(amount),amount);
+ const electrical=html.split('<tr').find(r=>r.includes('Electrical Labour'))!;assert.ok(electrical.includes('>0<'));assert.ok(!electrical.includes('Not entered'));
  assert.equal(JSON.stringify({job,actual,epc}),before);
- const missing=renderToStaticMarkup(createElement(ClosureComparison,{job,actual,epcAggregate:'80',epc:{}}));assert.ok(missing.split('<tr').find(r=>r.includes('Electrical Labour'))!.includes('Not entered'));assert.ok(missing.split('<tfoot>')[1].includes('480.00'));
+ const missing=renderToStaticMarkup(createElement(ClosureComparison,{job,actual,epcAggregate:'80',epc:{}}));assert.ok(missing.split('<tr').find(r=>r.includes('Electrical Labour'))!.includes('Not entered'));assert.ok(missing.split('<tfoot>')[1].includes('480<'));
 });
 
 test('EPC selling uses budget weights, keeps zero, preserves pennies and rejects missing/mismatched budgets',()=>{
@@ -64,7 +64,7 @@ test('closed peer averages show monetary markup and cost-weighted percentage, in
  assert.equal(JSON.stringify(peers),before);
  const missing=phaseCostComparison([{...peers[0],input:{...peers[0].input,epcDetails:false}}]);assert.equal(missing.epc['Electrical Labour'].averageActualMarkup,null);
  const names=['Solar Panels','Structure','Inverter','Batteries','BMS','EPC'];const html=renderToStaticMarkup(createElement(ClosureComparison,{job:{selling:'1200',budget:Object.fromEntries(names.map(p=>[p,'100'])),phaseSelling:Object.fromEntries(names.map(p=>[p,'200'])),epcBudget:budget,phaseCostComparison:r},actual:Object.fromEntries(names.slice(0,5).map(p=>[p,'80'])),epcAggregate:'80',epc:peers[1].input.epc}));
- assert.match(html,/<th>Average markup<\/th>/);const electrical=html.split('<tr').find(row=>row.includes('Electrical Labour'))!;assert.ok(electrical.includes('30.00'));assert.ok(electrical.includes('150%'));assert.ok(electrical.includes('2 closed'));
+ assert.match(html,/<th>Average markup<\/th>/);const electrical=html.split('<tr').find(row=>row.includes('Electrical Labour'))!;assert.ok(electrical.includes('>30<'));assert.ok(electrical.includes('150%'));assert.ok(electrical.includes('2 closed'));
 });
 
 
@@ -78,9 +78,9 @@ test('Closure per-watt figures use saved PV quantities, preserve totals and leav
  const actual=Object.fromEntries(names.slice(0,5).map(p=>[p,'4000'])),before=JSON.stringify(job);
  const html=renderToStaticMarkup(createElement(ClosureComparison,{job,actual,epcAggregate:'4000',epc:{'Electrical Labour':'0','Earthing Cost':'1000',Deliveries:'1000','Installation Cost':'2000'}}));
  assert.ok(html.includes('5,000'));assert.ok(html.includes('10 panels × 500 W'));
- const firstRow=html.split('<tbody>')[1].split('</tr>')[0];assert.ok(firstRow.includes('5,000.00'));assert.ok(firstRow.includes('1.00 / W'));assert.ok(firstRow.includes('0.80 / W'));assert.ok(firstRow.includes('-0.20 / W'));
- const electrical=html.split('<tr').find(r=>r.includes('Electrical Labour'))!;assert.ok(electrical.includes('0.00 / W'));
- const total=html.split('<tfoot>')[1];assert.ok(total.includes('24,000.00'));assert.ok(total.includes('4.80 / W'));
+ const firstRow=html.split('<tbody>')[1].split('</tr>')[0];assert.ok(firstRow.includes('5,000<'));assert.ok(firstRow.includes('1 / W'));assert.ok(firstRow.includes('0.80 / W'));assert.ok(firstRow.includes('-0.20 / W'));
+ const electrical=html.split('<tr').find(r=>r.includes('Electrical Labour'))!;assert.ok(electrical.includes('>0 / W'));
+ const total=html.split('<tfoot>')[1];assert.ok(total.includes('24,000<'));assert.ok(total.includes('4.80 / W'));
  assert.equal(JSON.stringify(job),before);
  const absent=renderToStaticMarkup(createElement(ClosureComparison,{job:{...job,agreedPv:null},actual,epcAggregate:'4000'}));assert.ok(absent.includes('per-watt figures unavailable'));assert.ok(!absent.includes('/ W</small>'));
 });

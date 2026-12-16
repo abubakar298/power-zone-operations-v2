@@ -30,7 +30,7 @@ test("Atif selects frozen BESS agreements individually and issues mixed solar/BE
       .getByLabel("Accepted quotation", { exact: true })
       .selectOption(f.id);
     await expect(page.getByText(/Approved agreement:/)).toContainText(
-      ["4,200,000.00", "4,670,000.00", "6,150,000.00"][i],
+      ["4,200,000", "4,670,000", "6,150,000"][i],
     );
   }
   await mkdir("../previews", { recursive: true });
@@ -39,7 +39,7 @@ test("Atif selects frozen BESS agreements individually and issues mixed solar/BE
     path: "../previews/atif-individual-selection.png",
     fullPage: true,
   });
-  expect(await page.getByText("2,895,000.00", { exact: false }).count()).toBe(
+  expect(await page.getByText("2,895,000", { exact: false }).count()).toBe(
     0,
   );
   await page

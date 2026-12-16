@@ -11,7 +11,7 @@ test('saved payable and four solution families display and search consistently, 
  for(const[family,label]of [['solar-hybrid','Solar Hybrid'],['bess-only','BESS Only'],['direct-product','Direct Sale'],['cni','C&I']]){
  const record=snapshotListMetadata({footer:[{label:'Subtotal Before Tax',amount:'1800000'},{label:'Net Total',amount:'1990000.00'}]},family);
  assert.equal(record.solutionType,label);assert.equal(record.documentAmount,'1990000.00');
- const html=renderToStaticMarkup(createElement(DocumentListDetails,{record}));assert.match(html,/1,990,000.00/);assert.ok(html.includes(label==='C&I'?'C&amp;I':label));
+ const html=renderToStaticMarkup(createElement(DocumentListDetails,{record}));assert.match(html,/1,990,000(?![.\d])/);assert.ok(html.includes(label==='C&I'?'C&amp;I':label));
  for(const search of ['1990000','1,990,000',label])assert.equal(matchesWorkspace(record,{...emptyWorkspaceFilters,search}),true);
  assert.match(documentListSearch(record),/1990000/);
  }

@@ -32,10 +32,17 @@ export function priceCniAdditional(raw: unknown, deal: { saleType?: string; cash
   return { ...item, itemId: item.itemId || undefined, taxRate, beforeTax: beforeTax.toFixed(2), tax: tax.toFixed(2), payable: beforeTax.add(tax).toFixed(2) };
 }
 
-/** The proposal's totals: the cabinet plus the additional item when there is one. */
-export function cniTotals(s: { pricing: { beforeTax: string; tax: string; payable: string }; additionalItem?: { beforeTax: string; tax: string; payable: string } }) {
-  const extra = s.additionalItem;
-  if (!extra) return { beforeTax: s.pricing.beforeTax, tax: s.pricing.tax, payable: s.pricing.payable };
-  const add = (a: string, b: string) => new Decimal(a).add(b).toFixed(2);
-  return { beforeTax: add(s.pricing.beforeTax, extra.beforeTax), tax: add(s.pricing.tax, extra.tax), payable: add(s.pricing.payable, extra.payable) };
+type Priced = { beforeTax: string; tax: string; payable: string };
+/** A proposal's additional items. Proposals saved before 16 December 2026 hold at most one, as `additionalItem`;
+ * later ones hold a list, as `additionalItems` (owner request, 16 December 2026: several additional items). */
+export function cniExtras<T extends Priced>(s: { additionalItem?: T; additionalItems?: T[] }): T[] {
+  return s.additionalItems ?? (s.additionalItem ? [s.additionalItem] : []);
+}
+
+/** The proposal's totals: the cabinet plus every additional item. */
+export function cniTotals(s: { pricing: Priced; additionalItem?: Priced; additionalItems?: Priced[] }) {
+  const extras = cniExtras(s);
+  if (!extras.length) return { beforeTax: s.pricing.beforeTax, tax: s.pricing.tax, payable: s.pricing.payable };
+  const sum = (key: keyof Priced) => extras.reduce((total, extra) => total.add(extra[key]), new Decimal(s.pricing[key])).toFixed(2);
+  return { beforeTax: sum("beforeTax"), tax: sum("tax"), payable: sum("payable") };
 }

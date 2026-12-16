@@ -1179,6 +1179,11 @@ test("standard selling prices and one discount reconcile across six quote varian
       assert.deepEqual(inherited.footer,embeddedQuote.footer,'Saved pricing retains its selected discount treatment');
       const separated=quote({...p,input:{...p.input,includeDiscountInSellingPrice:true}},boq.snapshot,{pricingId:randomUUID(),quotedDate:'2026-10-24',validity:'7 Days',proposedBy:'Atif Hameed',discount:'11800',includeDiscountInSellingPrice:false});
       assert.deepEqual(separated.footer,q.footer,'An explicit unchecked option restores separate discounts');
+      // Ticked with no discount: no discount line at all, not "Special Discount 0" (16 December 2026).
+      const zeroEmbedded=quote(p,boq.snapshot,{pricingId:randomUUID(),quotedDate:'2026-10-24',validity:'7 Days',proposedBy:'Atif Hameed',discount:'0',includeDiscountInSellingPrice:true});
+      assert.equal(zeroEmbedded.footer.some(row=>/discount/i.test(row.label)),false,`${presentation} ${taxMode}: no zero discount row`);
+      assert.ok(new Decimal(zeroEmbedded.footer.at(-1)!.amount).eq(original.total),'The payable is the full total');
+      assert.equal(quote(p,boq.snapshot,{pricingId:randomUUID(),quotedDate:'2026-10-24',validity:'7 Days',proposedBy:'Atif Hameed',discount:'0'}).footer.some(row=>row.label==='Special Discount'),true,'Unticked quotations keep their discount row');
       await mkdir('.local/quotation-qa',{recursive:true});
       await writeFile(`.local/quotation-qa/embedded-${presentation.replaceAll(' ','-')}-${taxMode==='Tax Included'?'included':'separate'}.pdf`,buildQuotationPdf(embeddedQuote));
       assert.equal(embeddedQuote.footer.some(row=>/discount/i.test(row.label)),false,`${presentation} ${taxMode}: embedded discounts have no separate discount footer row`);
