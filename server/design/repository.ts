@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg";
 import { Decimal } from "decimal.js";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
+import { withStoredContent } from "../documents/stored-content.js";
 import { designDraftSchema, designSubmissionSchema } from "./schema.js";
 export class DesignRepository {
   constructor(private pool: Pool) {}
@@ -29,7 +30,7 @@ export class DesignRepository {
       )
     ).rows[0];
     if (!row) throw new HttpError(404, "Survey attachment not found.");
-    return row;
+    return withStoredContent(this.pool, "survey_uploads", row, { id: row.id });
   }
   async list(actor: string) {
     const u = await this.access(this.pool, actor);

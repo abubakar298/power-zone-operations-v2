@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
 import type {AccountsCustomerDocument,CustomerDocumentKind} from '../../shared/accounts-customer-documents.js';
 type Board={site_id:string;version:number;snapshot:any};
@@ -77,7 +78,7 @@ export async function customerDocuments(pool:Pool,includeClosed=false,jobKey?:st
 export async function customerDocumentFile(pool:Pool,id:string){
  const data=await customerDocuments(pool,true),row=data.rows.find(r=>r.id===id);if(!row)throw new HttpError(404,'This customer-signed document is not available.');
  const ref=data.refs.find(r=>r.siteId===row.siteId&&r.kind===row.kind&&createHash('sha256').update(JSON.stringify([r.siteId,r.kind,r.fileId])).digest('hex')===id)!;
- let file=(await pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE id=$1 AND site_id=$2',[ref.fileId,ref.siteId])).rows[0];
- if(!file&&ref.warehouse)file=(await pool.query('SELECT original_name filename,media_type,content FROM inventory_material_evidence WHERE id=$1 AND warehouse=$2',[ref.fileId,ref.warehouse])).rows[0];
- if(!file)throw new HttpError(404,'Customer-signed file not found.');return file;
+ let file=(await pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE id=$1 AND site_id=$2',[ref.fileId,ref.siteId])).rows[0],table='operations_board_files';
+ if(!file&&ref.warehouse){file=(await pool.query('SELECT original_name filename,media_type,content FROM inventory_material_evidence WHERE id=$1 AND warehouse=$2',[ref.fileId,ref.warehouse])).rows[0];table='inventory_material_evidence';}
+ if(!file)throw new HttpError(404,'Customer-signed file not found.');return withStoredContent(pool,table,file,{id:ref.fileId});
 }

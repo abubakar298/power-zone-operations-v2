@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {transaction} from '../db/transaction.js';
 import {fingerprint} from '../boq/repository.js';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 
 /** Decide the exact submitted package atomically; retain its Excel/PDF snapshot. */
 export async function decideUblSurveyPackage(repo:any,actor:string,packageId:string,raw:unknown){
@@ -12,6 +13,7 @@ export async function decideUblSurveyPackage(repo:any,actor:string,packageId:str
   const user=await repo.user(actor,c);
   if(!['Admin','Management'].includes(user.role))throw new HttpError(403,'Survey package decisions require Management access.');
   const pkg=(await c.query('SELECT * FROM ubl_survey_review_packages WHERE id=$1',[packageId])).rows[0];
+  for(const column of ['xlsx','report_pdf'])await withStoredContent(c,'ubl_survey_review_packages',pkg,{id:pkg?.id,column});
   if(!pkg||pkg.status!=='Submitted for Management'||!pkg.xlsx||!pkg.report_pdf)throw new HttpError(409,'Choose a submitted package with its saved report and Excel file.');
   const packageIds=new Set(pkg.snapshot.sites.map((s:any)=>s.recordId));const ids=input.versions.map(v=>v.id).sort();
   if(new Set(ids).size!==ids.length||ids.some(id=>!packageIds.has(id)))throw new HttpError(409,'Review only selected sites from the exact submitted package.');

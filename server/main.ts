@@ -13,6 +13,7 @@ import { AuthRepository } from "./auth/repository.js";
 import { runRequestedDashboardSamples } from "./coordinator/samples.js";
 import { R2Store } from "./documents/r2-store.js";
 import { newUploadCopier } from "./documents/object-copies.js";
+import { useDocumentStore } from "./documents/stored-content.js";
 
 const config = readConfig();
 const pool = createPool(config);
@@ -73,11 +74,14 @@ if (config.documentStorageProblem)
   console.error(JSON.stringify({event:'document_storage.disabled',reason:config.documentStorageProblem}));
 let documentCopyTimer: NodeJS.Timeout | undefined;
 if (config.r2) {
-  const copyNewUploads = newUploadCopier(pool, new R2Store(config.r2), (line) =>
+  const documentStore = new R2Store(config.r2);
+  // Step 2: a file whose database copy is empty is read from its verified R2 copy.
+  useDocumentStore(documentStore, { r2OnlyUploads: config.documentR2OnlyUploads });
+  const copyNewUploads = newUploadCopier(pool, documentStore, (line) =>
     (line.event === 'document_storage.copied' ? console.log : console.error)(JSON.stringify(line)));
   documentCopyTimer = setInterval(() => { void copyNewUploads(); }, 30000);
   documentCopyTimer.unref();
-  console.log(JSON.stringify({event:'document_storage.r2_copy_enabled'}));
+  console.log(JSON.stringify({event:'document_storage.r2_copy_enabled',r2OnlyUploads:!!config.documentR2OnlyUploads}));
 }
 // Owner paused stock-shortage alerts; retain the stock-watch page and saved history.
 let delivering = false;

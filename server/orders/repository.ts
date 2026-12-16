@@ -19,6 +19,7 @@ import { fingerprint } from "../boq/repository.js";
 import { CommercialRepository } from "../commercial/repository.js";
 import { quote } from "../commercial/engine.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import { allocateDiscount,allocateBeforeTaxDiscount } from "./allocation.js";
 import {discountedSellingReview} from '../commercial/engine.js';
 import {allocateApprovedDiscount,distributeCents,DISCOUNT_POLICY} from '../commercial/discount-strategy.js';
@@ -647,10 +648,15 @@ export class OrdersRepository {
   async upload(actor: string, filename: string, mime: string, bytes: Buffer) {
     const id = randomUUID(),
       hash = createHash("sha256").update(bytes).digest("hex");
-    await this.pool.query(
-      "INSERT INTO customer_po_documents(id,owner_id,filename,mime,sha256,content) VALUES($1,$2,$3,$4,$5,$6)",
-      [id, actor, filename, mime, hash, bytes],
-    );
+    const stored = await storeUpload("customer_po_documents", "content", id, bytes, { media: mime, name: filename });
+    // The row and its R2 copy record are saved together.
+    await transaction(this.pool, async (c) => {
+      await c.query(
+        "INSERT INTO customer_po_documents(id,owner_id,filename,mime,sha256,content) VALUES($1,$2,$3,$4,$5,$6)",
+        [id, actor, filename, mime, hash, stored.content],
+      );
+      await stored.record(c);
+    });
     return { id, filename, mime, sha256: hash };
   }
   async document(actor: string, id: string) {
@@ -661,6 +667,6 @@ export class OrdersRepository {
       )
     ).rows[0];
     if (!row) throw new HttpError(404, "PO document not found.");
-    return row;
+    return withStoredContent(this.pool, "customer_po_documents", row, { id: row.id });
   }
 }

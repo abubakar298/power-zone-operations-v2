@@ -1,6 +1,7 @@
 import type {Pool,PoolClient} from 'pg';
 import type {EmailDelivery,EmailAttachment} from '../email/delivery.js';
 import {buildIpoPdf} from '../orders/document-renderers.js';
+import {storedSize,withStoredContent} from '../documents/stored-content.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
 import {ipoEmailTo,ipoEmailCc,ipoEmailStages,references,rfcMessageIds,operationsEmailIdentity,operationsStageEvidence,stageFingerprint,type Evidence} from './model.js';
 
@@ -21,11 +22,18 @@ export function replyHeaders(thread:{last_message_id?:string;reference_ids?:stri
  const last=rfcMessageIds(thread.last_message_id)[0];
  return last?{'In-Reply-To':last,References:references(thread.reference_ids??[],last).join(' ')}:undefined;
 }
+/** A stored evidence file: its database copy, or its verified R2 copy once the database copy is empty. */
+async function stored(c:PoolClient,table:string,row:any,bytes:boolean){
+ if(!row)return row;
+ const {file_id:id,...file}=row;
+ file.size=await storedSize(c,table,id,file.size);
+ return bytes?withStoredContent(c,table,file,{id}):file;
+}
 async function source(c:PoolClient,ref:Evidence,bytes=false){
  const content=bytes?',content':'';
- if(ref.kind==='operations')return (await c.query(`SELECT filename,octet_length(content) AS size${content} FROM operations_board_files WHERE id=$1 AND site_id=$2`,[ref.id,ref.siteId])).rows[0];
- if(ref.kind==='po')return (await c.query(`SELECT filename,octet_length(content) AS size${content} FROM customer_po_documents WHERE id=$1`,[ref.id])).rows[0];
- if(ref.kind==='workflow-po')return (await c.query(`SELECT f.filename,octet_length(f.content) AS size${bytes?',f.content':''} FROM project_po_receipts r JOIN project_workflow_files f ON f.id::text=r.input->>'evidenceId' AND f.record_id=r.record_id WHERE r.id=$1`,[ref.id])).rows[0];
+ if(ref.kind==='operations')return stored(c,'operations_board_files',(await c.query(`SELECT id::text AS file_id,filename,octet_length(content) AS size${content} FROM operations_board_files WHERE id=$1 AND site_id=$2`,[ref.id,ref.siteId])).rows[0],bytes);
+ if(ref.kind==='po')return stored(c,'customer_po_documents',(await c.query(`SELECT id::text AS file_id,filename,octet_length(content) AS size${content} FROM customer_po_documents WHERE id=$1`,[ref.id])).rows[0],bytes);
+ if(ref.kind==='workflow-po')return stored(c,'project_workflow_files',(await c.query(`SELECT f.id::text AS file_id,f.filename,octet_length(f.content) AS size${bytes?',f.content':''} FROM project_po_receipts r JOIN project_workflow_files f ON f.id::text=r.input->>'evidenceId' AND f.record_id=r.record_id WHERE r.id=$1`,[ref.id])).rows[0],bytes);
  const row=(await c.query('SELECT number,snapshot FROM internal_purchase_orders WHERE id=$1',[ref.id])).rows[0];
  if(!row||row.snapshot.historicalImport)throw new Hold('Approved IPO source needs review');
  // PT/costing pages are internal: do not attach them to the recovery thread.

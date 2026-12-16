@@ -5,6 +5,7 @@ import {completionEvidence} from '../../shared/qc-completion-evidence.js';
 import {dispatchReconciliationEligibleSql} from './dispatch-reconciliation-eligibility.js';
 import type {Pool,PoolClient} from 'pg';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {materialDocumentPolicy} from '../../shared/material-documents.js';
 import {isSolarStructureItem} from '../../shared/non-stock-do-items.js';
 import type {DispatchDocument,DispatchDocumentRow} from '../../shared/dispatch-document-status.js';
@@ -90,7 +91,7 @@ export async function dispatchDocumentEvidence(db:Db,rows:DispatchDocumentRow[],
  const row=rows.find(r=>r.id===dispatchId),doc=row?.sites.flatMap(s=>s.documents).find(d=>d.fileId===fileId);
  if(!doc)throw new HttpError(404,'This signed document is not linked to the selected warehouse delivery.');
  const result=doc.source==='qc'?await db.query('SELECT filename,media_type,content FROM operations_board_files WHERE id=$1 AND site_id=$2',[fileId,doc.boardId]):await db.query('SELECT original_name filename,media_type,content FROM inventory_material_evidence WHERE id=$1 AND warehouse=$2',[fileId,row!.warehouse]);
- if(!result.rows[0])throw new HttpError(404,'Signed document not found.');return result.rows[0];
+ if(!result.rows[0])throw new HttpError(404,'Signed document not found.');return withStoredContent(db,doc.source==='qc'?'operations_board_files':'inventory_material_evidence',result.rows[0],{id:fileId});
 }
 /** Called only after Operations site authorization, including inside its command transaction. */
 /** The site's own delivery document from Inventory: an issued DO naming this exact site (individual

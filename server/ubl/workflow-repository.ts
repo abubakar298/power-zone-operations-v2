@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import { Decimal } from "decimal.js";
 import { ublIpoSample } from "./ipo-sample.js";
 import {
@@ -48,7 +49,7 @@ export class UblWorkflowRepository {
       )
     ).rows[0];
     if (!row) throw new HttpError(404, "Source workbook not found.");
-    return row;
+    return withStoredContent(this.pool, "ubl_workflow_sources", row, { id: row.sha256 });
   }
   async import(actor: string, sha: string) {
     return transaction(this.pool, async (c) => {
@@ -345,12 +346,16 @@ export class UblWorkflowRepository {
           )
         ).rows[0];
       if (old) return old;
-      return (
+      const fileId = randomUUID();
+      const stored = await storeUpload("ubl_workflow_attachments", "content", fileId, content, { media: mime, name: filename });
+      const saved = (
         await c.query(
           "INSERT INTO ubl_workflow_attachments(id,request_id,kind,filename,mime,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-          [randomUUID(), id, kind, filename, mime, sha, content, actor],
+          [fileId, id, kind, filename, mime, sha, stored.content, actor],
         )
       ).rows[0];
+      await stored.record(c);
+      return saved;
     });
   }
   async attachment(actor: string, id: string) {
@@ -362,7 +367,7 @@ export class UblWorkflowRepository {
       )
     ).rows[0];
     if (!a) throw new HttpError(404, "Attachment not found.");
-    return a;
+    return withStoredContent(this.pool, "ubl_workflow_attachments", a, { id: a.id });
   }
   async action(
     actor: string,

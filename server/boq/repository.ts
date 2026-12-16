@@ -12,6 +12,7 @@ import { MastersRepository } from "../masters/repository.js";
 import { calculate, type BoqSnapshot } from "./engine.js";
 import { surveySchema, type Survey, type SurveyDraft } from "./schema.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import {solutionDifferences,solutionValues} from './solution-identity.js';
 export function fingerprint(value: unknown) {
   const canonical = (v: unknown): unknown =>
@@ -392,6 +393,7 @@ export class BoqRepository {
       if (Number(quota) >= 20)
         throw new HttpError(429, "Upload limit reached. Try again later.");
       const id = randomUUID();
+      const stored = await storeUpload("survey_uploads", "content", id, bytes, { media: mime, name });
       await c.query(
         "INSERT INTO survey_uploads(id,owner_id,filename,mime,size,sha256,content) VALUES($1,$2,$3,$4,$5,$6,$7)",
         [
@@ -401,9 +403,10 @@ export class BoqRepository {
           mime,
           bytes.length,
           createHash("sha256").update(bytes).digest("hex"),
-          bytes,
+          stored.content,
         ],
       );
+      await stored.record(c);
       return { id, filename: name, mime, size: bytes.length };
     });
   }
@@ -415,6 +418,6 @@ export class BoqRepository {
       )
     ).rows[0];
     if (!r) throw new HttpError(404, "Attachment not found.");
-    return r;
+    return withStoredContent(this.pool, "survey_uploads", r, { id: r.id });
   }
 }

@@ -43,6 +43,7 @@ const schema = z.object({
   // "r2" = new uploads are also copied to R2 shortly after they are saved.
   // Kept as free text so a typo can never stop the site from starting.
   DOCUMENT_STORAGE: z.string().optional(),
+  DOCUMENT_R2_ONLY_UPLOADS: z.string().optional(),
   R2_ACCOUNT_ID: z.string().optional(),
   R2_BUCKET: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
@@ -74,6 +75,8 @@ export interface Config {
   mblEmailSecretKey?: string;
   documentStorage?: "database" | "r2";
   r2?: R2Config;
+  /** R2 step 3: new uploads are stored only in R2 (DOCUMENT_R2_ONLY_UPLOADS=true, and only while R2 is on). */
+  documentR2OnlyUploads?: boolean;
   /** Set when DOCUMENT_STORAGE=r2 but the R2 settings are invalid: the site still starts, without R2. */
   documentStorageProblem?: string;
 }
@@ -160,6 +163,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mblEmailSecretKey: e.MBL_EMAIL_SECRET_KEY,
     documentStorage: r2 ? "r2" : "database",
     r2,
+    documentR2OnlyUploads: !!r2 && (e.DOCUMENT_R2_ONLY_UPLOADS ?? "").trim().toLowerCase() === "true",
     documentStorageProblem,
   };
 }
