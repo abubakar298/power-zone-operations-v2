@@ -36,6 +36,7 @@ const schema = z
     saleType:z.enum(["Tax Deal","Cash Deal"]).optional(),
     cashGstTreatment:z.enum(["Included in selling price","No GST added"]).optional(),
     presentation: z.enum(["Inclusive", "Separate"]),
+    includeDiscountInSellingPrice: z.boolean().optional(),
     discount: z
       .string()
       .regex(/^\d{1,14}(\.\d{1,2})?$/)
@@ -49,8 +50,13 @@ const schema = z
     workflowRecordId: z.uuid().optional(),
     // An additional costing item added on top of the cabinet price (owner request, 15 December 2026).
     additionalItem: cniAdditionalSchema.optional(),
+    // Several additional items (owner request, 16 December 2026). New screens send this list.
+    additionalItems: z.array(cniAdditionalSchema).max(20).optional(),
   })
   .strict();
+/** The additional items of a save or preview request, priced for its deal. */
+const requestExtras = (v: z.infer<typeof schema>, deal: { saleType?: string; cashGstTreatment?: string }) =>
+  (v.additionalItems ?? (v.additionalItem ? [v.additionalItem] : [])).map((item) => priceCniAdditional(item, deal));
 export function cniHttp(pool: Pool, requireSession: RequestHandler) {
   const r = Router();
   r.use(requireSession);
@@ -107,6 +113,50 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
       externalApprovals,
     });
   });
+  // Preview the quotation PDF before it is saved and sent to Management (owner request, 16 December 2026).
+  // Nothing is stored; the document is marked as a draft.
+  r.post("/preview.pdf", async (req, res) => {
+    const v = parse(schema, req.body);
+    const actor = req.authSession!.user;
+    if (v.proposalId) await own(req, v.proposalId);
+    let pricing, additionalItems;
+    try {
+      pricing = priceCni({
+        saleType:v.saleType,cashGstTreatment:v.cashGstTreatment,
+        quantity: v.quantity,
+        discount: v.discount,
+        presentation: v.presentation,
+        includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
+        taxRate: cniPolicy.taxRate,
+      });
+      additionalItems = requestExtras(v, pricing);
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+    const customer = await pool.query(
+      "SELECT id,name,short_code,contact_person,phone,email,address,city,province FROM customers WHERE id=$1 AND status='Active'",
+      [v.customerId],
+    );
+    if (!customer.rowCount) throw new HttpError(400, "Select an active customer.");
+    const commercialItem = await cniCommercialItem(pool);
+    const snapshot = {
+      ...(commercialItem ? { commercialItem } : {}),
+      ...(additionalItems.length ? { additionalItems } : {}),
+      customer: customer.rows[0],
+      siteName: v.siteName,
+      siteCode: v.siteCode,
+      pricing,
+      validityDays: v.validityDays,
+      preparedBy: actor.display_name,
+      issuedDate: new Date().toISOString(),
+      pdfTemplate: "PHOTON-APPROVED-1",
+    };
+    res
+      .type("application/pdf")
+      .set("Cache-Control", "no-store")
+      .set("Content-Disposition", 'inline; filename="CNI-QUOTATION-PREVIEW-DRAFT.pdf"')
+      .send(buildCniPdf(snapshot, "PREVIEW - NOT SAVED", true));
+  });
   r.post("/", async (req, res) => {
     const v = parse(schema, req.body);
     const actor = req.authSession!.user;
@@ -118,6 +168,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         quantity: v.quantity,
         discount: v.discount,
         presentation: v.presentation,
+        includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
         taxRate: cniPolicy.taxRate,
       });
     } catch (e) {
@@ -207,10 +258,11 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
                 version,
               );
       const commercialItem=await cniCommercialItem(client);
-      const additionalItem = v.additionalItem ? priceCniAdditional(v.additionalItem, pricing) : undefined;
+      let additionalItems;
+      try { additionalItems = requestExtras(v, pricing); } catch (e) { throw new HttpError(400, (e as Error).message); }
       const snapshot = {
         ...(commercialItem?{commercialItem}:{}),
-        ...(additionalItem ? { additionalItem } : {}),
+        ...(additionalItems.length ? { additionalItems } : {}),
         customer: customer.rows[0],
         siteName: v.siteName,
         siteCode,
@@ -443,6 +495,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
               saleType:prior.snapshot.pricing.saleType,cashGstTreatment:prior.snapshot.pricing.cashGstTreatment,
               quantity: prior.snapshot.pricing.quantity,
               presentation: prior.snapshot.pricing.presentation,
+              includeDiscountInSellingPrice: prior.snapshot.pricing.includeDiscountInSellingPrice,
               taxRate: prior.snapshot.pricing.taxRate,
               discount: v.recommendedDiscount,
             }, savedCniPrice(prior.snapshot.pricing)),

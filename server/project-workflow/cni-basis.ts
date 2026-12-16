@@ -5,7 +5,7 @@ import { requireUnarchivedQuotation } from "../commercial/archives.js";
 import { CNI_COMMERCIAL_ITEM_ID } from "../commercial/cni-commercial-description.js";
 import { HttpError } from "../http/errors.js";
 import { commercialComparison } from "./policy.js";
-import { cniTotals } from "../commercial/cni-additional.js";
+import { cniExtras, cniTotals } from "../commercial/cni-additional.js";
 
 export async function approvedCabinet(c: Pool | PoolClient, proposalId: string) {
   await requireUnarchivedQuotation(c, proposalId);
@@ -45,12 +45,15 @@ export async function cabinetBasis(c: Pool | PoolClient, record: any, expectedVe
   if (!cost?.unitBeforeTax || !cost?.totalBeforeTax)
     throw new HttpError(422, "The approved cabinet quotation is missing its saved costing. Ask Management to review the quotation.");
   const customer = { id: version.customer_id, name: version.name, shortCode: version.short_code };
-  // The additional costing item (owner request, 15 December 2026): its own IPO line and an EPC Peachtree row.
-  // Its cost is not known separately, so its selling value before tax is used as its budget.
-  const extra = version.snapshot.additionalItem;
-  const extraStock = extra?.itemId
+  // Additional costing items (owner request, 15 December 2026; several from 16 December 2026): each has its own
+  // IPO line; together they make one EPC Peachtree row. Their cost is not known separately, so the selling value
+  // before tax is used as the budget.
+  const extras: any[] = cniExtras(version.snapshot);
+  const extraStock = await Promise.all(extras.map(async (extra) => extra.itemId
     ? (await c.query("SELECT item_id, version, payload FROM inventory_catalogue_current WHERE item_id=$1", [extra.itemId])).rows[0]
-    : undefined;
+    : undefined));
+  const extrasBeforeTax = extras.reduce((sum, extra) => sum.add(extra.beforeTax), new Decimal(0));
+  const extrasPayable = extras.reduce((sum, extra) => sum.add(extra.payable), new Decimal(0));
   const totals = cniTotals(version.snapshot);
   const boq = {
     customer,
@@ -61,13 +64,13 @@ export async function cabinetBasis(c: Pool | PoolClient, record: any, expectedVe
       description, specification: item.payload.technicalDescription || description,
       qty, unit, brand: item.payload.brandCategory || "Chint Power", phase: "BESS",
       rate: cost.unitBeforeTax, total: cost.totalBeforeTax,
-    }, ...(extra ? [{
-      key: "Additional Item", ...(extraStock ? { itemId: extraStock.item_id, itemVersion: extraStock.version } : {}),
+    }, ...extras.map((extra, index) => ({
+      key: index ? `Additional Item ${index + 1}` : "Additional Item", ...(extraStock[index] ? { itemId: extraStock[index].item_id, itemVersion: extraStock[index].version } : {}),
       description: extra.description, specification: extra.specification || extra.description,
-      qty: extra.qty, unit: extra.unit, brand: extraStock?.payload.brandCategory ?? "", phase: "EPC",
+      qty: extra.qty, unit: extra.unit, brand: extraStock[index]?.payload.brandCategory ?? "", phase: "EPC",
       rate: new Decimal(extra.beforeTax).div(extra.qty).toFixed(2), total: extra.beforeTax,
-    }] : [])],
-    total: extra ? new Decimal(cost.totalBeforeTax).add(extra.beforeTax).toFixed(2) : cost.totalBeforeTax,
+    }))],
+    total: extras.length ? new Decimal(cost.totalBeforeTax).add(extrasBeforeTax).toFixed(2) : cost.totalBeforeTax,
   };
   const saleType = pricing.saleType ?? "Tax Deal";
   const taxMode = pricing.presentation === "Separate" ? "Show Sales Tax Separately" : "Tax Included";
@@ -90,17 +93,17 @@ export async function cabinetBasis(c: Pool | PoolClient, record: any, expectedVe
         description, group: "other", qty, unit, rate: new Decimal(pricing.beforeTax).div(qty).toFixed(2),
         beforeTax: pricing.beforeTax, taxRate: saleType === "Cash Deal" ? "0" : pricing.taxRate,
         tax: pricing.tax, total: pricing.payable,
-      }, ...(extra ? [{
+      }, ...extras.map((extra) => ({
         description: extra.description, group: "other", qty: extra.qty, unit: extra.unit,
         rate: new Decimal(extra.beforeTax).div(extra.qty).toFixed(2), beforeTax: extra.beforeTax,
         taxRate: extra.taxRate, tax: extra.tax, total: extra.payable,
-      }] : [])],
+      }))],
     },
     peachtree: {
       version: 2, presentation: "Basic Breakup", saleType, taxMode,
       basis: taxMode === "Tax Included" ? "Selling values including tax" : "Selling values excluding tax",
       policy: "approved-cni-cabinet", phases: [{ name: "BESS", amount: cabinetPhase, description },
-        ...(extra ? [{ name: "EPC", amount: taxMode === "Tax Included" ? extra.payable : extra.beforeTax, description: extra.description }] : [])],
+        ...(extras.length ? [{ name: "EPC", amount: (taxMode === "Tax Included" ? extrasPayable : extrasBeforeTax).toFixed(2), description: extras.map((extra) => extra.description).join("; ") }] : [])],
       phaseTotal, ipoBeforeTax: totals.beforeTax, ipoTax: totals.tax, ipoPayable: totals.payable,
     },
   };

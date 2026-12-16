@@ -8,7 +8,11 @@ test("money display keeps large decimal amounts exact and rounds only presentati
   assert.equal(money("-1234.56"), "-1,234.56");
 });
 test("money display distinguishes zero, missing and invalid data", () => {
-  assert.equal(money("0"), "0.00");
+  assert.equal(money("0"), "0");
+  assert.equal(money("-0.001"), "0");
+  // Whole amounts show without ".00"; amounts with paisa keep them (16 December 2026).
+  assert.equal(money("862729.00"), "862,729");
+  assert.equal(money("862729.5"), "862,729.50");
   assert.equal(money(null), "Not entered");
   assert.equal(money(undefined), "Not entered");
   assert.equal(money(""), "Not entered");

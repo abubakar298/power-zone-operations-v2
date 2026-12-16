@@ -17,7 +17,7 @@ export function reviewCni(pricing:ReturnType<typeof priceCni>,cost:CniCostSnapsh
   if(reduction.isNegative())throw new Error("Target markup exceeds the standard selling price.");
   discount=reduction.toFixed(2);
  }
- const proposed=priceCni({saleType:pricing.saleType,cashGstTreatment:pricing.cashGstTreatment,quantity:pricing.quantity,presentation:pricing.presentation,taxRate:pricing.taxRate,discount},savedCniPrice(pricing));
+ const proposed=priceCni({saleType:pricing.saleType,cashGstTreatment:pricing.cashGstTreatment,quantity:pricing.quantity,presentation:pricing.presentation,taxRate:pricing.taxRate,discount,includeDiscountInSellingPrice:pricing.includeDiscountInSellingPrice},savedCniPrice(pricing));
  const metrics=(p:ReturnType<typeof priceCni>)=>{
   const profit=new Decimal(p.beforeTax).minus(budget);
   return {profitNote:p.profitNote,cost:budget.toFixed(2),profit:profit.toFixed(2),beforeTax:p.beforeTax,tax:p.tax,payable:p.payable,discount:p.discount,markup:profit.div(budget).mul(100).toFixed(2)};

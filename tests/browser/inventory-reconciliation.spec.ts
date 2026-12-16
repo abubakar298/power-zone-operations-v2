@@ -81,7 +81,7 @@ test("Inventory workspace: job search, draft, attachment, immutable handoff and 
     page.getByRole("columnheader", { name: "Rate without GST" }).first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("row", { name: "16mm² 4C inverter cable MTRS 10.00 13.00 3.00 3,220.00 9,660.00", exact: true }),
+    page.getByRole("row", { name: "16mm² 4C inverter cable MTRS 10 13 3 3,220 9,660", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "test-results/inventory-reconciliation-desktop.png",
