@@ -16,6 +16,7 @@ import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import { fingerprint } from "../boq/repository.js";
 import { phaseBudgets } from "../director/repository.js";
 import { InventoryRepository } from "../inventory/repository.js";
@@ -605,6 +606,7 @@ export class AccountsRepository {
       const current=(await c.query('SELECT stage FROM accounts_active_job_closures WHERE job_key=$1 ORDER BY version DESC LIMIT 1',[key])).rows[0];
       if(['Awaiting Management','Closed'].includes(current?.stage)&&!historicalClosureException(key))throw new HttpError(409,'Submitted closure evidence is read-only.');
       const id = randomUUID();
+      const stored = await storeUpload("job_closure_evidence", "content", id, bytes, { media: mime, name: filename });
     await c.query(
       "INSERT INTO job_closure_evidence(id,job_key,kind,filename,media_type,content,sha256,created_by) VALUES($1,$2,$8,$3,$4,$5,$6,$7)",
       [
@@ -612,11 +614,12 @@ export class AccountsRepository {
         key,
         filename,
         mime,
-        bytes,
+        stored.content,
         createHash("sha256").update(bytes).digest("hex"),
         actor,kind,
       ],
     );
+    await stored.record(c);
     await c.query(
       "INSERT INTO audit_log(user_id,action) VALUES($1,$2)",
       [actor, "accounts.pt-screenshot:" + id],
@@ -637,7 +640,7 @@ export class AccountsRepository {
       ])
     ).rows[0];
     if (!row) throw new HttpError(404, "Evidence not found.");
-    return row;
+    return withStoredContent(this.pool, "job_closure_evidence", row, { id: row.id });
   }
   async saveClosure(actor: string, input: z.infer<typeof closureSchema>) {
     await this.access(actor);

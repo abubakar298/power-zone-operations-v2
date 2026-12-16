@@ -17,6 +17,7 @@ import type {Pool,PoolClient} from 'pg';
 import {Decimal} from 'decimal.js';
 import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
+import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {transaction} from '../db/transaction.js';
 import {MaterialDraftRepository,materialDraftInputSchema} from './material-drafts.js';
 import {warehouseLedgerKey} from './warehouse-source.js';
@@ -113,13 +114,17 @@ export class MaterialStockRepository{
   return transaction(this.pool,async c=>{
    await lockActiveActor(c,actor);
    await this.scope(actor,input.warehouse,c,true);
-  await c.query('INSERT INTO inventory_material_evidence(id,warehouse,original_name,media_type,content,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(warehouse,sha256) DO NOTHING',[randomUUID(),input.warehouse,name,input.mediaType,content,sha,actor]);
+  // The same file in the same warehouse is kept once, so only a new file is uploaded.
+  if(!(await c.query('SELECT 1 FROM inventory_material_evidence WHERE warehouse=$1 AND sha256=$2',[input.warehouse,sha])).rowCount){
+   const id=randomUUID(),stored=await storeUpload('inventory_material_evidence','content',id,content,{media:input.mediaType,name});
+   if((await c.query('INSERT INTO inventory_material_evidence(id,warehouse,original_name,media_type,content,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(warehouse,sha256) DO NOTHING RETURNING id',[id,input.warehouse,name,input.mediaType,stored.content,sha,actor])).rowCount)await stored.record(c);
+  }
   return (await c.query('SELECT id,original_name AS name,media_type AS "mediaType",sha256 FROM inventory_material_evidence WHERE warehouse=$1 AND sha256=$2',[input.warehouse,sha])).rows[0];
   });
  }
  async evidence(actor:string,id:string){
   const row=(await this.pool.query('SELECT * FROM inventory_material_evidence WHERE id=$1',[id])).rows[0];
-  if(!row)throw new HttpError(404,'Warehouse evidence not found.');await this.scope(actor,row.warehouse,this.pool,true);return row;
+  if(!row)throw new HttpError(404,'Warehouse evidence not found.');await this.scope(actor,row.warehouse,this.pool,true);return withStoredContent(this.pool,'inventory_material_evidence',row,{id:row.id});
  }
  /** Counted warehouse receipt, never an automatic credit from site IRR/use. */
  async receive(actor:string,raw:z.infer<typeof materialReceiptInputSchema>){

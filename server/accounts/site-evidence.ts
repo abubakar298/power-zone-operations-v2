@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {lockActiveActor} from '../auth/actor-lock.js';
 import {transaction} from '../db/transaction.js';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {completionEvidence} from '../../shared/qc-completion-evidence.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
 import {AccountsRepository} from './repository.js';
@@ -77,6 +78,7 @@ export async function siteEvidenceFile(pool:Pool,actor:string,siteId:string,file
  if(!evidenceFileIds(siteId,site.snapshot).has(fileId))throw new HttpError(404,'Document file not found.');
  const file=(await pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE site_id=$1 AND id=$2',[siteId,fileId])).rows[0];
  if(!file)throw new HttpError(404,'Document file not found.');
+ await withStoredContent(pool,'operations_board_files',file,{id:fileId});
  await pool.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.site-evidence.download:'+fileId]);
  return {...file as {filename:string;media_type:string;content:Buffer},downloadContext:await boardFileDownloadContext(pool,site.snapshot,fileId)};
 }

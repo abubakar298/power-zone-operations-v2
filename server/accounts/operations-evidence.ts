@@ -3,6 +3,7 @@ import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {workflowSiteSchema,type Entry} from '../operations-board/workflow.js';
 import {HttpError} from '../http/errors.js';
+import {storedHeader,withStoredContent} from '../documents/stored-content.js';
 
 type Client=Pool|PoolClient;
 export type OperationsEvidenceSource={kind:'Operations';boardSiteId:string;version:number;fileId:string;sha256:string;date:string;purpose:'acknowledgement'|'irr'|'variable-signoff'|'qc-photo'|'signed-do'};
@@ -59,6 +60,7 @@ async function project(c:Client,jobKey:string,options:{lock?:boolean;version?:nu
  const ids=[...new Set(references)];
  const files=(await c.query('SELECT id,filename,media_type,sha256,created_at,created_by,substring(content from 1 for 4096) AS header FROM operations_board_files WHERE site_id=$1 AND id=ANY($2::uuid[])',[source.boardSiteId,ids])).rows;
  if(files.length!==ids.length)return held('A required QC file is missing or belongs to another site.',source);
+ for(const f of files)f.header=await storedHeader(c,'operations_board_files',f.id,f.header);
  const byId=new Map<string,any>(files.map(f=>[f.id,f]));
  // A signature scan remains a sign-off, never a photograph of the installed site.
  const photos=candidates.filter(p=>!documentIds.has(p.id)&&imageTypes.has(byId.get(p.id).media_type)&&actualImage(byId.get(p.id).media_type,byId.get(p.id).header));
@@ -90,6 +92,7 @@ async function historicalProjection(c:Client,jobKey:string,site:import('../opera
  for(const d of site.deliveries??[])add(d.signedDo,'Signed DO','signed-do',d.deliveryDate);
  const ids=[...new Set(typed.map(t=>t.id))];
  const files=ids.length?(await c.query('SELECT id,filename,media_type,sha256,created_at,created_by,substring(content from 1 for 4096) AS header FROM operations_board_files WHERE site_id=$1 AND id=ANY($2::uuid[])',[source.boardSiteId,ids])).rows:[];
+ for(const f of files)f.header=await storedHeader(c,'operations_board_files',f.id,f.header);
  const byId=new Map(files.map(f=>[f.id,f]));
  const documentIds=new Set(typed.filter(t=>t.purpose!=='qc-photo').map(t=>t.id));
  const evidence:OperationsClosureEvidence[]=typed.filter((t,n,all)=>{
@@ -110,6 +113,7 @@ export async function operationsClosureEvidenceFile(c:Client,jobKey:string,sourc
  const eligible=projected.evidence.some(e=>e.source.boardSiteId===source.boardSiteId&&e.id===source.fileId&&e.sha256===source.sha256&&e.source.date===source.date&&e.source.purpose===source.purpose);
  if(!eligible)throw new HttpError(404,'Operations evidence not found.');
  const row=(await c.query('SELECT filename,media_type,sha256,content,created_at,created_by FROM operations_board_files WHERE site_id=$1 AND id=$2',[source.boardSiteId,source.fileId])).rows[0];
- if(!row||createHash('sha256').update(row.content).digest('hex')!==source.sha256)throw new HttpError(404,'Operations evidence is unavailable or failed integrity verification.');
+ await withStoredContent(c,'operations_board_files',row,{id:source.fileId});
+ if(!row||!row.content||createHash('sha256').update(row.content).digest('hex')!==source.sha256)throw new HttpError(404,'Operations evidence is unavailable or failed integrity verification.');
  return row as {filename:string;media_type:string;sha256:string;content:Buffer;created_at:Date;created_by:string};
 }

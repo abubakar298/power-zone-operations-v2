@@ -49,6 +49,7 @@ import { z } from "zod";
 import { Decimal } from "decimal.js";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import { surveySchema, surveyDraftSchema } from "../boq/schema.js";
 import {
   customerSurveyTemplates,
@@ -317,7 +318,8 @@ export class ProjectWorkflowRepository {
     this.requireRole(u,['Coordinator','Design','Accounts']);
     const file=(await this.pool.query('SELECT filename,mime,content,sha256 FROM framework_reference_attachments WHERE id=$1',[id])).rows[0];
     if(!file)throw new HttpError(404,'Reference attachment not found.');
-    if(createHash('sha256').update(file.content).digest('hex')!==file.sha256)throw new HttpError(409,'Reference attachment verification failed.');
+    await withStoredContent(this.pool,'framework_reference_attachments',file,{id});
+    if(!file.content||createHash('sha256').update(file.content).digest('hex')!==file.sha256)throw new HttpError(409,'Reference attachment verification failed.');
     return file;
   }
   async decorate(
@@ -3556,19 +3558,33 @@ export class ProjectWorkflowRepository {
               : "Up to 10 site pictures may be attached.",
           );
       }
-      const saved =
-        (
-          await c.query(
-            "INSERT INTO project_workflow_files(id,record_id,kind,filename,mime,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(record_id,kind,sha256) DO NOTHING RETURNING id",
-            [randomUUID(), id, v.kind, v.filename, v.mime, sha, content, actor],
-          )
-        ).rows[0] ??
-        (
-          await c.query(
-            "SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3",
-            [id, v.kind, sha],
-          )
-        ).rows[0];
+      // The same file of the same kind on a record is kept once, so only a new file is uploaded.
+      const known = (
+        await c.query(
+          "SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3",
+          [id, v.kind, sha],
+        )
+      ).rows[0];
+      let saved = known;
+      if (!known) {
+        const fileId = randomUUID();
+        const stored = await storeUpload("project_workflow_files", "content", fileId, content, { media: v.mime, name: v.filename });
+        saved =
+          (
+            await c.query(
+              "INSERT INTO project_workflow_files(id,record_id,kind,filename,mime,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(record_id,kind,sha256) DO NOTHING RETURNING id",
+              [fileId, id, v.kind, v.filename, v.mime, sha, stored.content, actor],
+            )
+          ).rows[0];
+        if (saved) await stored.record(c);
+        else
+          saved = (
+            await c.query(
+              "SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3",
+              [id, v.kind, sha],
+            )
+          ).rows[0];
+      }
       if ((r.data.removedRequestFileIds ?? []).includes(saved.id))
         await c.query("UPDATE project_workflow_records SET data=jsonb_set(data,'{removedRequestFileIds}',$2::jsonb),updated_at=now() WHERE id=$1", [id, JSON.stringify(r.data.removedRequestFileIds.filter((fileId: string) => fileId !== saved.id))]);
       await c.query("INSERT INTO audit_log(user_id,action) VALUES($1,$2)", [
@@ -3610,7 +3626,7 @@ export class ProjectWorkflowRepository {
       )
     ).rows[0];
     if (!f) throw new HttpError(404, "Attachment not found.");
-    return f;
+    return withStoredContent(this.pool, "project_workflow_files", f, { id: f.id });
   }
   async approvedPanelQuantity(r:any,c:Pool|PoolClient=this.pool){
     if(!r.data.reviewDocumentId)return r.data.surveyInputs?.panelQty;

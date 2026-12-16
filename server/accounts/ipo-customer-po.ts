@@ -1,5 +1,6 @@
 import type {Pool} from 'pg';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {correctedPoNumber,poCorrectionColumn} from '../orders/corrected-po.js';
 import {approvalTypes,type AccountsCustomerPo,type ApprovalType,type CustomerDocumentType} from '../../shared/accounts-customer-po.js';
 
@@ -82,5 +83,6 @@ export async function ipoCustomerPoFile(pool: Pool, ipoId: string) {
     ? (await pool.query('SELECT filename,mime,content FROM customer_po_documents WHERE id=$1', [source.fileId])).rows[0]
     : (await pool.query('SELECT filename,mime,content FROM project_workflow_files WHERE id=$1 AND record_id=$2', [source.fileId, source.recordId])).rows[0];
   if (!file) throw new HttpError(404, 'The customer document file was not found.');
+  await withStoredContent(pool, source.kind === 'order' ? 'customer_po_documents' : 'project_workflow_files', file, {id: source.fileId});
   return file as {filename: string; mime: string; content: Buffer};
 }

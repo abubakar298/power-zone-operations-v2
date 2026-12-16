@@ -1,3 +1,4 @@
+import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {randomUUID} from 'node:crypto';import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {resolve,join} from 'node:path';import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {z} from 'zod';import {jsPDF} from 'jspdf';import {autoTable} from 'jspdf-autotable';import {transaction} from '../db/transaction.js';import {fingerprint} from '../boq/repository.js';import {HttpError} from '../http/errors.js';
 const execute=promisify(execFile);
 const keys=['gensetKva','loadShedding','roofSpace','phase','runningLoad','connectedLoad','wapda','atm','acQty','internalWiring','roofType','property','mainDb','obstacles','itSpace','wifi','recommendation','clientRemarks'];
@@ -70,7 +71,9 @@ export async function savePackage(repo:any,actor:string,raw:unknown){
    records.push(r);
   }
   const packageId=randomUUID(),status=input.submit?'Submitted for Management':'Saved for combining';
-  await c.query('INSERT INTO ubl_survey_review_packages(id,request_key,created_by,status,snapshot,xlsx,report_pdf) VALUES($1,$2,$3,$4,$5,$6,$7)',[packageId,input.requestKey,actor,status,snapshot,xlsx,pdf]);
+  const storedXlsx=xlsx?await storeUpload('ubl_survey_review_packages','xlsx',packageId,xlsx):undefined,storedPdf=pdf?await storeUpload('ubl_survey_review_packages','report_pdf',packageId,pdf):undefined;
+  await c.query('INSERT INTO ubl_survey_review_packages(id,request_key,created_by,status,snapshot,xlsx,report_pdf) VALUES($1,$2,$3,$4,$5,$6,$7)',[packageId,input.requestKey,actor,status,snapshot,storedXlsx?storedXlsx.content:xlsx,storedPdf?storedPdf.content:pdf]);
+  await storedXlsx?.record(c);await storedPdf?.record(c);
   for(const r of records){
    const data={...r.data,ublSurveyPackageId:packageId,ublSurveyPackageStatus:status,surveySubmissionGroupId:input.submit?null:group.id};
    const stage=input.submit?'management_review':r.stage;
@@ -82,4 +85,4 @@ export async function savePackage(repo:any,actor:string,raw:unknown){
   return{id:packageId,status,siteCount:sites.length,groupId:group?.id};
  });
 }
-export async function packageFile(repo:any,actor:string,id:string,kind:string){const user=await repo.user(actor);repo.requireRole(user,['Coordinator']);const row=(await repo.pool.query('SELECT * FROM ubl_survey_review_packages WHERE id=$1',[id])).rows[0];if(!row||row.created_by!==actor&&!['Admin','Management'].includes(user.role))throw new HttpError(404,'Package not found.');if(kind==='xlsx')return{content:row.xlsx??await exportExcel(row.snapshot),mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name:'UBL-Survey-Review.xlsx'};return{content:row.report_pdf??exportSummary(row.snapshot),mime:'application/pdf',name:'UBL-Survey-Summary.pdf'};}
+export async function packageFile(repo:any,actor:string,id:string,kind:string){const user=await repo.user(actor);repo.requireRole(user,['Coordinator']);const row=(await repo.pool.query('SELECT * FROM ubl_survey_review_packages WHERE id=$1',[id])).rows[0];if(!row||row.created_by!==actor&&!['Admin','Management'].includes(user.role))throw new HttpError(404,'Package not found.');await withStoredContent(repo.pool,'ubl_survey_review_packages',row,{id:row.id,column:kind==='xlsx'?'xlsx':'report_pdf'});if(kind==='xlsx')return{content:row.xlsx??await exportExcel(row.snapshot),mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name:'UBL-Survey-Review.xlsx'};return{content:row.report_pdf??exportSummary(row.snapshot),mime:'application/pdf',name:'UBL-Survey-Summary.pdf'};}

@@ -16,6 +16,7 @@ import {z} from 'zod';
 import {Decimal} from 'decimal.js';
 import {transaction} from '../db/transaction.js';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {MaterialDraftRepository} from './material-drafts.js';
 import {reconcileMaterialDispatch,materialSiteDocuments,type MaterialDispatch} from './material-dispatch.js';
 import {materialDocumentPolicy} from '../../shared/material-documents.js';
@@ -70,11 +71,11 @@ export class MaterialUsageRepository{
  }
  async qcEvidence(actor:string,boardId:string,fileId:string){
   await requireQcMaterialSite(actor,boardId,this.pool);
-  let file=(await this.pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE site_id=$1 AND id=$2',[boardId,fileId])).rows[0];
+  let file=(await this.pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE site_id=$1 AND id=$2',[boardId,fileId])).rows[0],table='operations_board_files';
   if(!file){const linked=(await this.pool.query(`SELECT 1 FROM inventory_material_site_usage_versions u JOIN LATERAL(SELECT snapshot FROM inventory_material_draft_versions WHERE draft_id=u.draft_id ORDER BY version DESC LIMIT 1)d ON true WHERE (u.snapshot->>'customerEvidenceId'=$2 OR u.snapshot->>'internalEvidenceId'=$2) AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'sites') s WHERE s->>'registeredSiteId'=$1 AND s->>'siteId'=u.site_id::text) LIMIT 1`,[boardId,fileId])).rowCount;
-   if(linked)file=(await this.pool.query('SELECT original_name filename,media_type,content FROM inventory_material_evidence WHERE id=$1',[fileId])).rows[0];
+   if(linked){file=(await this.pool.query('SELECT original_name filename,media_type,content FROM inventory_material_evidence WHERE id=$1',[fileId])).rows[0];table='inventory_material_evidence';}
   }
-  if(!file)throw new HttpError(404,'This evidence is not linked to your site.');await this.pool.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'inventory.qc.evidence:'+fileId]);return file;
+  if(!file)throw new HttpError(404,'This evidence is not linked to your site.');await withStoredContent(this.pool,table,file,{id:fileId});await this.pool.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'inventory.qc.evidence:'+fileId]);return file;
  }
  async qcSite(actor:string,boardId:string){
   const board=await requireQcMaterialSite(actor,boardId,this.pool);

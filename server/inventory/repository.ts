@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
+import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import {
   reconcile,
   validateSubmission,
@@ -383,10 +384,12 @@ export class InventoryRepository {
       if (role === "Operations" && latest?.stage !== "IRR Received")
         throw new HttpError(403, "Inventory is already reviewing this report.");
       const uuid = randomUUID();
+      const stored = await storeUpload("inventory_report_files", "content", uuid, content, { media: mime, name: filename });
       await c.query(
         "INSERT INTO inventory_report_files(id,report_id,filename,media_type,content,created_by) VALUES($1,$2,$3,$4,$5,$6)",
-        [uuid, id, filename, mime, content, actor],
+        [uuid, id, filename, mime, stored.content, actor],
       );
+      await stored.record(c);
       return { id: uuid };
     });
   }
@@ -399,6 +402,6 @@ export class InventoryRepository {
       )
     ).rows[0];
     if (!file) throw new HttpError(404, "Attachment not found.");
-    return file;
+    return withStoredContent(this.pool, "inventory_report_files", file, { id });
   }
 }

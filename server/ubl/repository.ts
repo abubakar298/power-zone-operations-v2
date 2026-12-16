@@ -8,6 +8,7 @@ import {MastersRepository} from '../masters/repository.js';
 import {fingerprint} from '../boq/repository.js';
 import {transaction} from '../db/transaction.js';
 import {HttpError} from '../http/errors.js';
+import {withStoredContent} from '../documents/stored-content.js';
 import {canSeeBessCost} from '../http/cost-visibility.js';
 import {ublBudget,type UblConfiguration} from './engine.js';
 
@@ -83,6 +84,6 @@ export class UblRepository {
  async source(actor:string,id:string){
   await this.role(actor);
   const row=(await this.pool.query('SELECT filename,sha256,content FROM ubl_source_documents WHERE configuration_id=$1',[id])).rows[0];
-  if(!row)throw new HttpError(404,'Source proposal not found.');return row;
+  if(!row)throw new HttpError(404,'Source proposal not found.');return withStoredContent(this.pool,'ubl_source_documents',row,{id});
  }
 }

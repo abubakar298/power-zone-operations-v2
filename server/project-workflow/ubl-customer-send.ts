@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {transaction} from '../db/transaction.js';
 import {HttpError} from '../http/errors.js';
+import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {fingerprint} from '../boq/repository.js';
 async function packageRecord(repo:any,actor:string,id:string,c=repo.pool){
  const u=await repo.user(actor,c);if(!['Admin','Management','Coordinator'].includes(u.role))throw new HttpError(403,'Management or responsible Coordination access required.');
@@ -50,9 +51,10 @@ export async function sendPackageToCustomer(repo:any,actor:string,id:string,raw:
   const records=[];for(const recordId of expected){const {r}=await repo.record(actor,recordId,c,true);if(!['management_review','approved_dispatch'].includes(r.stage)||r.data.ublSurveyPackageId!==id||r.version!==v.versions.find(x=>x.id===r.id)?.version)throw new HttpError(409,'A site changed. Refresh before sending.');records.push(r);}
   const first=records.find(r=>r.id===pkg.snapshot.sites[0].recordId);
   const evidence=(await c.query("SELECT * FROM project_workflow_files WHERE record_id=$1 AND kind='Recommendation sending evidence' ORDER BY created_at",[first.id])).rows.filter((f:any)=>!(first.data.removedSendingFileIds??[]).includes(f.id));if(!evidence.length)throw new HttpError(422,'Attach customer sending evidence before submitting.');
+  for(const f of evidence)await withStoredContent(c,'project_workflow_files',f,{id:f.id});
   for(const [index,r] of records.entries()){
    if(!r.data.recommendationId)throw new HttpError(422,'A site has no verified recommendation.');
-   const fileIds=[];for(const f of evidence){const saved=(await c.query("INSERT INTO project_workflow_files(id,record_id,kind,filename,mime,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(record_id,kind,sha256) DO NOTHING RETURNING id",[randomUUID(),r.id,f.kind,f.filename,f.mime,f.sha256,f.content,actor])).rows[0]??(await c.query('SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3',[r.id,f.kind,f.sha256])).rows[0];fileIds.push(saved.id);}
+   const fileIds=[];for(const f of evidence){let saved=(await c.query('SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3',[r.id,f.kind,f.sha256])).rows[0];if(!saved){const fileId=randomUUID(),stored=await storeUpload('project_workflow_files','content',fileId,f.content,{media:f.mime,name:f.filename});saved=(await c.query("INSERT INTO project_workflow_files(id,record_id,kind,filename,mime,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(record_id,kind,sha256) DO NOTHING RETURNING id",[fileId,r.id,f.kind,f.filename,f.mime,f.sha256,stored.content,actor])).rows[0];if(saved)await stored.record(c);else saved=(await c.query('SELECT id FROM project_workflow_files WHERE record_id=$1 AND kind=$2 AND sha256=$3',[r.id,f.kind,f.sha256])).rows[0];}fileIds.push(saved.id);}
    const data={...r.data,ublSurveyPackageStatus:'Sent to Customer',ublManagementDecision:{packageId:id,decision:'Approved',notes:v.notes,actor,at:new Date().toISOString()},dispatchVia:'Customer',recipient:v.recipient,salesSendConfirmed:true,dispatchedAt:new Date().toISOString(),customerSendingEvidenceIds:fileIds};
    await repo.document(c,r,actor,'Recommendation dispatch',{packageId:id,recommendationId:r.data.recommendationId,via:'Customer',recipient:v.recipient,evidenceIds:fileIds,customerSent:true,notes:v.notes});
    await c.query("UPDATE project_workflow_records SET stage='customer_tracking',data=$2,version=version+1,updated_at=now() WHERE id=$1",[r.id,data]);

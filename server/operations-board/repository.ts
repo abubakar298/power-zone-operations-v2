@@ -21,6 +21,7 @@ import {batchStopChange,batchStopChangeHistory,cancelledDeliveryDosNote,issuedDo
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {HttpError} from '../http/errors.js';
+import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {transaction} from '../db/transaction.js';
 import {installationDocumentsAtKarachi} from './batch-documents.js';
 import {projectOriginals} from '../accounts/site-evidence.js';
@@ -151,8 +152,12 @@ export class OperationsBoardRepository{
   return transaction(this.pool,async c=>{
    await lockActiveActor(c,actor);
    const freshAccess=await this.access(actor,c),fresh=await this.current(c,id,true);this.scope(freshAccess,fresh.snapshot);
-   const row=(await c.query('INSERT INTO operations_board_files(id,site_id,filename,media_type,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(site_id,sha256) DO NOTHING RETURNING id,filename AS name,media_type AS "mediaType",sha256',[randomUUID(),id,filename,v.mediaType,sha,content,actor])).rows[0];
-   if(row){await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'operations.board.upload:'+row.id]);return row;}
+   // The same file on the same site is kept once, so only a new file is uploaded.
+   const known=(await c.query('SELECT id,filename AS name,media_type AS "mediaType",sha256 FROM operations_board_files WHERE site_id=$1 AND sha256=$2',[id,sha])).rows[0];
+   if(known)return known;
+   const fileId=randomUUID(),stored=await storeUpload('operations_board_files','content',fileId,content,{media:v.mediaType,name:filename});
+   const row=(await c.query('INSERT INTO operations_board_files(id,site_id,filename,media_type,sha256,content,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(site_id,sha256) DO NOTHING RETURNING id,filename AS name,media_type AS "mediaType",sha256',[fileId,id,filename,v.mediaType,sha,stored.content,actor])).rows[0];
+   if(row){await stored.record(c);await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'operations.board.upload:'+row.id]);return row;}
    return (await c.query('SELECT id,filename AS name,media_type AS "mediaType",sha256 FROM operations_board_files WHERE site_id=$1 AND sha256=$2',[id,sha])).rows[0];
   });
  }
@@ -162,8 +167,10 @@ export class OperationsBoardRepository{
    const linked=site.snapshot.inventoryReceiving?.evidenceId===fileId||(site.snapshot.documents??[]).some((d:any)=>(d.evidence??[]).some((f:any)=>f.id===fileId));
    if(!linked)throw new HttpError(404,'Document file not found.');
   }
-  const file=(await this.pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE site_id=$1 AND id=$2',[id,fileId])).rows[0]??(site.snapshot.inventoryReceiving?.evidenceId===fileId?(await this.pool.query('SELECT original_name AS filename,media_type,content FROM inventory_material_evidence WHERE id=$1',[fileId])).rows[0]:undefined);
+  const boardFile=(await this.pool.query('SELECT filename,media_type,content FROM operations_board_files WHERE site_id=$1 AND id=$2',[id,fileId])).rows[0];
+  const file=boardFile??(site.snapshot.inventoryReceiving?.evidenceId===fileId?(await this.pool.query('SELECT original_name AS filename,media_type,content FROM inventory_material_evidence WHERE id=$1',[fileId])).rows[0]:undefined);
   if(!file)throw new HttpError(404,'Document file not found.');
+  await withStoredContent(this.pool,boardFile?'operations_board_files':'inventory_material_evidence',file,{id:fileId});
   await this.pool.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'operations.board.download:'+fileId]);
   return {...file,downloadContext:await boardFileDownloadContext(this.pool,site.snapshot,fileId)};
  }
