@@ -24,6 +24,8 @@ const input = z.object({
   discount: z.string().regex(/^\d{1,14}(\.\d{1,2})?$/).default("0"),
   taxRate: z.string().regex(/^\d{1,2}(\.\d{1,4})?$/),
   presentation: z.enum(["Inclusive", "Separate"]),
+  /** Show the cabinet at its discounted price, with no discount lines (owner approval, 16 December 2026). */
+  includeDiscountInSellingPrice: z.boolean().optional(),
 }).strict();
 export type CniPriceInput = z.input<typeof input>;
 export function priceCni(raw: unknown, saved?: CniSavedPrice) {
@@ -47,6 +49,7 @@ export function priceCni(raw: unknown, saved?: CniSavedPrice) {
     beforeTax: beforeTax.toFixed(2), tax: tax.toFixed(2), taxRate: rate.toString(),
     saleType:value.saleType,cashGstTreatment:value.cashGstTreatment,profitNote:retainedGst(value)?CASH_PROFIT_NOTE:undefined,
     presentation: cashDeal(value)?"Inclusive":value.presentation, requiresDiscountApproval: discount.greaterThan(0),
+    ...(value.includeDiscountInSellingPrice ? { includeDiscountInSellingPrice: true as const } : {}),
   });
 }
 /** Do not serialize hidden tax lines in the inclusive customer document. */

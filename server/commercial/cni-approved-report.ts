@@ -84,10 +84,12 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
   block.forEach((line,index)=>text(56,y-28-index*14,line,12,"#FFFFFF",true));
   if(!offset)text(540,y-28,`${qty} ${qty===1?"CABINET":"CABINETS"}`,11,"#FFFFFF",true,"right");
  }
- const offer=s.pricing.displayedOffer??s.pricing.standardPayable;
- const rows:Array<[string,string]>=[["Standard unit offer price",`PKR ${money(new Decimal(offer).div(qty).toFixed(2))}`],["Quantity",`${qty} ${qty===1?"cabinet":"cabinets"}`],["Offer before discounts",`PKR ${money(offer)}`]];
- if(s.pricing.standardDiscount)rows.push(["Management-approved discount",`PKR ${money(s.pricing.standardDiscount)}`]);
- if(new Decimal(s.pricing.discount).gt(0))rows.push(["Special discount",`PKR ${money(s.pricing.discount)}`]);
+ // "Add discount to selling price" shows the cabinet at its discounted price with no discount lines (16 December 2026, Abu Bakar approved).
+ const folded=s.pricing.includeDiscountInSellingPrice===true;
+ const offer=folded?s.pricing.payable:s.pricing.displayedOffer??s.pricing.standardPayable;
+ const rows:Array<[string,string]>=[[folded?"Unit offer price":"Standard unit offer price",`PKR ${money(new Decimal(offer).div(qty).toFixed(2))}`],["Quantity",`${qty} ${qty===1?"cabinet":"cabinets"}`],[folded?"Offer price":"Offer before discounts",`PKR ${money(offer)}`]];
+ if(s.pricing.standardDiscount&&!folded)rows.push(["Management-approved discount",`PKR ${money(s.pricing.standardDiscount)}`]);
+ if(new Decimal(s.pricing.discount).gt(0)&&!folded)rows.push(["Special discount",`PKR ${money(s.pricing.discount)}`]);
  // An additional costing item is added on top of the cabinet price (15 December 2026, Abu Bakar approved).
  const totals=cniTotals(s),extra=s.additionalItem;
  if(extra){const label=fit(`Additional item: ${extra.description} (${extra.qty} ${extra.unit})`.replace(/[^\x20-\x7e]/g,""),330,11);rows.push([label.length>1?`${label[0].replace(/\s+\S*$/,"")}...`:label[0],`PKR ${money(s.pricing.presentation==="Separate"?extra.beforeTax:extra.payable)}`]);}

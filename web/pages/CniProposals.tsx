@@ -63,6 +63,7 @@ export function CniProposals({
   // Additional costing item on top of the cabinet price (owner request, 15 December 2026).
   const [extra, setExtra] = useState<CniAdditionalInput>();
   const loadExtra = (s: any) => setExtra(s.additionalItem ? { itemId: s.additionalItem.itemId ?? "", description: s.additionalItem.description, specification: s.additionalItem.specification ?? "", qty: s.additionalItem.qty, unit: s.additionalItem.unit, unitPrice: s.additionalItem.unitPrice, taxRate: s.additionalItem.taxRate } : undefined);
+  const [includeDiscount, setIncludeDiscount] = useState(false);
   const [saleType,setSaleType]=useState<"Tax Deal"|"Cash Deal">("Tax Deal"),[cashGstTreatment,setCashGstTreatment]=useState<"Included in selling price"|"No GST added">("No GST added");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -87,6 +88,7 @@ export function CniProposals({
       quantity: Number(quantity),
       discount: discount || "0",
       presentation,
+      includeDiscountInSellingPrice: includeDiscount || undefined,
       taxRate: cniPolicy.taxRate,
     });
   } catch {}
@@ -107,6 +109,7 @@ export function CniProposals({
     setSiteCode(snapshot.siteCode ?? "");
     setQuantity(String(snapshot.pricing.quantity));
     setSaleType(snapshot.pricing.saleType ?? "Tax Deal");
+    setIncludeDiscount(snapshot.pricing.includeDiscountInSellingPrice === true);
     setCashGstTreatment(snapshot.pricing.cashGstTreatment ?? "No GST added");
     setPresentation(snapshot.pricing.presentation);
     loadExtra(snapshot);
@@ -139,6 +142,7 @@ export function CniProposals({
     setSiteCode("");
     setQuantity("1");
     setDiscount("0");
+    setIncludeDiscount(false);
     setExtra(undefined);
     setDetail(undefined);
     setSaved(undefined);
@@ -206,6 +210,7 @@ export function CniProposals({
       quantity: Number(quantity),
                   presentation,
                   discount: discount || "0",
+                  ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
                   ...(extra ? { additionalItem: { ...extra, itemId: extra.itemId?.trim() || undefined } } : {}),
                   ...(editing
                     ? {
@@ -366,6 +371,19 @@ export function CniProposals({
                   Any discount needs Management approval. Minimum final price:
                   PKR 15,500,000 per cabinet.
                 </small>
+              </label>
+              <label className="grid-checkbox">
+                <input
+                  type="checkbox"
+                  checked={includeDiscount}
+                  onChange={(e) => { setIncludeDiscount(e.target.checked); setDirty(true); }}
+                  disabled={busy}
+                />
+                <span>
+                  Add discount to selling price
+                  <br />
+                  <small>Show the cabinet at its discounted price. The PDF has no discount lines; the final payable is unchanged.</small>
+                </span>
               </label>
             </div>
           </fieldset>
@@ -685,7 +703,7 @@ export function CniProposals({
               setSiteName(s.siteName);
               setSiteCode(s.siteCode ?? "");
               setQuantity(String(s.pricing.quantity));
-              setSaleType(s.pricing.saleType ?? "Tax Deal");setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
+              setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
               setPresentation(s.pricing.presentation);
               loadExtra(s);
               setDiscount(

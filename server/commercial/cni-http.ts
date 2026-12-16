@@ -36,6 +36,7 @@ const schema = z
     saleType:z.enum(["Tax Deal","Cash Deal"]).optional(),
     cashGstTreatment:z.enum(["Included in selling price","No GST added"]).optional(),
     presentation: z.enum(["Inclusive", "Separate"]),
+    includeDiscountInSellingPrice: z.boolean().optional(),
     discount: z
       .string()
       .regex(/^\d{1,14}(\.\d{1,2})?$/)
@@ -118,6 +119,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         quantity: v.quantity,
         discount: v.discount,
         presentation: v.presentation,
+        includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
         taxRate: cniPolicy.taxRate,
       });
     } catch (e) {
@@ -443,6 +445,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
               saleType:prior.snapshot.pricing.saleType,cashGstTreatment:prior.snapshot.pricing.cashGstTreatment,
               quantity: prior.snapshot.pricing.quantity,
               presentation: prior.snapshot.pricing.presentation,
+              includeDiscountInSellingPrice: prior.snapshot.pricing.includeDiscountInSellingPrice,
               taxRate: prior.snapshot.pricing.taxRate,
               discount: v.recommendedDiscount,
             }, savedCniPrice(prior.snapshot.pricing)),
