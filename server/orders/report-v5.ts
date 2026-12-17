@@ -18,8 +18,8 @@ const clean = (s: unknown) =>
     .replace(/[^\n\x20-\x7e\xa0-\xff]/g, "");
 const money = (s: string) =>
   Number(s).toLocaleString("en-PK", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   });
 export function buildIpoPdf(s: any, number?: string, division = s.peachtree, options:{includePt?:boolean}={}) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });

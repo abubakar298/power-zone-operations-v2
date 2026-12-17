@@ -1,16 +1,16 @@
 {
-  "version": 4,
+  "version": 5,
   "documentLayoutVersion": 5,
   "bessPolicy": "ubl-bess-approved-proportional-v1",
-  "fingerprint": "d38360cad84e18ad37c8cf701bbfce998297cb8b25c52549e7eb7f3ae9164107",
+  "fingerprint": "b50502fe1585f01fe8881c73da5f18bfa649f09d08e8fd0e858cccebb9819df3",
   "files": {
-    "server/orders/report-v4.ts": "381d4eafbec4a3d60473449d9412b04fd2750a65cc65b7b7bfc75a0a5e537df1",
-    "server/orders/report-v5.ts": "b980b4c95089f6a67a3296164657b267e4baa8fb4e980db57e74db755d2a3881",
-    "server/orders/peachtree-report-v4.ts": "720a5f7e287d4487fa878aad9a941ea979158d02b438d86598feca232bb8a460",
+    "server/orders/report-v4.ts": "7f8fad0cfaaf9933158e40488879de2e222827771b94c25aeee10706afc3baa2",
+    "server/orders/report-v5.ts": "4beba3b9c02ca4ef6d100e8bed18a3fb4b1cb13626ffe02260fc7ac136e33e4c",
+    "server/orders/peachtree-report-v4.ts": "88b0542fe2589b8c3b1e488d333f1810ec99c40f557e8d2f49a39adcbb5ad2b1",
     "server/orders/document-renderers.ts": "e3b240640737f5ec609bbfd91c047d5f9060edd227688867533b9cf247c98564",
-    "server/orders/report-ubl-bess.ts": "f03ccf8507f2dc7ac1d0e4e5999ef49d013efc13054d2bfd3c26f58b4e8c818a",
-    "server/orders/peachtree-report-ubl-bess.ts": "3fcbc1e047762b1961f8f69ac86ee8d937eeaf317f8d1582535790270af6e6bc"
+    "server/orders/report-ubl-bess.ts": "7b5665b3070d18a1f49ea27682e7e972a8544d15b1df6fee3ae2164c869e25c8",
+    "server/orders/peachtree-report-ubl-bess.ts": "da5cd72ad107818972a5dffacd153a499dfb1daa2971f9ddc094c7ad28b35fff"
   },
-  "previousVersionManifest": "data/finalized-ipo-pt-formats-v3.json",
-  "change": "Owner (Abu Bakar) approved on 20 Nov 2026 a Salesperson row on the IPO page for new IPOs: layout v5 (server/orders/report-v5.ts = v4 plus that row). Issued IPOs keep their saved layout version and renderer (v4 and older are unchanged)."
+  "previousVersionManifest": "data/finalized-ipo-pt-formats-v4.json",
+  "change": "Approved by Abu Bakar, relayed by the user on 17 December 2026 (urgent): IPO and Peachtree PDFs print amounts rounded to whole rupees, without \".00\", including IPOs issued earlier (user decision). Layout versions and saved IPO data are unchanged. The previous manifest remains archived as v4."
 }

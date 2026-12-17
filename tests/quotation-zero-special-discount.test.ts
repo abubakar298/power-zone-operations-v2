@@ -14,7 +14,7 @@ test('quotation PDFs omit zero special discount across formats and preserve posi
   const snapshot:any={customer:{name:'PDF display test'},input:{quotedDate:'2026-10-15',proposedBy:'Atif',validity:'7 Days'},subject:'Solar solution',siteName:'Test site',siteCode:'0001',solutionId:'TEST',boqNumber:'TEST-BOQ',presentation,lines:[],notes:[],terms:[],discountAuthorization:{preapprovedBeforeTax:'5000',requestedBeforeTax:requested},footer:[{label:included?'Total':'Subtotal Before Tax',amount:'100000'},{label:'Special Discount',amount:requested},{label:'Net Total',amount:String(100000-Number(requested))}]};
   const original=JSON.stringify(snapshot),text=await pdfText(buildQuotationPdf(snapshot,'TEST-R1'));
   assert.equal(text.includes('Management Special Discount'),Number(requested)>5000);
-  assert.match(text,/Approved Discount/);assert.ok(text.includes((100000-Number(requested)).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2})));
+  assert.match(text,/Approved Discount/);assert.ok(text.includes((100000-Number(requested)).toLocaleString('en-PK',{minimumFractionDigits:0,maximumFractionDigits:0})));
   assert.equal(JSON.stringify(snapshot),original);
   if(requested==='0')assert.doesNotMatch(await pdfText(buildQuotationComparisonPdf([{snapshot,label:presentation}],'TEST-R1')),/Management Special Discount/);
  }

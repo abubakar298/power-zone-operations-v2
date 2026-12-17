@@ -4,7 +4,7 @@ import {drawReportLogo,drawReportFooter,reportBottomMargin} from '../reports/bra
 
 import type {ublIpoSample} from './ipo-sample.js';
 import {Decimal} from 'decimal.js';
-const money=(v:string)=>new Decimal(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const money=(v:string)=>new Decimal(v).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,',');
 const right=(v:string)=>({content:money(v),styles:{halign:'right' as const}});
 export function ublIpoSamplePdf(s:ReturnType<typeof ublIpoSample>, kind:'ipo'|'pt'|'pack'='pack'){
  const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});

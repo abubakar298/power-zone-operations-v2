@@ -20,7 +20,7 @@ import { ActionDonePanel } from "../components/ActionDonePanel.js";
 import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
-import { priceCni, cniPolicy } from "../../server/commercial/cni-policy.js";
+import { priceCni, cniPolicy, CNI_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
 import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
 import { displayDate } from "../../server/display/dates.js";
 export function CniProposals({
@@ -70,6 +70,9 @@ export function CniProposals({
   const [draftPdf, setDraftPdf] = useState<Blob>();
   const [previewing, setPreviewing] = useState(false);
   const [includeDiscount, setIncludeDiscount] = useState(false);
+  // CNI-4 (17 December 2026): the optional Management-approved discount and the breakup choice.
+  const [managementDiscount, setManagementDiscount] = useState(false);
+  const [breakup, setBreakup] = useState<"No Breakup" | "Full Breakup">("No Breakup");
   const [saleType,setSaleType]=useState<"Tax Deal"|"Cash Deal">("Tax Deal"),[cashGstTreatment,setCashGstTreatment]=useState<"Included in selling price"|"No GST added">("No GST added");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -87,7 +90,7 @@ export function CniProposals({
   useEffect(() => {
     load().catch((e) => setError(e.message));
   }, []);
-  let preview: ReturnType<typeof priceCni> | undefined;
+  let preview: ReturnType<typeof priceCni> | undefined, previewError = "";
   try {
     preview = priceCni({
       saleType,cashGstTreatment,
@@ -95,9 +98,11 @@ export function CniProposals({
       discount: discount || "0",
       presentation,
       includeDiscountInSellingPrice: includeDiscount || undefined,
+      addManagementDiscount: managementDiscount || undefined,
+      breakup,
       taxRate: cniPolicy.taxRate,
     });
-  } catch {}
+  } catch (e) { previewError = (e as Error).message; }
   const sentExtras = extras.map((x) => ({ ...x, itemId: x.itemId?.trim() || undefined }));
   let extraPreviews: ReturnType<typeof priceCniAdditional>[] = [], extraInvalid = false;
   try {
@@ -113,10 +118,12 @@ export function CniProposals({
     presentation,
     discount: discount || "0",
     ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
+    ...(managementDiscount ? { addManagementDiscount: true } : {}),
+    breakup,
     ...(sentExtras.length ? { additionalItems: sentExtras } : {}),
   });
   // Any change to the form hides an old preview, so the PDF shown always matches the form.
-  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, extras]);
+  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, managementDiscount, breakup, extras]);
   async function previewQuotation() {
     if (!preview || !customerId || extraInvalid) return;
     setPreviewing(true);
@@ -150,6 +157,8 @@ export function CniProposals({
     setQuantity(String(snapshot.pricing.quantity));
     setSaleType(snapshot.pricing.saleType ?? "Tax Deal");
     setIncludeDiscount(snapshot.pricing.includeDiscountInSellingPrice === true);
+    setManagementDiscount(snapshot.pricing.addManagementDiscount === true);
+    setBreakup(snapshot.pricing.breakup ?? "No Breakup");
     setCashGstTreatment(snapshot.pricing.cashGstTreatment ?? "No GST added");
     setPresentation(snapshot.pricing.presentation);
     loadExtra(snapshot);
@@ -390,6 +399,14 @@ export function CniProposals({
                 <small>The final payable stays the same in both formats.</small>
               </label>
               <label>
+                Breakup
+                <select value={breakup} onChange={(e) => { setBreakup(e.target.value as any); setDirty(true); }} disabled={busy}>
+                  <option value="No Breakup">No Breakup</option>
+                  <option value="Full Breakup">Full Breakup</option>
+                </select>
+                <small>Full Breakup lists the cabinet's parts with one price.</small>
+              </label>
+              <label>
                 Proposed special discount amount (PKR)
                 <input
                   type="number"
@@ -403,6 +420,19 @@ export function CniProposals({
                   Any discount needs Management approval. Minimum final price:
                   PKR 15,500,000 per cabinet.
                 </small>
+              </label>
+              <label className="grid-checkbox">
+                <input
+                  type="checkbox"
+                  checked={managementDiscount}
+                  onChange={(e) => { setManagementDiscount(e.target.checked); setDirty(true); }}
+                  disabled={busy}
+                />
+                <span>
+                  Add Management-approved discount to special discount
+                  <br />
+                  <small>PKR {money(cniPolicy.managementDiscountPerUnit)} per cabinet, shown inside the special discount.</small>
+                </span>
               </label>
               <label className="grid-checkbox">
                 <input
@@ -534,13 +564,15 @@ export function CniProposals({
           {preview ? (
             <div className="summary-grid">
               <div className="summary-card">
-                Offer before discounts
-                <strong>PKR {money(preview.displayedOffer)}</strong>
+                Cabinet price
+                <strong>PKR {money(preview.standardPayable)}</strong>
               </div>
-              <div className="summary-card">
-                Management-approved discount
-                <strong>PKR {money(preview.standardDiscount)}</strong>
-              </div>
+              {Number(preview.specialDiscount ?? preview.discount) > 0 && (
+                <div className="summary-card">
+                  Special discount
+                  <strong>PKR {money(preview.specialDiscount ?? preview.discount)}</strong>
+                </div>
+              )}
               {extraPreviews.length > 0 && (
                 <div className="summary-card">
                   {extraPreviews.length === 1 ? "Additional item" : `Additional items (${extraPreviews.length})`}
@@ -563,8 +595,7 @@ export function CniProposals({
             </div>
           ) : (
             <p role="alert">
-              Enter valid quantity and discount. The minimum price cannot be
-              breached.
+              {previewError === CNI_MINIMUM_MESSAGE ? previewError : "Enter valid quantity and discount. The minimum price cannot be breached."}
             </p>
           )}
           <div className="survey-actions">
@@ -743,7 +774,7 @@ export function CniProposals({
               setSiteName(s.siteName);
               setSiteCode(s.siteCode ?? "");
               setQuantity(String(s.pricing.quantity));
-              setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
+              setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setManagementDiscount(s.pricing.addManagementDiscount === true);setBreakup(s.pricing.breakup ?? "No Breakup");setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
               setPresentation(s.pricing.presentation);
               loadExtra(s);
               setDiscount(

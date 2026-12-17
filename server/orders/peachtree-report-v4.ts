@@ -8,8 +8,8 @@ import type { peachtreeDivision } from "./peachtree.js";
 import {ptDisplayRows} from './pt-detail.js';
 const money = (s: string) =>
   Number(s).toLocaleString("en-PK", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   });
 const text = (v: unknown) =>
   String(v ?? "")

@@ -1,23 +1,24 @@
 {
-  "version": 7,
-  "fingerprint": "6dcebf1366d6ffd84169390aeec72533396da945d94cf0608b19c68d7221a1ed",
+  "version": 8,
+  "fingerprint": "d206c9918e5cc4e266223a5df95c29ba4e13351ec623c2d7d49a5e2811500ecb",
   "files": {
-    "server/commercial/report.ts": "a473c0c0f92d4f0d3bafc6b12b1223a6e0485e447c4878b5e826f47ab94d19cd",
+    "server/commercial/report.ts": "b004d7e29d77d12da5e0ad62d96ddb6f0a8fef573924793521e13c21bf5e56db",
     "server/commercial/quotation-rows.ts": "ce0aeccd27e5775f37bdb398ff7c740d98c85ac7b2a7064b1fc6317bb527aeee",
-    "server/commercial/cni-report.ts": "3fd0bdcb628e73cabba15ef75e43c02acf31754ca16c0203cb79d427dd0db977",
-    "server/commercial/cni-approved-report.ts": "91eb90293f43000f3fa85d4f63976e36590f4421a18d264db8636474d48ba1ab",
+    "server/commercial/cni-report.ts": "ce80170e8783e30bb8e5b8f4b3b8c78df2552dc11278b12c742f96ee78a31942",
+    "server/commercial/cni-approved-report.ts": "4b8bdd59587ec58fcb6ed50bd13d4b8d65850d2937734b5cb0e9551a736926ec",
     "server/commercial/cni-assets.ts": "97dd4bbacc17164f3650046489ae5959c26fe21c951054ee37d4c4c5888fae96",
-    "server/orders/report.ts": "2ae60afb47881d1c969fa68a5140a5c7f5301113f571d8c6d5ce9aa62722ea47",
-    "server/orders/peachtree-report.ts": "3bf68fe4956c3f70c3dfc6a1a89792afc4b57d95b71b7e40a992fd30915a998b",
+    "server/orders/report.ts": "bb840a5b7be07f1d1795829d582d8e8d90f9deadd1742158a2209ae32b4dbb01",
+    "server/orders/peachtree-report.ts": "5dde4e24e9df9a9fed78fcfc4febcf26d66057048ac13619021e311ec432c04a",
     "server/orders/presentation.ts": "d7089e4ec3f27c6dab2dc6fcd6cb14b78408400e5a8322d322ce20302c548215",
     "server/orders/peachtree.ts": "350478ca7f72ad1bc0ec968362f63ab32c5105834c8271ae71a4e2316eb5eb06",
-    "server/ubl/ipo-sample-report.ts": "62efe2af49419cb91009e46f825101f72d73be63efdc5758983e63e867e35ff7",
+    "server/ubl/ipo-sample-report.ts": "8e1ba348a5adf31622d24b453fc001526dccd66715efaf000fd42bd6c0e20b3d",
     "server/ubl/ipo-sample.ts": "034239f4025d6608bd9662ae1b94ae322ca73d07ce82f112abb0f5b298603fa6",
     "server/boq/report.ts": "47c789953e813c8e2469ad77be5fe7a867e7caaf4560b4ffb5a7275fa9750ceb",
     "server/operations/report.ts": "b3be8c94b286970314a71afcda0b1b4c70d657c33f0bd300058394db3b8b8898",
     "server/reports/branding.ts": "15dc0b5aa21f55a893ca90abee7402d42dfa3f8a07e16e908cd3c24e53a7840a",
-    "server/reports/brand-assets.ts": "942554f9f269c7dfea745e6a835c5f24a2402f54287323b54fb452ce4f60c7e0"
+    "server/reports/brand-assets.ts": "942554f9f269c7dfea745e6a835c5f24a2402f54287323b54fb452ce4f60c7e0",
+    "server/commercial/cni-offer-table.ts": "318d4c213f874d61cad60254725793b10fb100a33c759951024378bfe224ba17"
   },
-  "previousVersionManifest": "data/finalized-document-formats-v6.json",
-  "change": "Requested by the user on 16 December 2026 (urgent C&I BESS changes for the Coordinator): a C&I BESS proposal may carry several additional items. Both C&I renderers list every additional item and add them all to the totals; proposals saved with one item or none render unchanged. The previous format manifest remains archived as v6."
+  "previousVersionManifest": "data/finalized-document-formats-v7.json",
+  "change": "Approved by Abu Bakar, relayed by the user on 17 December 2026 (urgent): (1) every PDF amount prints rounded to whole rupees, without \".00\", including documents issued earlier (user decision); (2) new C&I BESS proposals (pricing CNI-4) show the 16,500,000 standard price with no 5% \"Management-approved discount\" row, an optional 600,000 per cabinet Management-approved discount inside the Special Discount, and a BOQ-style commercial-offer table (No./Description/UOM/Qty/Amount, Subtotal Before Tax, Sales Tax, Special Discount, Net Total, Notes) with No Breakup or Full Breakup; proposals priced before CNI-4 keep their commercial page. The previous format manifest remains archived as v7."
 }

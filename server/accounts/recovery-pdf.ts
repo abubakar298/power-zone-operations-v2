@@ -4,7 +4,7 @@ import {logo} from '../reports/brand-assets.js';
 import type {recoveryReport} from '../../shared/recovery-report.js';
 type Report=ReturnType<typeof recoveryReport>;
 const text=(v:unknown)=>String(v??'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[^\x20-\x7e\n]/g,' ');
-const money=(v:string)=>Number(v).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=(v:string)=>Number(v).toLocaleString('en-PK',{minimumFractionDigits:0,maximumFractionDigits:0});
 export function recoveryPdf(report:Report){
  const pdf=new jsPDF({orientation:'landscape',format:'a4',compress:true});
  pdf.setProperties({title:'Submitted invoices - recovery follow-up',subject:'Outstanding submitted invoices',creator:'Power Zone'});

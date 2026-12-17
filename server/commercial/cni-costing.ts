@@ -13,11 +13,12 @@ export function reviewCni(pricing:ReturnType<typeof priceCni>,cost:CniCostSnapsh
  if(adjustment&&"targetMarkup" in adjustment){
   if(!/^\d{1,3}(\.\d{1,2})?$/.test(adjustment.targetMarkup))throw new Error("Enter a valid target markup percentage.");
   const required=budget.mul(new Decimal(adjustment.targetMarkup).div(100).plus(1)).mul(pricing.saleType === "Cash Deal"?1:new Decimal(pricing.taxRate).div(100).plus(1)).toDecimalPlaces(2,Decimal.ROUND_HALF_UP);
-  const reduction=new Decimal(pricing.standardPayable).minus(required);
+  // The Management-approved discount (CNI-4) is already part of the reduction; only the rest is typed.
+  const reduction=new Decimal(pricing.standardPayable).minus(required).minus(pricing.managementDiscount??"0");
   if(reduction.isNegative())throw new Error("Target markup exceeds the standard selling price.");
   discount=reduction.toFixed(2);
  }
- const proposed=priceCni({saleType:pricing.saleType,cashGstTreatment:pricing.cashGstTreatment,quantity:pricing.quantity,presentation:pricing.presentation,taxRate:pricing.taxRate,discount,includeDiscountInSellingPrice:pricing.includeDiscountInSellingPrice},savedCniPrice(pricing));
+ const proposed=priceCni({saleType:pricing.saleType,cashGstTreatment:pricing.cashGstTreatment,quantity:pricing.quantity,presentation:pricing.presentation,taxRate:pricing.taxRate,discount,includeDiscountInSellingPrice:pricing.includeDiscountInSellingPrice,addManagementDiscount:pricing.addManagementDiscount,breakup:pricing.breakup},savedCniPrice(pricing));
  const metrics=(p:ReturnType<typeof priceCni>)=>{
   const profit=new Decimal(p.beforeTax).minus(budget);
   return {profitNote:p.profitNote,cost:budget.toFixed(2),profit:profit.toFixed(2),beforeTax:p.beforeTax,tax:p.tax,payable:p.payable,discount:p.discount,markup:profit.div(budget).mul(100).toFixed(2)};

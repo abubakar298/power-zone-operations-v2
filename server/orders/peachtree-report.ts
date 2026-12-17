@@ -7,8 +7,8 @@ import { quotationTypeLabel } from "./sale-type.js";
 import type { peachtreeDivision } from "./peachtree.js";
 const money = (s: string) =>
   Number(s).toLocaleString("en-PK", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   });
 const text = (v: unknown) =>
   String(v ?? "")

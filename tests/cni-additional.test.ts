@@ -29,10 +29,10 @@ test('C&I additional item: price, totals and both PDF layouts',async()=>{
   const totals=cniTotals({pricing,additionalItem:tax});
   assert.equal(totals.payable,new Decimal(pricing.payable).add('236000').toFixed(2));
   assert.deepEqual(cniTotals({pricing}),{beforeTax:pricing.beforeTax,tax:pricing.tax,payable:pricing.payable});
-  const money=(v:string)=>new Intl.NumberFormat('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v));
+  const money=(v:string)=>new Intl.NumberFormat('en-PK',{minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(v));
   const modern=await pages(buildCniPdf({...snapshot,pricing,additionalItem:tax,pdfTemplate:'PHOTON-APPROVED-1'},'QT-1 (TEST-HQ)',false));
   const offer=modern.find(p=>/03 \/ COMMERCIAL OFFER/.test(p))!;
-  assert.match(offer,/Additional item: Cable trench and civil works \(2 JOB\)/);
+  assert.match(offer,/Cable trench and civil works\s+JOB\s+2/);
   assert.ok(offer.includes(money(totals.payable)),'Photon layout shows the combined total');
   assert.ok(offer.includes(money(presentation==='Separate'?'200000':'236000')));
   if(presentation==='Separate'){assert.ok(offer.includes(money(totals.beforeTax)));assert.ok(offer.includes(money(totals.tax)));}

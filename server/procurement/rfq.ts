@@ -338,7 +338,7 @@ export function buildApprovedPurchasePdf(request: Awaited<ReturnType<Procurement
     `Approved by ${request.decidedBy} on ${request.decidedAt ? longDay(toDay(request.decidedAt)) : "date not recorded"}`,
   ].flatMap(line => pdf.splitTextToSize(clean(line), 182));
   pdf.text(details, 14, 46);
-  const money = (value: string) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
+  const money = (value: string) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Number(value));
   autoTable(pdf, {
     startY: 51 + details.length * 4, theme: "grid", rowPageBreak: "avoid",
     margin: { left: 14, right: 14, bottom: reportBottomMargin },
