@@ -1,6 +1,6 @@
 {
-  "version": 8,
-  "fingerprint": "d206c9918e5cc4e266223a5df95c29ba4e13351ec623c2d7d49a5e2811500ecb",
+  "version": 9,
+  "fingerprint": "c038c34a83687fc1ab2bde8bc8deb23aae82512e1bb409331dc79ce3a759fa90",
   "files": {
     "server/commercial/report.ts": "b004d7e29d77d12da5e0ad62d96ddb6f0a8fef573924793521e13c21bf5e56db",
     "server/commercial/quotation-rows.ts": "ce0aeccd27e5775f37bdb398ff7c740d98c85ac7b2a7064b1fc6317bb527aeee",
@@ -17,8 +17,8 @@
     "server/operations/report.ts": "b3be8c94b286970314a71afcda0b1b4c70d657c33f0bd300058394db3b8b8898",
     "server/reports/branding.ts": "15dc0b5aa21f55a893ca90abee7402d42dfa3f8a07e16e908cd3c24e53a7840a",
     "server/reports/brand-assets.ts": "942554f9f269c7dfea745e6a835c5f24a2402f54287323b54fb452ce4f60c7e0",
-    "server/commercial/cni-offer-table.ts": "318d4c213f874d61cad60254725793b10fb100a33c759951024378bfe224ba17"
+    "server/commercial/cni-offer-table.ts": "c03f56003f87f9d8e4a5c44f5e2366dc5c073a7f990ffcb5748073032d241de0"
   },
-  "previousVersionManifest": "data/finalized-document-formats-v7.json",
-  "change": "Approved by Abu Bakar, relayed by the user on 17 December 2026 (urgent): (1) every PDF amount prints rounded to whole rupees, without \".00\", including documents issued earlier (user decision); (2) new C&I BESS proposals (pricing CNI-4) show the 16,500,000 standard price with no 5% \"Management-approved discount\" row, an optional 600,000 per cabinet Management-approved discount inside the Special Discount, and a BOQ-style commercial-offer table (No./Description/UOM/Qty/Amount, Subtotal Before Tax, Sales Tax, Special Discount, Net Total, Notes) with No Breakup or Full Breakup; proposals priced before CNI-4 keep their commercial page. The previous format manifest remains archived as v7."
+  "previousVersionManifest": "data/finalized-document-formats-v8.json",
+  "change": "Correction requested by the user on 17 December 2026 (urgent, follow-up to the v8 change approved by Abu Bakar): the C&I BESS (CNI-4) commercial-offer table prints the cabinet as one row with the detail line \"125 kW PCS / 261 kWh\" under its name, under both No Breakup and Full Breakup; the cabinet parts are no longer repeated there because the technical page already lists them. The previous format manifest remains archived as v8."
 }
