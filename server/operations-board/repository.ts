@@ -203,8 +203,11 @@ export class OperationsBoardRepository{
   const a=await this.access(actor);if(!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Batch planning belongs to the Operations lead.');
   const rows=(await this.pool.query('SELECT DISTINCT ON (batch_id) batch_id,version,snapshot FROM operations_board_batch_versions ORDER BY batch_id,version DESC')).rows;
   const current=(await this.pool.query(latest)).rows,sites=new Map(current.map(r=>[r.site_id,r]));
+  const stopSites=[...new Set(rows.flatMap(r=>(r.snapshot.stops??[]).map((s:any)=>String(s.siteId))))];
+  const received=new Map<string,Set<string>>();
+  if(stopSites.length)for(const r of (await this.pool.query('SELECT DISTINCT site_id,document_id FROM accounts_original_receipts WHERE site_id=ANY($1::text[])',[stopSites])).rows){if(!received.has(r.site_id))received.set(r.site_id,new Set());received.get(r.site_id)!.add(r.document_id);}
   return {batches:rows.filter(r=>!r.snapshot.deleted&&(['owner','head'].includes(a.kind)||a.teams.includes(r.snapshot.team))).map(r=>{
-   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:installationDocumentsAtKarachi(s.siteId,sites.get(s.siteId)?.snapshot)}));
+   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:installationDocumentsAtKarachi(s.siteId,sites.get(s.siteId)?.snapshot,received.get(s.siteId))}));
    return {...snapshot,version:r.version,stops,canEdit:stops.length===snapshot.stops.length};
   })};
  }
