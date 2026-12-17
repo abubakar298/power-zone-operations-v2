@@ -43,6 +43,8 @@ export const commandSchema=z.discriminatedUnion('action',[
  commandBase.extend({action:z.literal('resolve-blocker'),blockerId:z.string().min(1).max(200),resolution:z.string().trim().min(1).max(2000)}).strict(),
  // Customer cancelled the site: Operations head or Management only, with a required reason.
  // Proof (email, WhatsApp screenshot, letter) is required: files uploaded to this site first.
+ // QC recorded the completion by mistake (wrong documents): QC, Moaz or Management, with a required reason.
+ commandBase.extend({action:z.literal('undo-completion'),reason:z.string().trim().min(3,'Give the reason for undoing the completion.').max(2000)}).strict(),
  commandBase.extend({action:z.literal('cancel-site'),reason:z.string().trim().min(3,'Give the reason this site was cancelled.').max(2000),proofIds:z.array(z.uuid()).min(1,'Attach proof that the customer cancelled.').max(10).refine(v=>new Set(v).size===v.length,'Attach each proof file once.')}).strict(),
 ]);
 export type BoardCommand=z.infer<typeof commandSchema>;
