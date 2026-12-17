@@ -65,3 +65,21 @@ test("Target markup on a new 16.5M proposal",()=>{
  assert.equal(r.proposed.markup,"25.00");
  assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"30"}));
 });
+// CNI-4 (user, approved by Abu Bakar, 17 Dec 2026).
+test("CNI-4: no 5% gross-up, optional 600,000 per cabinet Management-approved discount, minimum message",()=>{
+ const plain=priceCni({quantity:2,taxRate:"18",presentation:"Separate"});
+ assert.equal(plain.policyVersion,"CNI-4-STANDARD-16.5M");
+ assert.equal(plain.displayedOffer,"33000000.00");assert.equal("standardDiscount" in plain,false);assert.equal(plain.breakup,"No Breakup");
+ const ticked=priceCni({quantity:2,discount:"100000",taxRate:"18",presentation:"Separate",addManagementDiscount:true,breakup:"Full Breakup"});
+ assert.deepEqual([ticked.managementDiscount,ticked.discount,ticked.specialDiscount,ticked.payable,ticked.breakup,ticked.addManagementDiscount],["1200000.00","100000.00","1300000.00","31700000.00","Full Breakup",true]);
+ assert.equal(ticked.requiresDiscountApproval,true);
+ assert.equal(priceCni({quantity:1,taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}).requiresDiscountApproval,false);
+ assert.equal(priceCni({quantity:1,discount:"400000",taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}).payable,"15500000.00");
+ assert.throws(()=>priceCni({quantity:1,discount:"400000.01",taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}),/Minimum price level reached/);
+ // A proposal saved under CNI-3 keeps its gross-up, and the tick box adds nothing to it.
+ const old=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive",addManagementDiscount:true},{unitPayable:"16500000.00",policyVersion:"CNI-3-STANDARD-16.5M"});
+ assert.deepEqual([old.standardDiscount,old.displayedOffer,old.payable],["825000.00","17325000.00","16500000.00"]);
+ // Target markup counts the Management-approved discount as part of the reduction.
+ const r=reviewCni(priceCni({quantity:1,taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}),snapshotCniCost(1),{targetMarkup:"20"});
+ assert.equal(r.proposed.payable,"15576000.00");assert.equal(r.recommendedDiscount,"324000.00");
+});

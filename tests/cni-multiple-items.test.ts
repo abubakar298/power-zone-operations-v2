@@ -13,7 +13,7 @@ async function pages(data:Buffer){const task=getDocument({data:new Uint8Array(da
 const first=priceCniAdditional({description:'Cable trench and civil works',qty:'2',unit:'JOB',unitPrice:'100000',taxRate:'18'},{saleType:'Tax Deal'});
 const second=priceCniAdditional({itemId:'NEW-2',description:'Remote monitoring kit',qty:'1',unit:'No.',unitPrice:'50000',taxRate:'18'},{saleType:'Tax Deal'});
 const snapshot={customer:{name:'Test Customer',contact_person:'Contact',phone:'',address:'',city:'Lahore',province:'',email:''},siteName:'HQ',validityDays:7,preparedBy:'Coordinator',issuedDate:'2026-12-16'};
-const money=(v:string)=>new Intl.NumberFormat('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v));
+const money=(v:string)=>new Intl.NumberFormat('en-PK',{minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(v));
 
 test('C&I several additional items: totals and both PDF layouts list every item',async()=>{
  assert.deepEqual(cniExtras({additionalItem:first}),[first],'Proposals saved with one item still read');
@@ -25,8 +25,8 @@ test('C&I several additional items: totals and both PDF layouts list every item'
   assert.equal(totals.payable,new Decimal(pricing.payable).add('236000').add('59000').toFixed(2));
   assert.equal(totals.beforeTax,new Decimal(pricing.beforeTax).add('200000').add('50000').toFixed(2));
   const modern=(await pages(buildCniPdf({...snapshot,pricing,additionalItems:[first,second],pdfTemplate:'PHOTON-APPROVED-1'},'QT-1 (TEST-HQ)',false))).join(' ');
-  assert.match(modern,/Additional item: Cable trench and civil works \(2 JOB\)/);
-  assert.match(modern,/Additional item: Remote monitoring kit \(1 No\.\)/);
+  assert.match(modern,/Cable trench and civil works\s+JOB\s+2/);
+  assert.match(modern,/Remote monitoring kit\s+No\.\s+1/);
   assert.ok(modern.includes(money(totals.payable)),'Photon layout shows the combined total');
   const legacy=(await pages(buildCniPdf({...snapshot,pricing,additionalItems:[first,second]},'OLD-QUOTE',false))).join(' ');
   assert.match(legacy,/Cable trench and civil works/);assert.match(legacy,/Remote monitoring kit/);

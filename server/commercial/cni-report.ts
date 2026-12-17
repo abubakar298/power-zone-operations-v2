@@ -16,7 +16,7 @@ export interface CniSnapshot {
  siteName:string;pricing:ReturnType<typeof priceCni>;validityDays:number;preparedBy:string;issuedDate:string;pdfTemplate?:string;
 }
 const blue=[52,60,145] as const,red=[229,45,59] as const;
-const money=(v:string)=>new Intl.NumberFormat("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v));
+const money=(v:string)=>new Intl.NumberFormat("en-PK",{minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(v));
 export function buildCniPdf(s:CniSnapshot,number:string,draft:boolean) {
  if(s.pdfTemplate === "PHOTON-APPROVED-1")return buildApprovedCniPdf(s,number,draft);
  const p=new jsPDF({compress:true});const totalKw=s.pricing.quantity*125,totalKwh=s.pricing.quantity*261;

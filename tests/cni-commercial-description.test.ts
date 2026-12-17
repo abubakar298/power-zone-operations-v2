@@ -10,11 +10,11 @@ test('C&I freezes exact cabinet Item ID commercial wording; catalogue revisions 
   const masters=new MastersRepository(db.pool),prior=await cniCommercialItem(db.pool);assert.equal(prior?.itemId,CNI_COMMERCIAL_ITEM_ID);
   await masters.saveCommercialDescription(actor,CNI_COMMERCIAL_ITEM_ID,prior!.version,'CUSTOMER CABINET WORDING APPROVED IN ITEM DATABASE');
   const frozen=await cniCommercialItem(db.pool),snapshot={customer:{name:'C&I customer',contact_person:'Contact',phone:'',address:'',city:'Lahore',province:'',email:''},siteName:'HQ',validityDays:7,preparedBy:'Atif',issuedDate:'2026-10-15',pricing:priceCni({quantity:2,discount:'500000',taxRate:'18',presentation:'Separate'}),commercialItem:frozen,pdfTemplate:'PHOTON-APPROVED-1'};
-  const before=JSON.stringify(snapshot),firstText=await pdfText(buildCniPdf(snapshot,'CNI-TEST-R1',false));assert.match(firstText,/CUSTOMER CABINET WORDING APPROVED IN ITEM DATABASE/);assert.match(firstText,/125 kW/);assert.match(firstText,/261 kWh/);assert.match(firstText,/32,500,000.00/);
+  const before=JSON.stringify(snapshot),firstText=await pdfText(buildCniPdf(snapshot,'CNI-TEST-R1',false));assert.match(firstText,/CUSTOMER CABINET WORDING APPROVED IN ITEM DATABASE/);assert.match(firstText,/125 kW/);assert.match(firstText,/261 kWh/);assert.match(firstText,/32,500,000/);
   await masters.saveCommercialDescription(actor,CNI_COMMERCIAL_ITEM_ID,frozen!.version,'LATER CATALOGUE WORDING');
   assert.equal(await pdfText(buildCniPdf(snapshot,'CNI-TEST-R1',false)),firstText);assert.equal(JSON.stringify(snapshot),before);
   const next={...snapshot,commercialItem:await cniCommercialItem(db.pool)};assert.match(await pdfText(buildCniPdf(next,'CNI-TEST-R2',false)),/LATER CATALOGUE WORDING/);assert.deepEqual(next.pricing,snapshot.pricing);
   assert.match(await pdfText(buildCniPdf({...next,pdfTemplate:undefined},'CNI-LEGACY-R2',false)),/LATER CATALOGUE WORDING/);
-  const long={...next,commercialItem:{...next.commercialItem!,description:('Customer cabinet scope text with warranty and service. '.repeat(28)).slice(0,1500)}};assert.match(await pdfText(buildCniPdf(long,'CNI-LONG-R1',false)),/Total payable/);
+  const long={...next,commercialItem:{...next.commercialItem!,description:('Customer cabinet scope text with warranty and service. '.repeat(28)).slice(0,1500)}};assert.match(await pdfText(buildCniPdf(long,'CNI-LONG-R1',false)),/Net Total/);
  }finally{await db.close();}
 });

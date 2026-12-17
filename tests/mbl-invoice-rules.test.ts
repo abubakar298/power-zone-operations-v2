@@ -28,8 +28,8 @@ test('balance and days with MBL: missing amounts are TBC (null), never zero',()=
  assert.equal(daysWithMbl(invoice,[],'2026-11-30'),46);
  assert.equal(daysWithMbl(invoice,[{amount:'660000'}],'2026-11-30'),null);
  assert.equal(daysWithMbl({...invoice,submitted_on:null},[],'2026-11-30'),null);
- assert.equal(pkr('660000'),'660,000.00');assert.equal(pkr(null),'TBC');assert.equal(pkr('1234567.5'),'1,234,567.50');
- assert.equal(mblSubject({invoice_number:'27-20145',branch:'CHP-338-11/60',amount:'660000.00'}),'Invoice 27-20145 | MBL CHP-338-11/60 | PKR 660,000.00');
+ assert.equal(pkr('660000'),'660,000');assert.equal(pkr(null),'TBC');assert.equal(pkr('1234567.5'),'1,234,568');
+ assert.equal(mblSubject({invoice_number:'27-20145',branch:'CHP-338-11/60',amount:'660000.00'}),'Invoice 27-20145 | MBL CHP-338-11/60 | PKR 660,000');
 });
 test('working days: Monday to Friday, never a listed holiday; emails move to the next working day',()=>{
  const holidays=['2026-12-25'];
@@ -100,8 +100,8 @@ test('emails are notify-only: no links, buttons or bank details, and the brand l
   assert.match(html,/#EA353C/);assert.match(html,/#3F4496/);assert.match(html,/cid:pz-logo@powerzone/);assert.match(html,/We light up your life/);assert.match(html,/UAN 042-111/);
  }
  const dailyText=renderMblEmail(daily,brand).text;
- assert.match(dailyText,/Total amount \(PKR\): 1,320,000\.00/);assert.match(dailyText,/27-20149/);
- assert.match(renderMblEmail(weekly,brand).text,/27-20145 \| CHP-338-11\/60 \| 15 Oct 2026 \| 47 \| 660,000\.00/);
+ assert.match(dailyText,/Total amount \(PKR\): 1,320,000(?!\.)/);assert.match(dailyText,/27-20149/);
+ assert.match(renderMblEmail(weekly,brand).text,/27-20145 \| CHP-338-11\/60 \| 15 Oct 2026 \| 47 \| 660,000(?!\.)/);
 });
 test('MIME keeps the thread and attachments, and the SMTP client talks to a mail server correctly',async()=>{
  const mime=buildMime({fromName:'Power Zone Accounts',fromAddress:'sender@pz.example',to:['a@pz.example'],cc:['b@pz.example'],subject:'Re: Invoice 27-1 | MBL B | PKR 1.00',replyTo:'accounts@pz.example',messageId:'<m2@pz.example>',inReplyTo:'<m1@pz.example>',references:['<m1@pz.example>'],text:'.leading dot\nline',html:'<p>x</p>',attachments:[{filename:'logo.png',contentType:'image/png',content:Buffer.from('png'),inlineId:'pz-logo@powerzone'},{filename:'stamp.pdf',contentType:'application/pdf',content:Buffer.from('%PDF-1')}]});

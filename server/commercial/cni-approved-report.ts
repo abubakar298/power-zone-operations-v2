@@ -6,6 +6,8 @@ import { cniWhiteLogo, cniReferenceTerms } from "./cni-assets.js";
 import { displayDate } from "../display/dates.js";
 import type { CniSnapshot } from "./cni-report.js";
 import { cniExtras, cniTotals } from "./cni-additional.js";
+import { isGrossUpPolicy } from "./cni-policy.js";
+import { drawCniOfferTable } from "./cni-offer-table.js";
 
 // Coordinates and typography reproduce the owner-approved Photon design preview.
 // The selected template is stored on each immutable quotation snapshot.
@@ -13,7 +15,7 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
  const p=new jsPDF({unit:"pt",format:"a4",compress:true});const W=595.28,H=841.89;
  const blue="#343C91",red="#E52D3B",ink="#252332",muted="#6F6A7B",light="#F0F2F9";
  const qty=s.pricing.quantity,kw=qty*125,kwh=qty*261;
- const money=(v:string)=>new Decimal(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+ const money=(v:string)=>new Decimal(v).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,",");
  const text=(x:number,y:number,value:string,size=10,color=ink,bold=false,align:"left"|"right"="left")=>{
   p.setFont("helvetica",bold?"bold":"normal");p.setFontSize(size);p.setTextColor(color);p.text(value,x,H-y,{align});
  };
@@ -27,8 +29,9 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
   text(42,31,draft?"CONFIDENTIAL  |  DRAFT - AWAITING MANAGEMENT APPROVAL":"CONFIDENTIAL  |  POWER ZONE ENGINEERING & SERVICES",7,muted);
   text(W-42,31,`POWER ZONE  /  ${String(n).padStart(2,"0")}`,7,muted,false,"right");
  };
- const header=(n:number,label:string,title:string,subtitle="")=>{
-  p.addPage();p.addImage(logo,"PNG",53.77,38,71.46,45);
+ const header=(n:number,label:string,title:string,subtitle="")=>{p.addPage();decorate(n,label,title,subtitle);};
+ const decorate=(n:number,label:string,title:string,subtitle="")=>{
+  p.addImage(logo,"PNG",53.77,38,71.46,45);
   text(W-179,H-54,"C&I ENERGY STORAGE",8,muted);
   text(42,H-126,label.toUpperCase(),9,red,true);text(42,H-164,title,27,blue,true);
   if(subtitle)text(42,H-187,subtitle,10,muted);footer(n);
@@ -74,6 +77,10 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
  header(4,"03 / Commercial offer","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.");
  let commercialPage=4;
  y=H-230;
+ // CNI-4 (17 Dec 2026, Abu Bakar approved): the offer page is a BOQ-style table; older proposals keep the page below.
+ if(!isGrossUpPolicy(s.pricing.policyVersion)){
+  commercialPage=drawCniOfferTable(p,s,{top:230,money,colours:{blue,ink,light,red},continuePage:()=>decorate(p.getNumberOfPages(),"03 / Commercial offer continued","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.")});
+ }else{
  p.setFont("helvetica","bold");p.setFontSize(12);
  const descriptionLines=p.splitTextToSize(s.commercialItem?.description || "CPS ES-125kW/261kWh",350) as string[];
  let headingHeight=45;
@@ -98,6 +105,7 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
  y-=headingHeight+36;const spacing=Math.min(58,340/rows.length);
  rows.forEach(([a,b],i)=>{if(y<220){header(++commercialPage,"03 / Commercial offer continued","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.");y=H-230;}const last=i===rows.length-1;if(last)rect(42,y-14,511,Math.min(48,spacing+12),light,5);text(55,y,a,11,blue,last);text(540,y,b,12,blue,last,"right");y-=spacing;});
  para("Installation, commissioning, and delivery are excluded and will be charged as per actual.",42,180,510,9,14);
+ }
 
  const raw=cniReferenceTerms.replace(/Security Level: Confidential/g,"").replace(/±/g,"+/-").replace(/℃/g," degrees C");
  const blocks=raw.split(/\n(?=(?:Notes:|[1-9]\. |[A-H]\. |[1-9]-))/).map(v=>v.replace(/\n/g," ").replace(/[^\x20-\x7e]/g,""));
