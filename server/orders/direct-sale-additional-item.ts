@@ -1,26 +1,26 @@
 import type { Pool, PoolClient } from "pg";
 import { HttpError } from "../http/errors.js";
 import { quotationPriceUnapproved } from "../../shared/quotation-item-price.js";
-import { ADDITIONAL_ITEM_KEY } from "../boq/additional-item.js";
+import { additionalItemKey, additionalItemsOf } from "../boq/additional-item.js";
 
 /**
  * Direct Product Sale: an IPO is built only when every item added in the document matches the Items database
  * (owner request, 15 December 2026). A quotation may carry Item IDs kept in that document only, so it can reach the
  * customer quickly; before Confirm Sale each Item ID must be in the Items database with a rate approved by
  * Management, and the quotation must use it, so Inventory DOs and the Peachtree split find the item. This covers
- * the additional item and rows added in the document. Other BOQ types are unaffected.
+ * the additional items and rows added in the document. Other BOQ types are unaffected.
  */
 export async function requireDatabaseAdditionalItem(c: Pool | PoolClient, boq: any) {
   if (boq?.survey?.family !== "direct-product") return;
   const revise = "Then revise the quotation so the item matches the Items database before Confirm Sale.";
   const added: { id: string; name: string; line: any }[] = [];
-  const extra = boq.survey.additionalItem;
-  if (extra)
+  additionalItemsOf(boq.survey).forEach((extra, index) =>
     added.push({
       id: String(extra.itemId ?? "").trim(),
       name: extra.description || "The additional item",
-      line: (boq.lines ?? []).find((l: any) => l.key === ADDITIONAL_ITEM_KEY),
-    });
+      line: (boq.lines ?? []).find((l: any) => l.key === additionalItemKey(index)),
+    }),
+  );
   (boq.survey.directProducts ?? []).forEach((row: any, index: number) => {
     if (row.kind === "custom")
       added.push({

@@ -16,6 +16,7 @@ import {allocateApprovedDiscount,discountForRoundedPayable,DISCOUNT_POLICY,type 
 import { Decimal } from "decimal.js";
 import type { BoqSnapshot } from "../boq/engine.js";
 import { HttpError } from "../http/errors.js";
+import { additionalItemKey, additionalItemsOf, additionalItemsTaxRate, isAdditionalItemKey } from "../boq/additional-item.js";
 import type { PricingInput, QuotationInput } from "./schema.js";
 export const NOTES = [
   "Certified that goods supplied under this quotation were imported by us and income tax under section 148 has already been paid on these goods at import stage. Accordingly, the provisions of Section 153(1) of the Income Tax Ordinance, 2001 are not applicable at the time of payment against this invoice.",
@@ -72,7 +73,7 @@ export function price(
 ) {
   boq=directProductTaxBasis(boq);
   const frameworkPricing=(boq as any).frameworkPricing;
-  if(frameworkPricing){policy=undefined;if(input.saleType!=='Tax Deal'||input.taxMode!=='Show Sales Tax Separately'||new Decimal(input.discountPercent??0).gt(0)||input.roundedTotal!==undefined||boq.survey.additionalItem)throw new HttpError(422,'UBL pre-agreed prices and tax treatment are fixed; revise the approved Solution ID instead.');}
+  if(frameworkPricing){policy=undefined;if(input.saleType!=='Tax Deal'||input.taxMode!=='Show Sales Tax Separately'||new Decimal(input.discountPercent??0).gt(0)||input.roundedTotal!==undefined||additionalItemsOf(boq.survey).length)throw new HttpError(422,'UBL pre-agreed prices and tax treatment are fixed; revise the approved Solution ID instead.');}
   if (
     boq.survey.family === "direct-product" &&
     input.presentation === "Basic Breakup"
@@ -90,7 +91,7 @@ export function price(
     };
   // An additional item with no category chosen is priced as "Everything else" (owner request, 15 December
   // 2026). The coordinator or Management can still choose another category on Quotation Settings.
-  if (policy && boq.survey.additionalItem && !input.additionalCategory)
+  if (policy && additionalItemsOf(boq.survey).length && !input.additionalCategory)
     input = { ...input, additionalCategory: "other" };
   const itemPricing = policy
     ? standardItemPrices(boq, input, policy).map((l) =>
@@ -128,9 +129,9 @@ export function price(
     bess = summary("BESS"),
     earthing = D(boq.epc.find((x) => x.name === "Earthing Cost")?.cost ?? "0"),
     cost = D(boq.total),
-    additional = D(
-      boq.lines.find((l) => l.key === "Additional Item")?.total ?? "0",
-    ),
+    additional = boq.lines
+      .filter((l) => isAdditionalItemKey(l.key))
+      .reduce((sum, l) => sum.add(l.total), D("0")),
     balance = cost
       .minus(solar)
       .minus(structure)
@@ -177,29 +178,31 @@ export function price(
       afterTax: selling.mul(D(rate).div(100).add(1)).toString(),
     };
   });
-  const extraRows = boq.survey.additionalItem
+  const extraRows = additionalItemsOf(boq.survey).length
     ? (() => {
         // A selling price is quoted as entered: no markup.
-        const markup = boq.lines.find((l) => l.key === "Additional Item")?.sellingPrice
+        const markup = boq.lines.filter((l) => isAdditionalItemKey(l.key)).every((l) => l.sellingPrice)
           ? "0"
           : (input.additionalMarkup ?? input.markups.balance);
         const selling = itemPricing
-          ? D(itemPricing.find((l) => l.group === "additional")!.beforeTax)
+          ? itemPricing
+              .filter((l) => l.group === "additional")
+              .reduce((sum, l) => sum.add(l.beforeTax), D("0"))
           : additional
               .mul(D(markup).div(100).add(1))
               .mul(
                 sellingFactor(
                   input,
-                  input.additionalTaxRate ?? boq.survey.additionalItem!.taxRate,
+                  input.additionalTaxRate ?? additionalItemsTaxRate(boq.survey)!,
                 ),
               );
         const rate = cashDeal(input)
           ? "0"
-          : (input.additionalTaxRate ?? boq.survey.additionalItem.taxRate);
+          : (input.additionalTaxRate ?? additionalItemsTaxRate(boq.survey)!);
         return [
           {
             key: "additional" as const,
-            name: boq.survey.additionalItem.description,
+            name: additionalItemsOf(boq.survey).map((item) => item.description).join(", "),
             cost: additional.toString(),
             markup:
               cashDeal(input) && !additional.isZero()
@@ -222,7 +225,7 @@ export function price(
   );
   const sum = (field: "beforeTax" | "tax" | "profit") =>
     allRows.reduce((a, r) => a.add(r[field]), D("0"));
-  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??'18'):'18';return {...item,approvedAllowance:item.sellingPrice||item.priceOverride?'0':D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
+  const discountStrategy:DiscountStrategy|undefined=policy?.preapprovedCostDiscountPercent!==undefined&&itemPricing?{version:DISCOUNT_POLICY,items:itemPricing.map(item=>{const sourceRate=item.group==='solar'?'10':item.group==='additional'?(input.additionalTaxRate??additionalItemsTaxRate(boq.survey)??'18'):'18';return {...item,approvedAllowance:item.sellingPrice||item.priceOverride?'0':D(item.cost).mul(policy.preapprovedCostDiscountPercent!).div(100).mul(sellingFactor(input,sourceRate)).toString()};})}:undefined;
   const preapprovedDiscountBeforeTax = discountStrategy ? money(discountStrategy.items.reduce((sum,item)=>sum.add(item.approvedAllowance),D('0'))) : undefined;
   const preapprovedPercent = preapprovedDiscountBeforeTax === undefined || sum("beforeTax").isZero() ? '0' : D(preapprovedDiscountBeforeTax).div(money(sum("beforeTax"))).mul(100).toDecimalPlaces(6).toString();
   if(preapprovedDiscountBeforeTax!==undefined && (input.discountMode==='Pre-approved' || (input.discountPercent===undefined && input.roundedTotal===undefined))) input={...input,discountMode:'Pre-approved',discountPercent:preapprovedPercent,roundedTotal:undefined};
@@ -303,7 +306,7 @@ export function price(
                               : r.key === "additional"
                                 ? D(
                                     input.additionalTaxRate ??
-                                      boq.survey.additionalItem?.taxRate ??
+                                      additionalItemsTaxRate(boq.survey) ??
                                       "18",
                                   )
                                     .div(100)
@@ -390,7 +393,7 @@ function priceCustomerItems(
             ? "solar"
             : source.epc === "Earthing Cost"
               ? "earthing"
-              : source.key === "Additional Item"
+              : isAdditionalItemKey(source.key)
                 ? "additional"
                 : "balance";
       const category = p.rows.find((r) => r.key === group)!;
@@ -535,13 +538,8 @@ export function quotationLines(
   );
   add("Installation, Testing & Commissioning Labour", "LS", "1", "balance");
   add("Project Delivery / Logistics", "LS", "1", "balance");
-  if (s.survey.additionalItem)
-    add(
-      s.survey.additionalItem.description,
-      s.survey.additionalItem.unit,
-      s.survey.additionalItem.qty,
-      "additional",
-    );
+  for (const item of additionalItemsOf(s.survey))
+    add(item.description, item.unit, item.qty, "additional");
   const detailKeys = [
     ["16mm² 4C AC Cable", "25mm² 4C AC Cable", "10mm² 1C AC Cable"],
     [
@@ -773,7 +771,7 @@ function quoteBase(p:PricingSnapshot,boq:BoqSnapshot,input:QuotationInput,bmsDes
       422,
       "Add new scope through an approved BOQ revision so its standard commercial category can be priced.",
     );
-  if (extra && boq.survey.additionalItem)
+  if (extra && additionalItemsOf(boq.survey).length)
     throw new HttpError(
       409,
       "The additional scope is already included in approved costing; change it through a BOQ revision.",
@@ -939,7 +937,7 @@ function quoteBase(p:PricingSnapshot,boq:BoqSnapshot,input:QuotationInput,bmsDes
       ["Labour"],
       ["Delivery"],
     ];
-    if (boq.survey.additionalItem) keys.push(["Additional Item"]);
+    additionalItemsOf(boq.survey).forEach((_, index) => keys.push([additionalItemKey(index)]));
     fullSourceKeys = keys;
     const covered = new Set(keys.flat());
     if (boq.lines.some((l) => !covered.has(l.key)))
@@ -1121,7 +1119,7 @@ function quoteBessOnly(
             ? "bess"
             : l.epc === "Earthing Cost"
               ? "earthing"
-              : l.key === "Additional Item"
+              : isAdditionalItemKey(l.key)
                 ? "additional"
                 : "balance";
         const row = p.rows.find((r) => r.key === group)!;
@@ -1238,7 +1236,7 @@ function directQuotationLines(boq: BoqSnapshot): QuoteLine[] {
       const source = boq.lines.find((l) => l.key === component.key)!;
       return {
         // The additional item shows the description the coordinator entered, as in the other BOQ types.
-        description: source.documentDescription ?? (source.key === "Additional Item" ? source.description : source.commercialDescription || [source.specification || source.description, source.brand]
+        description: source.documentDescription ?? (isAdditionalItemKey(source.key) ? source.description : source.commercialDescription || [source.specification || source.description, source.brand]
           .filter(Boolean)
           .join(" — ")),
         unit: source.unit,

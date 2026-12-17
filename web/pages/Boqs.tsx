@@ -49,6 +49,12 @@ const quantities = {
   earth10: "10mm² earth cable (m)",
   batteryKwh: "Total battery capacity (kWh)",
 };
+/** The additional items of a saved BOQ or draft: one (`additionalItem`, up to 17 December 2026) or several. */
+function savedAdditionalItems(survey: any): any[] {
+  if (Array.isArray(survey?.additionalItems) && survey.additionalItems.length) return survey.additionalItems;
+  return survey?.additionalItem ? [survey.additionalItem] : [];
+}
+
 export function Boqs({
   session,
   onLogout,
@@ -101,7 +107,8 @@ export function Boqs({
     [baseRevisionId, setBaseRevisionId] = useState<string>(),
     [revisionReason, setRevisionReason] = useState(""),
     [revisionOrigin, setRevisionOrigin] = useState("Internal management"),
-    [additionalItem, setAdditionalItem] = useState<any>(),
+    // Additional costing items (one on BOQs saved up to 17 December 2026; several from then, owner request).
+    [additionalItems, setAdditionalItems] = useState<any[]>([]),
     [specifications, setSpecifications] = useState<Record<string, string>>({}),
     [technicalLines, setTechnicalLines] = useState<any[]>([]),
     [history, setHistory] = useState<any[]>([]),
@@ -145,14 +152,25 @@ export function Boqs({
       if(section==='3')for(const group of Array.from(fieldset.querySelectorAll<HTMLElement>('[data-brand-group]'))){if(!group.querySelector('input[name^="brand-"]'))missing[section]++;if(baseRevisionId){const selected=Array.from(group.querySelectorAll<HTMLInputElement>('input[name^="brand-"]')).map(i=>Number(i.value)).sort((a,b)=>a-b);const original=JSON.parse(group.dataset.originalValues||'[]').map(Number).sort((a:number,b:number)=>a-b);if(JSON.stringify(selected)!==JSON.stringify(original))changed[section]++;}}
     }
     if(baseRevisionId){
-      const extraKeys=new Set([...Object.keys(initial.additionalItem??{}),...Object.keys(additionalItem??{})]);
-      for(const key of extraKeys)if(String(initial.additionalItem?.[key]??'')!==String(additionalItem?.[key]??''))changed['3']++;
+      const before=savedAdditionalItems(initial);
+      for(let index=0;index<Math.max(before.length,additionalItems.length);index++){
+        const extraKeys=new Set([...Object.keys(before[index]??{}),...Object.keys(additionalItems[index]??{})]);
+        for(const key of extraKeys)if(String(before[index]?.[key]??'')!==String(additionalItems[index]?.[key]??''))changed['3']++;
+      }
       const specKeys=new Set([...Object.keys(initial.specifications??{}),...Object.keys(specifications)]);
       for(const key of specKeys)if(String(initial.specifications?.[key]??'')!==String(specifications[key]??''))changed['2']++;
     }
     setMissingSections(missing);setChangedSections(changed);
   }
-  useEffect(()=>{const frame=requestAnimationFrame(refreshSectionStatus);return()=>cancelAnimationFrame(frame);},[view,initial,masters,masterDetailsDirty,baseRevisionId,additionalItem,specifications]);
+  useEffect(()=>{const frame=requestAnimationFrame(refreshSectionStatus);return()=>cancelAnimationFrame(frame);},[view,initial,masters,masterDetailsDirty,baseRevisionId,additionalItems,specifications]);
+  // Several additional items are priced as one quotation group, so a tax category change applies to all of them.
+  function changeAdditionalItem(index: number, change: Record<string, string>) {
+    setAdditionalItems((list) =>
+      list.map((item, i) =>
+        i === index ? { ...item, ...change } : change.taxRate ? { ...item, taxRate: change.taxRate } : item,
+      ),
+    );
+  }
   function sectionStatus(section:string){
     const changed=changedSections[section]??0;
     return <span className="pz-form-section-status">{section==='2'&&boqFamily!=='direct-product'&&<span>Solution ID: {solutionValues({...liveSolution,family:boqFamily}).solutionId}</span>}{missingSections[section]>0&&<StatusBadge tone="warning">Missing information · {missingSections[section]}</StatusBadge>}{(section!=='3'||!!baseRevisionId)&&<StatusBadge tone={changed?'warning':'success'}>Changed information · {changed}</StatusBadge>}</span>;
@@ -231,7 +249,7 @@ export function Boqs({
     setBaseRevisionId(undefined);
     setRevisionReason("");
     setRevisionOrigin("Internal management");
-    setAdditionalItem(undefined);
+    setAdditionalItems([]);
     setSpecifications({});
     setTechnicalLines([]);
     setQuantityPatch({});
@@ -264,7 +282,7 @@ export function Boqs({
     setBaseRevisionId(d.base_revision_id ?? undefined);
     setRevisionReason(d.revision_reason ?? "");
     setRevisionOrigin(d.revision_origin ?? "Internal management");
-    setAdditionalItem(d.inputs.additionalItem);
+    setAdditionalItems(savedAdditionalItems(d.inputs));
     setSpecifications(d.inputs.specifications ?? {});
     setTechnicalLines([]);
     setError("");
@@ -394,8 +412,8 @@ export function Boqs({
       brands: Object.fromEntries(Object.entries(brandFields).map(([key,category])=>{const ids=f.getAll(`brand-${key}`).map(Number);return[key,ids.length===1?ids[0]:ids.length>1?masters.brands.find((brand:any)=>brand.category===category&&brand.status==='Active'&&brand.name==='Any of the Above')?.id??0:0];})),
       brandSelections:Object.fromEntries(Object.keys(brandFields).map(key=>[key,f.getAll(`brand-${key}`).map(Number)])),
       preparedBy: f.get("preparedBy"),
-      additionalItem: additionalItem
-        ? {...additionalItem,itemId:additionalItem.itemId?.trim()||undefined}
+      additionalItems: additionalItems.length
+        ? additionalItems.map((item)=>({...item,itemId:item.itemId?.trim()||undefined}))
         : undefined,
       specifications: Object.keys(specifications).length
         ? specifications
@@ -680,7 +698,7 @@ export function Boqs({
       preparedBy: session.user.displayName,
     });
     setInverter(original.snapshot.survey.inverter);
-    setAdditionalItem(original.snapshot.survey.additionalItem);
+    setAdditionalItems(savedAdditionalItems(original.snapshot.survey));
     setSpecifications(original.snapshot.survey.specifications ?? {});
     setTechnicalLines(original.snapshot.lines);
     setUploads(
@@ -1595,135 +1613,152 @@ export function Boqs({
                   <legend>
                     Additional scope — included in BOQ costing and approval
                   </legend>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!!additionalItem}
-                      onChange={(e) => {
-                        setAdditionalItem(
-                          e.target.checked
-                            ? {
-                                description: "Additional item",
-                                specification: "",
-                                qty: "1",
-                                unit: "LS",
-                                unitCost: "0",
-                                taxRate: "18",
-                                itemId: "",
-                                priceBasis: "selling",
-                              }
-                            : undefined,
-                        );
-                        setPreview(undefined);
-                      }}
-                    />
-                    Include an additional costing item
-                  </label>
-                  {additionalItem && (
-                    <div className="survey-grid">
-                      <label>
-                        Additional item Item ID
-                        <input
-                          aria-label="Additional item Item ID"
-                          list="additional-item-ids"
-                          value={additionalItem.itemId ?? ""}
-                          maxLength={100}
-                          placeholder="Existing or new Item ID"
-                          onChange={(e) => {
-                            const itemId = e.target.value;
-                            // An Item ID from the Items database fills the form. Every field stays editable
-                            // and changes apply to this BOQ only; the database is never changed here.
-                            const stock = (masters.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
-                            setAdditionalItem({
-                              ...additionalItem,
-                              itemId,
-                              ...(stock
-                                ? {
-                                    description: stock.payload.commercialDescription || additionalItem.description,
-                                    specification: stock.payload.technicalDescription || "",
-                                    unit: (stock.payload.unit || additionalItem.unit).slice(0, 20),
-                                  }
-                                : {}),
-                            });
+                  <datalist id="additional-item-ids">
+                    {(masters.catalogue ?? []).map((i: any) => (
+                      <option key={i.item_id} value={i.item_id}>
+                        {i.payload.commercialDescription}
+                      </option>
+                    ))}
+                  </datalist>
+                  {!additionalItems.length && (
+                    <p className="cni-note">
+                      No additional items. Use "Add additional item" to add one or more.
+                    </p>
+                  )}
+                  {additionalItems.map((additionalItem, index) => (
+                    <div key={index} className="cni-extra-item">
+                      <div className="cni-extra-head">
+                        <strong>Additional item {index + 1}</strong>
+                        <button
+                          type="button"
+                          aria-label={`Remove item ${index + 1}`}
+                          onClick={() => {
+                            setAdditionalItems((list) => list.filter((_, i) => i !== index));
                             setPreview(undefined);
                           }}
-                        />
-                        <datalist id="additional-item-ids">
-                          {(masters.catalogue ?? []).map((i: any) => (
-                            <option key={i.item_id} value={i.item_id}>
-                              {i.payload.commercialDescription}
-                            </option>
-                          ))}
-                        </datalist>
-                        <small>
-                          {!additionalItem.itemId?.trim()
-                            ? "Optional. Pick an Item ID from the Items database or type a new one."
-                            : (masters.catalogue ?? []).some((i: any) => i.item_id === additionalItem.itemId.trim())
-                              ? "Found in the Items database. Changes here apply to this BOQ only."
-                              : boqFamily === "direct-product"
-                                ? "Not in the Items database: kept in this BOQ only. Before Confirm Sale, add it to the Items database and get its rate approved by Management."
-                                : "Not in the Items database: kept in this BOQ only."}
-                        </small>
-                      </label>
-                      {[
-                        ["description", "Additional item description"],
-                        [
-                          "specification",
-                          "Additional item technical specification",
-                        ],
-                        ["qty", "Additional item quantity"],
-                        ["unit", "Additional item unit"],
-                        [
-                          "unitCost",
-                          additionalItem.priceBasis === "selling"
-                            ? "Additional item selling price per unit before tax (PKR)"
-                            : "Additional item unit cost (PKR)",
-                        ],
-                      ].map(([k, label]) => (
-                        <label key={k}>
-                          {label}
+                        >
+                          Remove item
+                        </button>
+                      </div>
+                      <div className="survey-grid">
+                        <label>
+                          Additional item Item ID
                           <input
-                            aria-label={label}
-                            value={additionalItem[k]}
-                            required={k !== "specification"}
-                            type={
-                              k === "qty" || k === "unitCost"
-                                ? "number"
-                                : "text"
-                            }
-                            min={k === "qty" ? "0.0001" : "0"}
-                            step="0.0001"
-                            maxLength={1500}
+                            aria-label={`Additional item ${index + 1}: Additional item Item ID`}
+                            list="additional-item-ids"
+                            value={additionalItem.itemId ?? ""}
+                            maxLength={100}
+                            placeholder="Existing or new Item ID"
                             onChange={(e) => {
-                              setAdditionalItem({
-                                ...additionalItem,
-                                [k]: e.target.value,
+                              const itemId = e.target.value;
+                              // An Item ID from the Items database fills the form. Every field stays editable
+                              // and changes apply to this BOQ only; the database is never changed here.
+                              const stock = (masters.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
+                              changeAdditionalItem(index, {
+                                itemId,
+                                ...(stock
+                                  ? {
+                                      description: stock.payload.commercialDescription || additionalItem.description,
+                                      specification: stock.payload.technicalDescription || "",
+                                      unit: (stock.payload.unit || additionalItem.unit).slice(0, 20),
+                                    }
+                                  : {}),
                               });
                               setPreview(undefined);
                             }}
                           />
+                          <small>
+                            {!additionalItem.itemId?.trim()
+                              ? "Optional. Pick an Item ID from the Items database or type a new one."
+                              : (masters.catalogue ?? []).some((i: any) => i.item_id === additionalItem.itemId.trim())
+                                ? "Found in the Items database. Changes here apply to this BOQ only."
+                                : boqFamily === "direct-product"
+                                  ? "Not in the Items database: kept in this BOQ only. Before Confirm Sale, add it to the Items database and get its rate approved by Management."
+                                  : "Not in the Items database: kept in this BOQ only."}
+                          </small>
                         </label>
-                      ))}
-                      <label>
-                        Additional item tax category
-                        <select
-                          aria-label="Additional item tax category"
-                          value={additionalItem.taxRate}
-                          onChange={(e) => {
-                            setAdditionalItem({
-                              ...additionalItem,
-                              taxRate: e.target.value,
-                            });
-                            setPreview(undefined);
-                          }}
-                        >
-                          <option value="18">Other items — 18%</option>
-                          <option value="10">Solar — 10%</option>
-                          <option value="0">No tax — 0%</option>
-                        </select>
-                      </label>
+                        {[
+                          ["description", "Additional item description"],
+                          [
+                            "specification",
+                            "Additional item technical specification",
+                          ],
+                          ["qty", "Additional item quantity"],
+                          ["unit", "Additional item unit"],
+                          [
+                            "unitCost",
+                            additionalItem.priceBasis === "selling"
+                              ? "Additional item selling price per unit before tax (PKR)"
+                              : "Additional item unit cost (PKR)",
+                          ],
+                        ].map(([k, label]) => (
+                          <label key={k}>
+                            {label}
+                            <input
+                              aria-label={`Additional item ${index + 1}: ${label}`}
+                              value={additionalItem[k]}
+                              required={k !== "specification"}
+                              type={
+                                k === "qty" || k === "unitCost"
+                                  ? "number"
+                                  : "text"
+                              }
+                              min={k === "qty" ? "0.0001" : "0"}
+                              step="0.0001"
+                              maxLength={1500}
+                              onChange={(e) => {
+                                changeAdditionalItem(index, { [k]: e.target.value });
+                                setPreview(undefined);
+                              }}
+                            />
+                          </label>
+                        ))}
+                        <label>
+                          Additional item tax category
+                          <select
+                            aria-label={`Additional item ${index + 1}: Additional item tax category`}
+                            value={additionalItem.taxRate}
+                            onChange={(e) => {
+                              changeAdditionalItem(index, {
+                                taxRate: e.target.value,
+                              });
+                              setPreview(undefined);
+                            }}
+                          >
+                            <option value="18">Other items — 18%</option>
+                            <option value="10">Solar — 10%</option>
+                            <option value="0">No tax — 0%</option>
+                          </select>
+                          {additionalItems.length > 1 && (
+                            <small>The same tax category applies to every additional item.</small>
+                          )}
+                        </label>
+                      </div>
                     </div>
-                  )}
+                  ))}
+                  <button
+                    type="button"
+                    disabled={additionalItems.length >= 20}
+                    onClick={() => {
+                      setAdditionalItems((list) => [
+                        ...list,
+                        {
+                          description: "Additional item",
+                          specification: "",
+                          qty: "1",
+                          unit: "LS",
+                          unitCost: "0",
+                          // All additional items are priced as one quotation group, so they share one tax rate.
+                          taxRate: list[0]?.taxRate ?? "18",
+                          itemId: "",
+                          priceBasis: list[0] ? list[0].priceBasis : "selling",
+                        },
+                      ]);
+                      setPreview(undefined);
+                    }}
+                  >
+                    {additionalItems.length ? "Add another item" : "Add additional item"}
+                  </button>
                 </fieldset>
               {baseRevisionId && technicalLines.length > 0 && (
                 <details className="revision-specifications">
@@ -1735,7 +1770,7 @@ export function Boqs({
                       quotation approval.
                     </p>
                     {technicalLines
-                      .filter((l) => l.key !== "Additional Item")
+                      .filter((l) => !/^Additional Item( \d+)?$/.test(l.key))
                       .map((l) => (
                         <label className="source-label" key={l.key}>
                           {l.description}
