@@ -24,6 +24,7 @@ import {HttpError} from '../http/errors.js';
 import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {transaction} from '../db/transaction.js';
 import {installationDocumentsAtKarachi} from './batch-documents.js';
+import {undoCompletion,undoCompletionBlockers} from './undo-completion.js';
 import {projectOriginals} from '../accounts/site-evidence.js';
 import {fileSchema,importSchema,movementSchema,commandSchema,vendorSchema,targetsSchema,batchSchema,batchDeleteSchema,type BatchInput,type BoardCommand,type BoardSite} from './schema.js';
 import {workflowSiteSchema,saveDispatchPlan,confirmDelivery,validCompletionDate,completeQcStage,completeUpsJob,currentStage,siteBucket as siteBucketForBatch,qcType as qcTypeForBatch,type WorkflowSite,type FileReference,type Entry} from './workflow.js';
@@ -203,8 +204,11 @@ export class OperationsBoardRepository{
   const a=await this.access(actor);if(!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Batch planning belongs to the Operations lead.');
   const rows=(await this.pool.query('SELECT DISTINCT ON (batch_id) batch_id,version,snapshot FROM operations_board_batch_versions ORDER BY batch_id,version DESC')).rows;
   const current=(await this.pool.query(latest)).rows,sites=new Map(current.map(r=>[r.site_id,r]));
+  const stopSites=[...new Set(rows.flatMap(r=>(r.snapshot.stops??[]).map((s:any)=>String(s.siteId))))];
+  const received=new Map<string,Set<string>>();
+  if(stopSites.length)for(const r of (await this.pool.query('SELECT DISTINCT site_id,document_id FROM accounts_original_receipts WHERE site_id=ANY($1::text[])',[stopSites])).rows){if(!received.has(r.site_id))received.set(r.site_id,new Set());received.get(r.site_id)!.add(r.document_id);}
   return {batches:rows.filter(r=>!r.snapshot.deleted&&(['owner','head'].includes(a.kind)||a.teams.includes(r.snapshot.team))).map(r=>{
-   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:installationDocumentsAtKarachi(s.siteId,sites.get(s.siteId)?.snapshot)}));
+   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:installationDocumentsAtKarachi(s.siteId,sites.get(s.siteId)?.snapshot,received.get(s.siteId))}));
    return {...snapshot,version:r.version,stops,canEdit:stops.length===snapshot.stops.length};
   })};
  }
@@ -394,7 +398,7 @@ export class OperationsBoardRepository{
    if(v.action==='delivery-return'&&!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Returned delivery belongs to the assigned Operations lead.');
    if(v.action==='assign-team'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only Moaz or Management can assign Operations teams.');
    if(v.action==='plan'&&!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Dispatch planning belongs to the assigned Operations lead.');
-   if(['qc','ups-job'].includes(v.action)&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can record installation progress.');
+   if(['qc','ups-job','undo-completion'].includes(v.action)&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can record installation progress.');
    if(v.action==='historical-evidence'&&v.category==='handover'&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can attach installation handover evidence.');
    if(v.action==='cancel-site'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only the Operations head or Management can cancel a site.');
    const replay=(await c.query('SELECT version,snapshot,request_sha256 FROM operations_board_versions WHERE site_id=$1 AND request_key=$2',[id,v.requestKey])).rows[0];
@@ -463,6 +467,12 @@ export class OperationsBoardRepository{
     const stage=currentStage(site);if(site.blockers.some(b=>b.status==='open'&&b.stage===stage&&b.reason===v.text))throw new HttpError(409,'This blocker reason is already recorded.');
     const blocker={id:randomUUID(),reason:v.text,stage,status:'open' as const,raisedAt:now,raisedBy:a.name,actorId:actor};
     snapshot={...site,blockers:[...site.blockers,blocker],history:[...site.history,{date:now,description:`${a.name} raised a blocker at ${stage}: ${v.text}`}]};kind='Site blocker raised';audiences=['operations-head','management',...(site.operationsTeam?[`${site.operationsTeam}-operations`]:[])];
+   }else if(v.action==='undo-completion'){
+    if(v.edit)throw new HttpError(422,'Undoing a completion cannot be edited.');
+    const blockers=await undoCompletionBlockers(c,id,site);
+    if(blockers.length)throw new HttpError(409,`${site.name}: the completion cannot be undone because ${blockers.join('; ')}. Ask Management to review.`);
+    snapshot=undoCompletion(site,{name:a.name,reason:v.reason},now);kind='Installation completion undone';
+    audiences=['accounts','operations-head','management'];
    }else if(v.action==='cancel-site'){
     if(v.edit)throw new HttpError(422,'A cancellation cannot be edited.');
     const blockers=await siteCancellationBlockers(c,id,site);

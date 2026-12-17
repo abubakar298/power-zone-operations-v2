@@ -7,6 +7,7 @@ export const designFields = surveySchema
     preparedBy: true,
     specifications: true,
     additionalItem: true,
+    additionalItems: true,
     ocrText: true,
     ocrReviewed: true,
   })

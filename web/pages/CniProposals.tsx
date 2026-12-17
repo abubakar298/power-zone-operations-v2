@@ -23,6 +23,13 @@ import { money } from "../numbers.js";
 import { priceCni, cniPolicy, CNI_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
 import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
 import { displayDate } from "../../server/display/dates.js";
+/** A version saved with the removed "Management-approved discount" tick box: tell the coordinator to type it in. */
+function managementDiscountNote(pricing: any) {
+  return pricing?.addManagementDiscount === true
+    ? ` This version also had the Management-approved discount (PKR ${money(cniPolicy.managementDiscountPerUnit)} per cabinet). That option is no longer on this form: add it to the special discount amount if it still applies.`
+    : "";
+}
+
 export function CniProposals({
   session,
   masters: initialMasters,
@@ -70,8 +77,9 @@ export function CniProposals({
   const [draftPdf, setDraftPdf] = useState<Blob>();
   const [previewing, setPreviewing] = useState(false);
   const [includeDiscount, setIncludeDiscount] = useState(false);
-  // CNI-4 (17 December 2026): the optional Management-approved discount and the breakup choice.
-  const [managementDiscount, setManagementDiscount] = useState(false);
+  // CNI-4 (17 December 2026): the breakup choice. The "Management-approved discount" tick box was removed from this
+  // form (owner request, 17 December 2026): the coordinator types that amount into the special discount instead.
+  // Versions saved with it keep it; the server still reads it.
   const [breakup, setBreakup] = useState<"No Breakup" | "Full Breakup">("No Breakup");
   const [saleType,setSaleType]=useState<"Tax Deal"|"Cash Deal">("Tax Deal"),[cashGstTreatment,setCashGstTreatment]=useState<"Included in selling price"|"No GST added">("No GST added");
   const [busy, setBusy] = useState(false),
@@ -98,7 +106,6 @@ export function CniProposals({
       discount: discount || "0",
       presentation,
       includeDiscountInSellingPrice: includeDiscount || undefined,
-      addManagementDiscount: managementDiscount || undefined,
       breakup,
       taxRate: cniPolicy.taxRate,
     });
@@ -118,12 +125,11 @@ export function CniProposals({
     presentation,
     discount: discount || "0",
     ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
-    ...(managementDiscount ? { addManagementDiscount: true } : {}),
     breakup,
     ...(sentExtras.length ? { additionalItems: sentExtras } : {}),
   });
   // Any change to the form hides an old preview, so the PDF shown always matches the form.
-  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, managementDiscount, breakup, extras]);
+  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, breakup, extras]);
   async function previewQuotation() {
     if (!preview || !customerId || extraInvalid) return;
     setPreviewing(true);
@@ -157,13 +163,12 @@ export function CniProposals({
     setQuantity(String(snapshot.pricing.quantity));
     setSaleType(snapshot.pricing.saleType ?? "Tax Deal");
     setIncludeDiscount(snapshot.pricing.includeDiscountInSellingPrice === true);
-    setManagementDiscount(snapshot.pricing.addManagementDiscount === true);
     setBreakup(snapshot.pricing.breakup ?? "No Breakup");
     setCashGstTreatment(snapshot.pricing.cashGstTreatment ?? "No GST added");
     setPresentation(snapshot.pricing.presentation);
     loadExtra(snapshot);
     setDiscount(proposal.actions.filter((a: any) => a.version_id === version.id).at(-1)?.instructions?.recommendedDiscount ?? snapshot.pricing.discount);
-    setNotice("Original values loaded. Saving creates a new version for approval.");
+    setNotice("Original values loaded. Saving creates a new version for approval." + managementDiscountNote(snapshot.pricing));
   }
   const open = async (id: string) => {
     setBusy(true);
@@ -420,19 +425,6 @@ export function CniProposals({
                   Any discount needs Management approval. Minimum final price:
                   PKR 15,500,000 per cabinet.
                 </small>
-              </label>
-              <label className="grid-checkbox">
-                <input
-                  type="checkbox"
-                  checked={managementDiscount}
-                  onChange={(e) => { setManagementDiscount(e.target.checked); setDirty(true); }}
-                  disabled={busy}
-                />
-                <span>
-                  Add Management-approved discount to special discount
-                  <br />
-                  <small>PKR {money(cniPolicy.managementDiscountPerUnit)} per cabinet, shown inside the special discount.</small>
-                </span>
               </label>
               <label className="grid-checkbox">
                 <input
@@ -774,7 +766,7 @@ export function CniProposals({
               setSiteName(s.siteName);
               setSiteCode(s.siteCode ?? "");
               setQuantity(String(s.pricing.quantity));
-              setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setManagementDiscount(s.pricing.addManagementDiscount === true);setBreakup(s.pricing.breakup ?? "No Breakup");setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
+              setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setBreakup(s.pricing.breakup ?? "No Breakup");setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
               setPresentation(s.pricing.presentation);
               loadExtra(s);
               setDiscount(
@@ -784,7 +776,7 @@ export function CniProposals({
                   s.pricing.discount,
               );
               setNotice(
-                "Original values loaded above. Saving creates a new immutable version.",
+                "Original values loaded above. Saving creates a new immutable version." + managementDiscountNote(s.pricing),
               );
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}

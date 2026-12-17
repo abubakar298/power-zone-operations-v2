@@ -122,7 +122,7 @@ export class CommercialRepository {
             [sourceId],
           )
         ).rows[0]?.input;
-        if (extra && !survey.additionalItem)
+        if (extra && !survey.additionalItem && !survey.additionalItems?.length)
           survey.additionalItem = {
             description: extra.description,
             specification: "",
@@ -169,7 +169,7 @@ export class CommercialRepository {
       if(request.draft_id)return request;
       const source=(await c.query('SELECT snapshot FROM boq_revisions WHERE id=$1',[request.boq_revision_id])).rows[0],draftId=randomUUID();
       const survey={...source.snapshot.survey},extra=(await c.query('SELECT input FROM quotation_additional_inputs WHERE quotation_id=$1',[request.source_quotation_id])).rows[0]?.input;
-      if(extra&&!survey.additionalItem)survey.additionalItem={description:extra.description,specification:'',qty:'1',unit:'LS',unitCost:extra.cost,taxRate:extra.taxRate};
+      if(extra&&!survey.additionalItem&&!survey.additionalItems?.length)survey.additionalItem={description:extra.description,specification:'',qty:'1',unit:'LS',unitCost:extra.cost,taxRate:extra.taxRate};
       await c.query('INSERT INTO survey_drafts(id,owner_id,inputs,base_revision_id,revision_reason,revision_origin) VALUES($1,$2,$3,$4,$5,$6)',[draftId,actor,survey,request.boq_revision_id,request.reason,request.origin]);
       await c.query('INSERT INTO quotation_revision_scope_changes(request_id,draft_id,changed_by) VALUES($1,$2,$3)',[requestId,draftId,actor]);
       await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'quotation.revision.technical-route:'+requestId]);
