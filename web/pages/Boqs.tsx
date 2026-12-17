@@ -164,7 +164,7 @@ export function Boqs({
   }
   useEffect(()=>{const frame=requestAnimationFrame(refreshSectionStatus);return()=>cancelAnimationFrame(frame);},[view,initial,masters,masterDetailsDirty,baseRevisionId,additionalItems,specifications]);
   // Several additional items are priced as one quotation group, so a tax category change applies to all of them.
-  function changeAdditionalItem(index: number, change: Record<string, string>) {
+  function changeAdditionalItem(index: number, change: Record<string, string | boolean | undefined>) {
     setAdditionalItems((list) =>
       list.map((item, i) =>
         i === index ? { ...item, ...change } : change.taxRate ? { ...item, taxRate: change.taxRate } : item,
@@ -1633,7 +1633,10 @@ export function Boqs({
                           type="button"
                           aria-label={`Remove item ${index + 1}`}
                           onClick={() => {
-                            setAdditionalItems((list) => list.filter((_, i) => i !== index));
+                            // The new first item has no additional item above it to share a price with.
+                            setAdditionalItems((list) =>
+                              list.filter((_, i) => i !== index).map((item, i) => (i === 0 ? { ...item, withPrevious: undefined } : item)),
+                            );
                             setPreview(undefined);
                           }}
                         >
@@ -1733,6 +1736,20 @@ export function Boqs({
                             <small>The same tax category applies to every additional item.</small>
                           )}
                         </label>
+                        {index > 0 && (
+                          <label className="grid-checkbox">
+                            <input
+                              type="checkbox"
+                              aria-label={`Additional item ${index + 1}: Show with the row above as one price`}
+                              checked={additionalItem.withPrevious === true}
+                              onChange={(e) => {
+                                changeAdditionalItem(index, { withPrevious: e.target.checked || undefined });
+                                setPreview(undefined);
+                              }}
+                            />
+                            Show with the row above as one price
+                          </label>
+                        )}
                       </div>
                     </div>
                   ))}

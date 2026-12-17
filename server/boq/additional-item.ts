@@ -27,6 +27,11 @@ export function isAdditionalItemKey(key: string) {
   return key === ADDITIONAL_ITEM_KEY || /^Additional Item \d+$/.test(key);
 }
 
+/** For each additional item: true when it is shown with the additional item above it as one price. */
+export function additionalItemsCombined(s: Pick<Survey, "additionalItem" | "additionalItems"> | undefined | null) {
+  return additionalItemsOf(s).map((item, index) => index > 0 && item.withPrevious === true);
+}
+
 /** The sales tax rate of the additional items: they are priced as one quotation group, so they share one rate. */
 export function additionalItemsTaxRate(s: Pick<Survey, "additionalItem" | "additionalItems"> | undefined | null) {
   return additionalItemsOf(s)[0]?.taxRate;

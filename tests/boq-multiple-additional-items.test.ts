@@ -9,6 +9,8 @@ import {calculate} from '../server/boq/engine.js';
 import {additionalItemsOf,isAdditionalItemKey} from '../server/boq/additional-item.js';
 import {price,quote} from '../server/commercial/engine.js';
 import {pricingSchema} from '../server/commercial/schema.js';
+import {buildQuotationPdf} from '../server/commercial/report.js';
+import {quotationDisplayRows} from '../server/commercial/quotation-rows.js';
 import {requireDatabaseAdditionalItem} from '../server/orders/direct-sale-additional-item.js';
 
 // Owner request, 17 December 2026: Solar Hybrid, BESS Only and Direct Product Sale BOQs can carry several additional
@@ -86,5 +88,33 @@ test('several additional items: BOQ lines, quotation rows, totals and the Confir
  assert.throws(()=>calculate({...hybrid,additionalItems:[item('A','1'),item('B','1',{taxRate:'10'})]},m as any),/same tax category/);
  assert.throws(()=>calculate({...hybrid,additionalItems:[item('A','1'),item('B','1',{priceBasis:undefined})]},m as any),/priced the same way/);
  assert.throws(()=>calculate({...hybrid,additionalItem:item('A','1'),additionalItems:[item('B','1')]},m as any),/one list/);
+
+ // "Show with the row above as one price" (owner request, 17 December 2026): totals unchanged, one price cell.
+ const together=[item('Cable tray','1000'),item('Civil works','2500',{withPrevious:true}),item('Painting','500',{withPrevious:true}),item('Signage','300')];
+ const cases:[string,Record<string,unknown>][]=[['hybrid',{...hybrid}],['bess',{...hybrid,family:'bess-only',panelQty:0}],['direct',{...direct}]];
+ for(const [name,base] of cases)for(const taxMode of ['Tax Included','Show Sales Tax Separately'] as const){
+  const apart=calculate({...base,additionalItems:together.map(i=>({...i,withPrevious:undefined}))} as any,m as any),joined=calculate({...base,additionalItems:together} as any,m as any);
+  assert.deepEqual(joined.lines,apart.lines,name);
+  const pa=price(apart,'X-R0',pricingInput(taxMode),policy),pj=price(joined,'X-R0',pricingInput(taxMode),policy);
+  assert.equal(pj.total,pa.total,name);
+  const q=quote(pj,joined,quotation);
+  assert.equal(sum(q.lines),taxMode==='Tax Included'?pj.total:pj.subtotal,name);
+  const rows=q.lines.filter(l=>['Cable tray','Civil works','Painting','Signage'].includes(l.description));
+  assert.deepEqual(rows.map(l=>l.description),['Cable tray','Civil works','Painting','Signage'],name);
+  assert.deepEqual(rows.map(l=>l.span),[3,undefined,undefined,1],name);
+  assert.deepEqual(rows.map(l=>l.amount!==undefined),[true,false,false,true],name);
+  // The printed rows: one price cell spanning the three items; the PDF builds.
+  const shown=quotationDisplayRows(q.lines).filter(l=>['Cable tray','Civil works','Painting'].includes(l.description));
+  assert.deepEqual(shown.map(l=>l.span??null),[3,null,null],name);
+  assert.ok(buildQuotationPdf(q),name);
+  // The shared cell holds exactly the three items' prices.
+  const qa=quote(pa,apart,quotation);
+  const separate=qa.lines.filter(l=>['Cable tray','Civil works','Painting'].includes(l.description)).concat(qa.lines.flatMap(l=>(l.items??[]) as any[]).filter(i=>['Cable tray','Civil works','Painting'].includes(i.description)));
+  assert.equal(new Decimal(rows[0].amount!).toFixed(2),separate.reduce((s,l)=>s.add(l.amount??0),new Decimal(0)).toFixed(2),name);
+  // The first item ignores the flag; other presentations are unchanged.
+  assert.deepEqual(calculate({...base,additionalItems:[{...together[0],withPrevious:true},together[3]]} as any,m as any).directProductGroups?.slice(-2).map(g=>g.components.length)??[],name==='direct'?[1,1]:[],name);
+ }
+ // Without the option, BESS Only keeps the items inside installation and balance of system.
+ assert.ok(!quote(price(bess,'EXTRA4-R0',pricingInput('Tax Included'),policy),bess,quotation).lines.some(l=>l.group==='additional'));
  }finally{await db.close();}
 });

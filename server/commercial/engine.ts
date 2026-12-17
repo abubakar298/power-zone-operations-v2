@@ -16,7 +16,7 @@ import {allocateApprovedDiscount,discountForRoundedPayable,DISCOUNT_POLICY,type 
 import { Decimal } from "decimal.js";
 import type { BoqSnapshot } from "../boq/engine.js";
 import { HttpError } from "../http/errors.js";
-import { additionalItemKey, additionalItemsOf, additionalItemsTaxRate, isAdditionalItemKey } from "../boq/additional-item.js";
+import { additionalItemKey, additionalItemsCombined, additionalItemsOf, additionalItemsTaxRate, isAdditionalItemKey } from "../boq/additional-item.js";
 import type { PricingInput, QuotationInput } from "./schema.js";
 export const NOTES = [
   "Certified that goods supplied under this quotation were imported by us and income tax under section 148 has already been paid on these goods at import stage. Accordingly, the provisions of Section 153(1) of the Income Tax Ordinance, 2001 are not applicable at the time of payment against this invoice.",
@@ -372,6 +372,32 @@ export interface QuoteLine {
   amount?: string;
   standardAllowanceBeforeTax?: string;
   span?: number;
+}
+/**
+ * Additional items marked "one price with the row above" (owner request, 17 December 2026): the price of each such
+ * row moves onto the additional row above it, which then spans both, as Basic Breakup shows a group. Totals are
+ * unchanged. Expects one adjacent row per additional item, in order, each with its own amount.
+ */
+function combineAdditionalRows(lines: QuoteLine[], boq: BoqSnapshot) {
+  const combined = additionalItemsCombined(boq.survey);
+  const rows = lines.filter((l) => l.group === "additional");
+  if (!combined.some(Boolean) || rows.length !== combined.length) return;
+  let anchor = rows[0];
+  rows.forEach((row, index) => {
+    if (!combined[index] || anchor.amount === undefined || row.amount === undefined) {
+      anchor = row;
+      return;
+    }
+    anchor.amount = money(D(anchor.amount).add(row.amount));
+    if (anchor.standardAllowanceBeforeTax !== undefined)
+      anchor.standardAllowanceBeforeTax = money(
+        D(anchor.standardAllowanceBeforeTax).add(row.standardAllowanceBeforeTax ?? "0"),
+      );
+    anchor.span = (anchor.span ?? 1) + 1;
+    delete row.amount;
+    delete row.span;
+    delete row.standardAllowanceBeforeTax;
+  });
 }
 function priceCustomerItems(
   boq: BoqSnapshot,
@@ -983,6 +1009,7 @@ function quoteBase(p:PricingSnapshot,boq:BoqSnapshot,input:QuotationInput,bmsDes
         ),
       ),
     );
+    combineAdditionalRows(lines, boq);
     if (extra)
       lines.push({
         description: extra.description,
@@ -1068,10 +1095,12 @@ function bessOnlyLines(boq: BoqSnapshot, presentation: string): QuoteLine[] {
       qty: bore.qty,
       group: "earthing",
     });
+  const own = bessOnlyOwnAdditionalRows(boq, presentation);
   const others = boq.lines.filter(
     (l) =>
       l.phase !== "BESS" &&
-      (presentation !== "Full Breakup" || l.key !== "Earthing Bore"),
+      (presentation !== "Full Breakup" || l.key !== "Earthing Bore") &&
+      !(own && isAdditionalItemKey(l.key)),
   );
   if (others.length)
     rows.push({
@@ -1081,7 +1110,21 @@ function bessOnlyLines(boq: BoqSnapshot, presentation: string): QuoteLine[] {
       group: "balance",
       items: customerScopeItems(boq, others),
     });
+  // Items shown as one price need rows of their own: a price inside the balance-of-system list cannot span rows.
+  if (own)
+    additionalItemsOf(boq.survey).forEach((item, index) =>
+      rows.push({
+        description: boq.lines.find((l) => l.key === additionalItemKey(index))?.description ?? item.description,
+        unit: item.unit,
+        qty: item.qty,
+        group: "additional",
+      }),
+    );
   return rows;
+}
+/** BESS Only Full Breakup lists additional items in their own rows only when one is shown with the row above. */
+function bessOnlyOwnAdditionalRows(boq: BoqSnapshot, presentation: string) {
+  return presentation === "Full Breakup" && additionalItemsCombined(boq.survey).some(Boolean);
 }
 function quoteBessOnly(
   p: PricingSnapshot,
@@ -1147,14 +1190,17 @@ function quoteBessOnly(
           : [equipment[i].key]
         : l.group === "earthing"
           ? ["Earthing Bore"]
-          : boq.lines
-              .filter(
-                (x) =>
-                  x.phase !== "BESS" &&
-                  (presentation !== "Full Breakup" ||
-                    x.key !== "Earthing Bore"),
-              )
-              .map((x) => x.key);
+          : l.group === "additional"
+            ? [additionalItemKey(lines.filter((x) => x.group === "additional").indexOf(l))]
+            : boq.lines
+                .filter(
+                  (x) =>
+                    x.phase !== "BESS" &&
+                    (presentation !== "Full Breakup" ||
+                      x.key !== "Earthing Bore") &&
+                    !(bessOnlyOwnAdditionalRows(boq, presentation) && isAdditionalItemKey(x.key)),
+                )
+                .map((x) => x.key);
     l.amount = money(amount(keys));
     l.span = presentation === "Basic Breakup" && i === 0 ? equipment.length : 1;
     if (p.standardDiscountStrategy)
@@ -1177,6 +1223,7 @@ function quoteBessOnly(
       ),
     );
   }
+  if (presentation === "Full Breakup") combineAdditionalRows(lines, boq);
   if (presentation === "Full Breakup")
     for (const l of lines)
       if (l.items)
@@ -1185,7 +1232,12 @@ function quoteBessOnly(
           p,
           l,
           boq.lines
-            .filter((x) => x.phase !== "BESS" && x.key !== "Earthing Bore")
+            .filter(
+              (x) =>
+                x.phase !== "BESS" &&
+                x.key !== "Earthing Bore" &&
+                !(bessOnlyOwnAdditionalRows(boq, presentation) && isAdditionalItemKey(x.key)),
+            )
             .map((x) => x.key),
         );
   const footer =

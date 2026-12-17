@@ -19,6 +19,8 @@ const additionalItemSchema = z
     // 'selling': unitCost is the customer selling price per unit before sales tax, quoted without
     // markup. Absent on older BOQs, where unitCost stays a buying cost with markup added.
     priceBasis: z.literal("selling").optional(),
+    // Shown with the additional item above as one price (owner request, 17 December 2026). Ignored on the first item.
+    withPrevious: z.boolean().optional(),
   })
   .strict();
 export const surveySchema = z
