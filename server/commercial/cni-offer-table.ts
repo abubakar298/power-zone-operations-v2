@@ -4,18 +4,8 @@ import { Decimal } from "decimal.js";
 import type { CniSnapshot } from "./cni-report.js";
 import { cniExtras, cniTotals } from "./cni-additional.js";
 
-/** The cabinet's parts, listed one per row under Full Breakup with one shared price (CNI-4, 17 Dec 2026). */
-export const cniCabinetParts: ReadonlyArray<readonly [string, string]> = [
-  ["PCS unit - rated power 125 kW, output AC 400 V / 50 Hz", "No."],
-  ["Battery system - 832 V / 314 Ah / 261 kWh, 0.5C at 25 degrees C", "No."],
-  ["Battery management - BMU, control box and communication cables", "Set"],
-  ["Fire suppression - aerosol chamber, detectors and alarms, explosion-proof vent", "Set"],
-  ["Liquid cooling - 3 kW liquid cooling machine with pipes and cables", "Set"],
-  ["Auxiliary system - breakers, UPS and dehumidifier", "Set"],
-  ["Cabinet enclosure - 1000 x 1400 x 2400 mm, IP55 with accessories", "No."],
-  ["BAU - BAU-CPS ES-125kW/261kWh", "No."],
-  ["EMS - local operation monitoring system for Microgrid", "Set"],
-];
+/** Detail line printed under the cabinet name, per cabinet (user, 17 Dec 2026). */
+export const cniCabinetDetail = "125 kW PCS / 261 kWh";
 
 /** Amounts of the commercial-offer table, in the BOQ quotation style (template approved 17 Dec 2026):
  * items, then Subtotal Before Tax, sales tax per rate, Special Discount and Net Total. */
@@ -48,19 +38,14 @@ export function drawCniOfferTable(p: jsPDF, s: CniSnapshot, options: {
 }) {
   const { money, colours } = options, qty = s.pricing.quantity;
   const amounts = cniOfferAmounts(s);
-  const pricing = s.pricing as CniSnapshot["pricing"] & { breakup?: string };
   const decorated = new Set([p.getNumberOfPages()]);
   const onNewPage = () => { const page = p.getNumberOfPages(); if (!decorated.has(page)) { decorated.add(page); options.continuePage(); } };
-  const cabinetRows: Array<[string, string]> = pricing.breakup === "Full Breakup"
-    ? cniCabinetParts.map(([description, unit]) => [description, unit])
-    : [[s.commercialItem?.description || "CPS ES-125kW/261kWh integrated cabinet system", "No."]];
-  const amountCell = (value: string, rowSpan = 1) => ({ content: money(value), rowSpan, styles: { halign: "right" as const, valign: "middle" as const } });
-  const body: any[] = cabinetRows.map(([description, unit], index) => [
-    String(index + 1), description.replace(/[^\x20-\x7e]/g, ""), unit, String(qty),
-    ...(index === 0 ? [amountCell(amounts.cabinet, cabinetRows.length)] : []),
-  ]);
+  // One cabinet row: its parts are already listed on the technical page above (user, 17 Dec 2026).
+  const name = (s.commercialItem?.description || "CPS ES-125kW/261kWh integrated cabinet system").replace(/[^\x20-\x7e]/g, "");
+  const amountCell = (value: string) => ({ content: money(value), styles: { halign: "right" as const, valign: "middle" as const } });
+  const body: any[] = [["1", { content: `${name}\n${cniCabinetDetail}`, styles: { fontStyle: "bold" as const } }, "No.", String(qty), amountCell(amounts.cabinet)]];
   amounts.extras.forEach((extra, index) => body.push([
-    String(cabinetRows.length + index + 1), extra.description.replace(/[^\x20-\x7e]/g, ""), extra.unit, extra.qty, amountCell(extra.amount),
+    String(index + 2), extra.description.replace(/[^\x20-\x7e]/g, ""), extra.unit, extra.qty, amountCell(extra.amount),
   ]));
   const grid = { lineColor: "#C9CDE0", lineWidth: 0.5, textColor: colours.ink };
   autoTable(p, {
@@ -70,6 +55,20 @@ export function drawCniOfferTable(p: jsPDF, s: CniSnapshot, options: {
     headStyles: { fillColor: colours.blue, textColor: "#FFFFFF", fontStyle: "bold" },
     columnStyles: { 0: { cellWidth: 30, halign: "center" }, 1: { cellWidth: "auto" }, 2: { cellWidth: 55, halign: "center" }, 3: { cellWidth: 45, halign: "center" }, 4: { cellWidth: 115, halign: "right" } },
     willDrawPage: onNewPage,
+    // The cabinet cell is drawn by hand: name in bold, then the detail line in smaller grey text.
+    willDrawCell: (data) => { if (data.section === "body" && data.row.index === 0 && data.column.index === 1) data.cell.text = []; },
+    didDrawCell: (data) => {
+      if (data.section !== "body" || data.row.index !== 0 || data.column.index !== 1) return;
+      const cell = data.cell, width = cell.width - cell.padding("left") - cell.padding("right");
+      p.setFont("helvetica", "bold"); p.setFontSize(9);
+      const lines = p.splitTextToSize(name, width) as string[];
+      const lineHeight = 9 * p.getLineHeightFactor(), height = (lines.length + 1) * lineHeight;
+      let y = cell.y + (cell.height - height) / 2;
+      p.setTextColor(colours.ink);
+      for (const line of lines) { p.text(line, cell.x + cell.padding("left"), y, { baseline: "top" }); y += lineHeight; }
+      p.setFont("helvetica", "normal"); p.setFontSize(8); p.setTextColor("#6B6F80");
+      p.text(cniCabinetDetail, cell.x + cell.padding("left"), y + 1, { baseline: "top" });
+    },
   });
   const footer: Array<[string, string]> = amounts.separate
     ? [["Subtotal Before Tax", amounts.subtotal], ...amounts.taxes.map(({ rate, amount }) => [`Sales Tax @${rate}%`, amount] as [string, string])]
