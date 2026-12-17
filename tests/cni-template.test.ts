@@ -24,10 +24,10 @@ test('new C&I template preserves approved content, tax presentation and historic
  assert.equal(JSON.stringify(s),before);
  }
 });
-test('CNI-4 Full Breakup lists the cabinet parts with one price; an older proposal keeps its page in whole rupees',async()=>{
+test('CNI-4 Full Breakup prints one cabinet row with its detail line (parts stay on the technical page); an older proposal keeps its page in whole rupees',async()=>{
  const full=priceCni({quantity:2,discount:'0',taxRate:'18',presentation:'Inclusive',breakup:'Full Breakup',addManagementDiscount:true});
  const offer=(await pages(buildCniPdf({...snapshot,pricing:full,pdfTemplate:'PHOTON-APPROVED-1'},'QT-2 (TEST-HQ)',false)))[3];
- for(const part of ['PCS unit','Battery system','Battery management','Fire suppression','Liquid cooling','Auxiliary system','Cabinet enclosure','BAU','EMS'])assert.match(offer,new RegExp(part));
+ assert.match(offer,/125 kW PCS \/ 261 kWh/);for(const part of ['PCS unit','Battery system','Fire suppression','Liquid cooling','EMS'])assert.doesNotMatch(offer,new RegExp(part));
  assert.equal(offer.match(/33,000,000/g)?.length,2,'one shared cabinet amount, plus the Total row');assert.match(offer,/Special Discount\s+1,200,000/);assert.match(offer,/Net Total\s+31,800,000/);
  const old=priceCni({quantity:1,discount:'300000',taxRate:'18',presentation:'Separate'},{unitPayable:'16500000.00',policyVersion:'CNI-3-STANDARD-16.5M'});
  const page=(await pages(buildCniPdf({...snapshot,pricing:old,pdfTemplate:'PHOTON-APPROVED-1'},'QT-3 (TEST-HQ)',false)))[3];

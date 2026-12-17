@@ -21,6 +21,8 @@ export const NOTES = [
   "Certified that goods supplied under this quotation were imported by us and income tax under section 148 has already been paid on these goods at import stage. Accordingly, the provisions of Section 153(1) of the Income Tax Ordinance, 2001 are not applicable at the time of payment against this invoice.",
   "All Internal Wiring of existing panel will be done by Customer's Authorized Technician.",
 ];
+/** Printed in the notes of Solar Hybrid and BESS Only (UPS) quotations (user, 17 Dec 2026). */
+export const AFTER_SALE_SERVICE_NOTE = "After-sale service is valid for one year only.";
 export const TERMS = [
   "100% payment at the time of order.",
   "Warranty for Solar Inverter and Battery will be 5-Years Replacement Warranty.",
@@ -1037,6 +1039,7 @@ function quoteBase(p:PricingSnapshot,boq:BoqSnapshot,input:QuotationInput,bmsDes
     notes: [
       cableExcessNote(boq, currentCableRates),
       ...NOTES,
+      AFTER_SALE_SERVICE_NOTE,
       ...(boq.survey.sourceMode === "General quotation"
         ? [
             "Prepared without a site survey. Cable quantities are calculated allowances; additional quantities are chargeable as stated above.",
@@ -1224,7 +1227,7 @@ function quoteBessOnly(
     subject: "Quotation for BESS Only (UPS with Installation).",
     lines,
     footer,
-    notes: NOTES,
+    notes: [...NOTES, AFTER_SALE_SERVICE_NOTE],
     terms: TERMS,
   };
 }

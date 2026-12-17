@@ -13,6 +13,7 @@ import {
   price,
   quote,
   NOTES,
+  AFTER_SALE_SERVICE_NOTE,
   TERMS,
   cableExcessNote,
   discountedSellingReview,
@@ -248,7 +249,7 @@ test("all presentations reconcile without duplicated BESS/EPC amounts or interna
             proposedBy: "Abu Bakar",
           }),
         );
-      assert.deepEqual(q.notes, [cableExcessNote(boq.snapshot), ...NOTES]);
+      assert.deepEqual(q.notes, [cableExcessNote(boq.snapshot), ...NOTES, AFTER_SALE_SERVICE_NOTE]);
       assert.deepEqual(q.terms, TERMS);
       assert(!JSON.stringify(q).includes("approved_specification"));
       assert(!JSON.stringify(q).includes("rateVersion"));
