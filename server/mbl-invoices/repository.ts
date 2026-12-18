@@ -5,9 +5,11 @@ import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
 import {storeUpload,withStoredContent} from '../documents/stored-content.js';
-import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblContactsReady,mblRecipients,mblStatus,pktDate,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
-import {digestEmail,logoCid,renderMblEmail,testEmail,weeklyEmail,type EmailContent} from './email.js';
-import {brandLogo,weeklySummaryPdf} from './summary-pdf.js';
+import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblBillingCustomer,mblContactsReady,mblRecipients,mblStatus,pktDate,received,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
+import {billingEntries,matchBilling,rowRecords,type BillingPaymentRecord,type BillingReceipt,type BillingRow} from './billing-payments.js';
+import {receiptLedgerKey} from '../accounts/invoice-receipt-state.js';
+import {digestEmail,renderMblEmail,testEmail,weeklyEmail,withoutLogo,type EmailContent} from './email.js';
+import {weeklySummaryPdf} from './summary-pdf.js';
 import {buildMime,newMessageId,smtpSend,type MimeAttachment} from './smtp.js';
 import {planImport,type ImportPlanRow} from './import.js';
 
@@ -53,7 +55,7 @@ export const importSchema=z.object({csv:z.string().min(1).max(2_000_000),dryRun:
 type Settings=MblRecipientSettings&{version:number;signature:string;first_follow_up_days:number;follow_up_every_days:number;follow_ups_enabled:boolean;weekly_enabled:boolean;summary_weekday:number;summary_time:string;send_mode:'review'|'auto';sender_name:string;sender_address:string;smtp_host:string;smtp_port:number;smtp_password_sealed:string|null;password_set_at:Date|null;password_set_by:string|null;footer_address:string;footer_uan:string;digest_enabled:boolean;digest_time:string;holidays:string[];reply_to:string};
 type Db=Pool|PoolClient;
 const INVOICE_COLUMNS=`i.id,i.invoice_number,i.po_reference,i.branch,i.description,i.amount::text AS amount,i.issue_date::text AS issue_date,i.invoice_pending,i.submitted_on::text AS submitted_on,i.submitted_by,i.submission_method,i.paused,i.billing_row_id,i.version,i.created_at,i.updated_at`;
-const PAYMENT_COLUMNS=`p.id,p.invoice_id,p.received_on::text AS received_on,p.amount::text AS amount,p.tax_withheld::text AS tax_withheld,p.reference,p.note,p.entered_at,eu.display_name AS entered_by_name,(r.payment_id IS NOT NULL) AS removed,r.reason AS removal_reason,r.removed_at,ru.display_name AS removed_by_name`;
+const PAYMENT_COLUMNS=`p.id,p.request_key,p.invoice_id,p.received_on::text AS received_on,p.amount::text AS amount,p.tax_withheld::text AS tax_withheld,p.reference,p.note,p.entered_at,eu.display_name AS entered_by_name,(r.payment_id IS NOT NULL) AS removed,r.reason AS removal_reason,r.removed_at,ru.display_name AS removed_by_name`;
 const brandOf=(s:Settings)=>({signature:s.signature,footerAddress:s.footer_address,footerUan:s.footer_uan});
 const safeError=(e:unknown)=>String((e as Error)?.message??'Sending failed.').replace(/[\r\n]+/g,' ').slice(0,480);
 const interrupted='Sending was interrupted. Check the mailbox Sent folder before sending it again.';
@@ -81,9 +83,17 @@ function decodeUpload(file:z.infer<typeof upload>){
 }
 
 export interface BillingLookup {(actor:string):Promise<{rows:Record<string,any>[]}>}
+/** Accounts → Billing rows for server work without a session (payments are read from here); null = none imported. */
+export interface BillingRowsSource {():Promise<BillingRow[]|null>}
+/** An item's payments come from Billing when it is linked or matched to one Billing row. */
+const fromBilling=(state:string)=>state==='linked'||state==='matched';
+type BillingSource={rows:BillingRow[]|null;receipts:BillingReceipt[];records:BillingPaymentRecord[]};
+/** How invoiceRows gets Billing: read it now (outside a transaction), a copy read before the transaction
+ * opened (Billing is read on its own connection, so never while a transaction holds this one), or skip it. */
+type BillingRead='read'|'skip'|BillingSource;
 
 export class MblInvoicesRepository {
- constructor(readonly pool:Pool,private options:{secretKey?:string;transport?:MailTransport;billing?:BillingLookup;now?:()=>Date}={}){}
+ constructor(readonly pool:Pool,private options:{secretKey?:string;transport?:MailTransport;billing?:BillingLookup;billingRows?:BillingRowsSource;now?:()=>Date}={}){}
  private now(){return this.options.now?.()??new Date();}
  async access(actor:string,c:Db=this.pool){
   const u=(await c.query('SELECT role,active,display_name,email FROM users WHERE id=$1',[actor])).rows[0];
@@ -97,17 +107,53 @@ export class MblInvoicesRepository {
  private async log(c:Db,invoiceId:string|null,actor:string|null,action:string,detail:Record<string,unknown>={}){
   await c.query('INSERT INTO mbl_invoice_activity(invoice_id,action,detail,actor) VALUES($1,$2,$3,$4)',[invoiceId,action,JSON.stringify(detail),actor]);
  }
- private async invoiceRows(c:Db,where='',params:unknown[]=[]){
+ private async invoiceRows(c:Db,where='',params:unknown[]=[],read:BillingRead='read'){
   const invoices=(await c.query(`SELECT ${INVOICE_COLUMNS} FROM mbl_invoices i ${where} ORDER BY i.created_at DESC,i.id`,params)).rows;
   const ids=invoices.map(i=>i.id);
   const payments=ids.length?(await c.query(`SELECT ${PAYMENT_COLUMNS} FROM mbl_invoice_payments p JOIN users eu ON eu.id=p.entered_by LEFT JOIN mbl_invoice_payment_removals r ON r.payment_id=p.id LEFT JOIN users ru ON ru.id=r.removed_by WHERE p.invoice_id=ANY($1::uuid[]) ORDER BY p.received_on,p.entered_at`,[ids])).rows:[];
   const stamped=ids.length?(await c.query(`SELECT DISTINCT ON(invoice_id) invoice_id,id,filename FROM mbl_invoice_files WHERE kind='stamped' AND invoice_id=ANY($1::uuid[]) ORDER BY invoice_id,uploaded_at DESC`,[ids])).rows:[];
-  return invoices.map(i=>({...i,payments:payments.filter(p=>p.invoice_id===i.id),stamped:stamped.find(f=>f.invoice_id===i.id)??null}));
+  const source:BillingSource=!ids.length||read==='skip'?{rows:[],receipts:[],records:[]}:read==='read'?await this.billingSource(this.pool):read;
+  const linkedIds=ids.length?(await c.query('SELECT billing_row_id FROM mbl_invoices WHERE billing_row_id IS NOT NULL')).rows.map(r=>r.billing_row_id as string):[];
+  const links=matchBilling(invoices,source.rows,mblBillingCustomer,linkedIds);
+  return invoices.map(i=>{
+   const link=links.get(i.id)!;
+   const own=payments.filter(p=>p.invoice_id===i.id);
+   const base={...i,stamped:stamped.find(f=>f.invoice_id===i.id)??null};
+   const billing={state:link.state,note:link.note,rowId:link.row?.id??null,invoice:link.row?.invoice??null,site:link.row?.site??null,amount:link.row?.amount??null,pending:link.row?.pending??null,detail:null as string|null,notInBilling:null as string|null};
+   if(!link.row||!fromBilling(link.state))return {...base,billing,payments:own.map(p=>({...p,source:'here'}))};
+   // Billing counts the money: earlier copies of its payments are dropped, amounts typed here are shown but not
+   // counted, and tax withheld typed here still counts (Billing does not hold it).
+   const copies=new Set([...source.receipts.map(r=>r.id),...source.records.map(r=>r.id)]);
+   const hand=own.filter(p=>!(p.request_key&&copies.has(p.request_key))).map(p=>({...p,source:'here',uncounted:!p.removed&&new Decimal(p.amount).gt(0)}));
+   const tax=hand.filter(p=>!p.removed).reduce((n,p)=>n.plus(p.tax_withheld??0),new Decimal(0));
+   const {entries,note}=billingEntries(i,link.row,rowRecords(link.row,source.receipts,source.records,receiptLedgerKey(link.row)),tax);
+   const fromRow=entries.reduce((n,e)=>n.plus(e.amount),new Decimal(0)),typed=hand.filter(p=>p.uncounted).reduce((n,p)=>n.plus(p.amount),new Decimal(0));
+   billing.detail=note;
+   if(typed.gt(fromRow))billing.notInBilling=`PKR ${typed.minus(fromRow).toFixed(2)} entered here is not in Accounts → Billing, so it is not counted. Record that payment in Billing.`;
+   const all=[...entries.map(e=>({...e,invoice_id:i.id,entered_by_name:'Accounts → Billing',removed:false})),...hand]
+    .sort((a,b)=>(a.received_on??'').localeCompare(b.received_on??''));
+   return {...base,billing,payments:all};
+  });
+ }
+ /** Billing rows of every customer (matching needs the customer field) and this customer's receipts and
+  * full-payment records. If Billing cannot be read, rows is null: items say so and keep hand entries. */
+ private async billingSource(c:Db):Promise<BillingSource>{
+  if(!this.options.billingRows)return {rows:[],receipts:[],records:[]};
+  try{
+   const rows=(await this.options.billingRows())??[];
+   const own=rows.filter(r=>r.customer===mblBillingCustomer),rowIds=[...new Set(own.flatMap(r=>[r.id,r.legacyStageId]).filter(Boolean))];
+   const receipts=(await c.query(`SELECT id,amount::text AS amount,payment_date::text AS payment_date,transaction_id,ledger_key,submission_id::text AS submission_id,invoice_reference FROM accounts_invoice_receipts WHERE customer=$1`,[mblBillingCustomer])).rows;
+   const records=rowIds.length?(await c.query(`SELECT id,source_row_id,payment_date::text AS payment_date,transaction_id FROM accounts_payment_records WHERE source_row_id=ANY($1::text[])`,[rowIds])).rows:[];
+   return {rows,receipts,records};
+  }catch(error){
+   console.error(JSON.stringify({event:'mbl_invoices.billing_unreadable',error:String((error as Error)?.message??error).slice(0,200)}));
+   return {rows:null,receipts:[],records:[]};
+  }
  }
  private decorate(i:any,today:string){
   const status=mblStatus(i,i.payments),days=daysWithMbl(i,i.payments,today);
   const live=i.payments.filter((p:any)=>!p.removed);
-  return {...i,status,daysWithMbl:days,balance:balance(i,i.payments),paidTotal:live.reduce((n:Decimal,p:any)=>n.plus(p.amount),new Decimal(0)).toFixed(2),taxWithheldTotal:live.reduce((n:Decimal,p:any)=>n.plus(p.tax_withheld),new Decimal(0)).toFixed(2)};
+  return {...i,status,daysWithMbl:days,balance:balance(i,i.payments),paidTotal:received(i.payments).toFixed(2),taxWithheldTotal:live.reduce((n:Decimal,p:any)=>n.plus(p.tax_withheld),new Decimal(0)).toFixed(2)};
  }
 
  // ---------- Items ----------
@@ -119,7 +165,8 @@ export class MblInvoicesRepository {
   const outbox=(await this.pool.query(`SELECT count(*) FILTER (WHERE status IN('queued','sending'))::int AS waiting,count(*) FILTER (WHERE status='failed')::int AS failed FROM mbl_email_log`)).rows[0];
   const summaries=(await this.pool.query('SELECT count(*)::int AS n FROM mbl_weekly_summaries')).rows[0].n;
   return {today,items,summaries,
-   totals:{pending:open.reduce((n,i)=>i.balance==null?n:n.plus(i.balance),new Decimal(0)).toFixed(2),pendingCount:open.length,tbc:open.filter(i=>i.balance==null).length,over30:open.filter(i=>(i.daysWithMbl??0)>30).length,needsScan:items.filter(i=>i.submitted_on&&!i.stamped).length},
+   totals:{pending:open.reduce((n,i)=>i.balance==null?n:n.plus(i.balance),new Decimal(0)).toFixed(2),pendingCount:open.length,tbc:open.filter(i=>i.balance==null).length,over30:open.filter(i=>(i.daysWithMbl??0)>30).length,needsScan:items.filter(i=>i.submitted_on&&!i.stamped).length,
+    notLinked:items.filter(i=>!i.invoice_pending&&i.status!=='Paid'&&!fromBilling(i.billing.state)).length,billingUnreadable:items.some(i=>i.billing.state==='unavailable')},
    outbox,mode:{send:settings.send_mode,delivery:settings.delivery_mode,contactsReady:mblContactsReady(settings),daily:settings.digest_enabled,weekly:settings.weekly_enabled}};
  }
  async detail(actor:string,id:string){
@@ -261,11 +308,16 @@ export class MblInvoicesRepository {
   await this.access(actor);
   if(input.receivedOn>pktDate(this.now()))throw new HttpError(400,'The date received cannot be in the future.');
   if(new Decimal(input.amount).plus(input.taxWithheld).lte(0))throw new HttpError(400,'Enter the amount received or the tax withheld.');
+  const billing=await this.billingSource(this.pool);
   return transaction(this.pool,async c=>{
    const existing=(await c.query('SELECT id,invoice_id FROM mbl_invoice_payments WHERE request_key=$1',[input.requestKey])).rows[0];
    if(existing){if(existing.invoice_id!==id)throw new HttpError(409,'This request was already used.');return {id:existing.id};}
    const row=await this.lockInvoice(c,id);
    if(row.invoice_pending)throw new HttpError(400,'Raise the invoice (number and amount) before adding payments.');
+   // Billing is the one place payments are recorded; here only tax withheld, or a payment for an item Billing does not have.
+   const [current]=await this.invoiceRows(c,'WHERE i.id=$1',[id],billing);
+   if(current.billing.state==='unavailable')throw new HttpError(503,'Accounts → Billing could not be read just now. Try again.');
+   if(fromBilling(current.billing.state)&&new Decimal(input.amount).gt(0))throw new HttpError(400,'This invoice\'s payments come from Accounts → Billing. Record the payment there; only tax withheld is entered here.');
    const pid=randomUUID();
    await c.query('INSERT INTO mbl_invoice_payments(id,invoice_id,received_on,amount,tax_withheld,reference,note,request_key,entered_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[pid,id,input.receivedOn,input.amount,input.taxWithheld,input.reference,input.note,input.requestKey,actor]);
    await this.log(c,id,actor,'Payment added',{receivedOn:input.receivedOn,amount:input.amount,taxWithheld:input.taxWithheld,reference:input.reference});
@@ -286,7 +338,8 @@ export class MblInvoicesRepository {
  }
  /** A follow-up waiting in the Outbox for an item that has since been paid, paused or set back to pending is discarded. */
  private async discardStaleFollowUps(c:Db,invoiceId:string,actor:string|null){
-  const [row]=await this.invoiceRows(c,'WHERE i.id=$1',[invoiceId]);
+  // Inside a transaction: Billing is not read here; deliver() checks Paid with Billing before any follow-up is sent.
+  const [row]=await this.invoiceRows(c,'WHERE i.id=$1',[invoiceId],'skip');
   if(!row)return;
   const status=mblStatus(row,row.payments);
   if(status!=='Paid'&&status!=='Invoice pending'&&!row.paused)return;
@@ -313,12 +366,11 @@ export class MblInvoicesRepository {
   await this.access(actor);
   const e=(await this.pool.query('SELECT html,subject,to_addresses,cc_addresses,attachments,mode,status FROM mbl_email_log WHERE id=$1',[id])).rows[0];
   if(!e)throw new HttpError(404,'Email not found.');
-  const logo=brandLogo();
   const files=[];
   for(const a of e.attachments as {type:string;id:string}[]){
    files.push(a.type==='file'?(await this.pool.query('SELECT filename FROM mbl_invoice_files WHERE id=$1',[a.id])).rows[0]?.filename??'Missing file':`MBL weekly summary.pdf`);
   }
-  return {subject:e.subject,to:e.to_addresses,cc:e.cc_addresses,mode:e.mode,status:e.status,attachments:files,html:String(e.html).replaceAll(`cid:${logoCid}`,logo?`data:image/png;base64,${logo.toString('base64')}`:'')};
+  return {subject:e.subject,to:e.to_addresses,cc:e.cc_addresses,mode:e.mode,status:e.status,attachments:files,html:withoutLogo(String(e.html))};
  }
  async discard(actor:string,id:string){
   await this.access(actor);
@@ -362,13 +414,11 @@ export class MblInvoicesRepository {
    const rootSubject=thread[0]?.subject?.replace(/^Re:\s*/i,'');
    const subject=rootSubject?`Re: ${rootSubject}`:e.subject;
    const attachments:MimeAttachment[]=[];
-   const logo=brandLogo();
-   if(logo)attachments.push({filename:'power-zone-logo.png',contentType:'image/png',content:logo,inlineId:logoCid});
    for(const a of e.attachments as {type:string;id:string}[]){
     if(a.type==='file'){const f=(await this.pool.query('SELECT filename,media_type,content FROM mbl_invoice_files WHERE id=$1',[a.id])).rows[0];if(!f)throw new Error('An attachment is missing.');await withStoredContent(this.pool,'mbl_invoice_files',f,{id:a.id});attachments.push({filename:f.filename,contentType:f.media_type,content:f.content});}
     else{const s=(await this.pool.query('SELECT week_start::text AS week_start,week_end::text AS week_end,pdf FROM mbl_weekly_summaries WHERE id=$1',[a.id])).rows[0];if(!s)throw new Error('The summary PDF is missing.');await withStoredContent(this.pool,'mbl_weekly_summaries',s,{id:a.id,column:'pdf'});attachments.push({filename:`MBL weekly summary ${s.week_start} to ${s.week_end}.pdf`,contentType:'application/pdf',content:s.pdf});}
    }
-   const mime=buildMime({fromName:settings.sender_name,fromAddress:settings.sender_address,to:rcpt.to,cc:rcpt.cc,subject,messageId:e.message_id,inReplyTo,references,text:e.text_body,html:e.html,attachments,date:this.now(),replyTo:settings.reply_to||null});
+   const mime=buildMime({fromName:settings.sender_name,fromAddress:settings.sender_address,to:rcpt.to,cc:rcpt.cc,subject,messageId:e.message_id,inReplyTo,references,text:e.text_body,html:withoutLogo(String(e.html)),attachments,date:this.now(),replyTo:settings.reply_to||null});
    await (this.options.transport??smtpTransport)({host:settings.smtp_host,port:settings.smtp_port,username:settings.sender_address,password},settings.sender_address,[...rcpt.to,...rcpt.cc],mime);
    await transaction(this.pool,async c=>{
     await c.query(`UPDATE mbl_email_log SET status=$2,sent_at=$9,sent_by=$3,error=NULL,subject=$4,in_reply_to=$5,reference_ids=$6,to_addresses=$7,cc_addresses=$8 WHERE id=$1`,[id,e.mode==='test'?'test':'sent',actor,subject,inReplyTo,references,rcpt.to,rcpt.cc,this.now()]);
@@ -400,13 +450,14 @@ export class MblInvoicesRepository {
  /** Saves settings. Starting Live emails to MBL asks first, listing what the first weekly status email will cover. */
  async saveSettings(actor:string,input:z.infer<typeof settingsSchema>){
   await this.access(actor);
+  const billing=await this.billingSource(this.pool);
   return transaction(this.pool,async c=>{
    const before=await this.settingsRow(c,true);
    if(before.version!==input.version)throw new HttpError(409,'Someone else changed the settings. Refresh and try again.');
    const after={...before,mbl_to:input.mblTo,mbl_cc:input.mblCc,internal_cc:input.internalCc,delivery_mode:input.deliveryMode,weekly_enabled:input.weeklyEnabled,digest_enabled:input.digestEnabled,first_follow_up_days:input.firstFollowUpDays};
    const live=(x:Settings)=>x.delivery_mode==='live'&&(x.weekly_enabled||x.digest_enabled)&&mblContactsReady(x);
    if(!live(before)&&live(after)&&!input.acknowledgeQueue){
-    return {saved:false,needsConfirmation:true,...await this.goLivePreview(c,after)};
+    return {saved:false,needsConfirmation:true,...await this.goLivePreview(c,after,billing)};
    }
    const senderChanged=before.sender_address.toLowerCase()!==input.senderAddress.toLowerCase();
    await c.query(`UPDATE mbl_settings SET mbl_to=$1,mbl_cc=$2,internal_cc=$3,signature=$4,first_follow_up_days=$5,follow_up_every_days=COALESCE($6,follow_up_every_days),follow_ups_enabled=COALESCE($7,follow_ups_enabled),weekly_enabled=$8,digest_enabled=$21,digest_time=$22,holidays=$23::date[],reply_to=$24,summary_weekday=$9,summary_time=$10,send_mode=$11,delivery_mode=$12,sender_name=$13,sender_address=$14,smtp_host=$15,smtp_port=$16,footer_address=$17,footer_uan=$18,
@@ -434,9 +485,9 @@ export class MblInvoicesRepository {
   await c.query(`UPDATE mbl_email_log SET to_addresses=$1,cc_addresses=$2 WHERE kind<>'test' AND status IN('queued','failed') AND mode=$3`,[rcpt.to,rcpt.cc,s.delivery_mode]);
  }
  /** What the first Live emails will cover: unpaid items in the weekly status email, and items waiting for the daily email. */
- private async goLivePreview(c:Db,s:Settings){
+ private async goLivePreview(c:Db,s:Settings,billing:BillingRead='read'){
   const today=pktDate(this.now());
-  const items=(await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending')).filter(i=>i.stamped&&mblStatus(i,i.payments)!=='Paid');
+  const items=(await this.invoiceRows(c,'WHERE i.submitted_on IS NOT NULL AND NOT i.invoice_pending',[],billing)).filter(i=>i.stamped&&mblStatus(i,i.payments)!=='Paid');
   const overdue=items.map(i=>({id:i.id,invoiceNumber:i.invoice_number,branch:i.branch,submittedOn:i.submitted_on,daysWithMbl:daysWithMbl(i,i.payments,today),attached:!i.paused&&today>=addDays(i.submitted_on,s.first_follow_up_days)}));
   const waiting=(await this.dailyItems(c,s)).length;
   return {overdue,waiting};
@@ -466,8 +517,7 @@ export class MblInvoicesRepository {
   const content=renderMblEmail(testEmail(s.sender_address),brandOf(s)),id=randomUUID(),messageId=newMessageId(s.sender_address);
   await this.pool.query(`INSERT INTO mbl_email_log(id,kind,mode,dedupe_key,to_addresses,subject,html,text_body,status,message_id,created_by,sending_at,attempts) VALUES($1,'test','test',$2,$3,$4,$5,$6,'sending',$7,$8,now(),1)`,[id,'test:'+id,[input.to],'Test email from MBL invoice tracking',content.html,content.text,messageId,actor]);
   try{
-   const logo=brandLogo();
-   const mime=buildMime({fromName:s.sender_name,fromAddress:s.sender_address,to:[input.to],cc:[],replyTo:s.reply_to||null,subject:'Test email from MBL invoice tracking',messageId,text:content.text,html:content.html,attachments:logo?[{filename:'power-zone-logo.png',contentType:'image/png',content:logo,inlineId:logoCid}]:[],date:this.now()});
+   const mime=buildMime({fromName:s.sender_name,fromAddress:s.sender_address,to:[input.to],cc:[],replyTo:s.reply_to||null,subject:'Test email from MBL invoice tracking',messageId,text:content.text,html:content.html,attachments:[],date:this.now()});
    await (this.options.transport??smtpTransport)({host:s.smtp_host,port:s.smtp_port,username:s.sender_address,password},s.sender_address,[input.to],mime);
    await this.pool.query(`UPDATE mbl_email_log SET status='test',sent_at=now(),sent_by=$2 WHERE id=$1`,[id,actor]);
    return {sent:true};
@@ -479,12 +529,14 @@ export class MblInvoicesRepository {
  }
 
  // ---------- Weekly summaries ----------
- private async weeklyData(c:Db,weekStart:string,weekEnd:string){
-  const items=await this.invoiceRows(c);
+ private async weeklyData(c:Db,weekStart:string,weekEnd:string,billing:BillingRead='read'){
+  const items=await this.invoiceRows(c,'',[],billing);
+  // A summary with missing payments is worse than a late one: the sweep tries again at its next run.
+  if(items.some(i=>i.billing.state==='unavailable'))throw new HttpError(503,'Accounts → Billing could not be read, so the summary was not made. Try again.');
   return weeklySummary(items as WeeklyInvoice[],weekStart,weekEnd);
  }
- private async makeSummary(c:Db,weekStart:string,weekEnd:string,automatic:boolean,actor:string|null){
-  const data=await this.weeklyData(c,weekStart,weekEnd);
+ private async makeSummary(c:Db,weekStart:string,weekEnd:string,automatic:boolean,actor:string|null,billing:BillingRead='read'){
+  const data=await this.weeklyData(c,weekStart,weekEnd,billing);
   const pdf=weeklySummaryPdf(data,this.now());
   const totals={submittedCount:data.submitted.count,submittedTotal:data.submitted.total,submittedTbc:data.submitted.tbc,paymentsCount:data.payments.count,receivedTotal:data.payments.total,pendingCount:data.pending.count,pendingTotal:data.pending.total,pendingTbc:data.pending.tbc,over30:data.pending.over30};
   const id=randomUUID();
@@ -507,7 +559,8 @@ export class MblInvoicesRepository {
  async makeNow(actor:string){
   await this.access(actor);
   const end=pktDate(this.now()),start=addDays(end,-6);
-  return transaction(this.pool,async c=>{const made=await this.makeSummary(c,start,end,false,actor);await this.log(c,null,actor,'Weekly summary made',{weekStart:start,weekEnd:end});return {id:made!.id};});
+  const billing=await this.billingSource(this.pool);
+  return transaction(this.pool,async c=>{const made=await this.makeSummary(c,start,end,false,actor,billing);await this.log(c,null,actor,'Weekly summary made',{weekStart:start,weekEnd:end});return {id:made!.id};});
  }
  async summaryPdf(actor:string,id:string){
   await this.access(actor);
@@ -518,19 +571,20 @@ export class MblInvoicesRepository {
  }
  async queueSummaryEmail(actor:string,id:string){
   await this.access(actor);
+  const billing=await this.billingSource(this.pool);
   return transaction(this.pool,async c=>{
    const s=await this.settingsRow(c);
    if(!mblContactsReady(s))throw new HttpError(409,s.delivery_mode==='live'?'Add the MBL To addresses in Settings first.':'Add our internal CC addresses in Settings first.');
    const w=(await c.query('SELECT id,automatic,week_start::text AS week_start,week_end::text AS week_end FROM mbl_weekly_summaries WHERE id=$1',[id])).rows[0];
    if(!w)throw new HttpError(404,'Summary not found.');
    // An automatic summary has one email per week and mode, whether queued by the schedule or by hand.
-   const queued=await this.queueWeekly(c,w,s,actor,`weekly:${w.automatic?w.week_end:w.id}:${s.delivery_mode}`);
+   const queued=await this.queueWeekly(c,w,s,actor,`weekly:${w.automatic?w.week_end:w.id}:${s.delivery_mode}`,billing);
    if(!queued)throw new HttpError(409,'This summary is already in the Outbox or sent.');
    return {queued};
   });
  }
- private async queueWeekly(c:Db,w:{id:string;week_start:string;week_end:string},s:Settings,actor:string|null,key:string){
-  const data=await this.weeklyData(c,w.week_start,w.week_end),today=pktDate(this.now());
+ private async queueWeekly(c:Db,w:{id:string;week_start:string;week_end:string},s:Settings,actor:string|null,key:string,billing:BillingRead='read'){
+  const data=await this.weeklyData(c,w.week_start,w.week_end,billing),today=pktDate(this.now());
   // Stamped copies only for raised, unpaused items with MBL for the configured number of days, oldest first.
   const chased=data.pending.rows.filter(r=>!r.invoice.invoice_pending&&!r.invoice.paused&&today>=addDays(r.invoice.submitted_on!,s.first_follow_up_days)).map(r=>r.invoice.id);
   const files=await this.stampedCopies(c,chased);
@@ -582,11 +636,12 @@ export class MblInvoicesRepository {
    const holidays=s.holidays??[];
    const automatic=new Set<string>((await c.query(`SELECT week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end>=$1::date-14`,[pktDate(now)])).rows.map(r=>r.week_end));
    const due=weeklyStatusDue(now,s.summary_weekday,s.summary_time,holidays,automatic);
-   if(due)await this.makeSummary(c,due.weekStart,due.weekEnd,true,null);
+   let summaryError=false;
+   if(due)await this.makeSummary(c,due.weekStart,due.weekEnd,true,null).catch(e=>{summaryError=true;console.error(JSON.stringify({event:'mbl_invoices.weekly_summary_waiting',error:safeError(e)}));});
    const current=weeklyStatusDue(now,s.summary_weekday,s.summary_time,holidays,new Set());
    if(current&&s.weekly_enabled&&mblContactsReady(s)){
     const w=(await c.query(`SELECT id,week_start::text AS week_start,week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end=$1`,[current.weekEnd])).rows[0];
-    if(w)await this.queueWeekly(c,w,s,null,`weekly:${w.week_end}:${s.delivery_mode}`);
+    if(w&&!summaryError)await this.queueWeekly(c,w,s,null,`weekly:${w.week_end}:${s.delivery_mode}`).catch(e=>console.error(JSON.stringify({event:'mbl_invoices.weekly_email_waiting',error:safeError(e)})));
    }
    // Daily email: once a working day from its time, only when something was submitted.
    const day=dailyEmailDue(now,s.digest_time,holidays);

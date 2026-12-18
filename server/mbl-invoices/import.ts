@@ -1,4 +1,5 @@
 import {Decimal} from 'decimal.js';
+import {billingReferences,invoiceKey as billingInvoiceKey} from './billing-payments.js';
 
 /** CSV import of existing MBL items (for example Muaz's export from the old office app).
  * Nothing is saved on a dry run. Rows already tracked are skipped, never duplicated; a row whose invoice
@@ -86,7 +87,8 @@ export function planImport(csv:string,existing:{invoice_number:string|null;po_re
   seen.add(key);
   let billingRowId:string|null=null,billingNote:string|undefined;
   if(invoiceNumber){
-   const matches=billing.filter(r=>String(r.invoice??'').split(/\s*\/\s*/).some(ref=>invoiceKey(ref)===invoiceKey(invoiceNumber)));
+   // Same comparison as the live payment link (billing-payments.ts): spaces, case and suffixes do not matter.
+   const matches=billing.filter(r=>billingReferences(r).includes(billingInvoiceKey(invoiceNumber)??''));
    if(matches.length===1){billingRowId=matches[0].id;billingNote=`Matches Accounts → Billing: ${matches[0].site??''}`.trim();}
    else if(matches.length>1)billingNote=`${matches.length} Billing rows share this number; link it on the item page.`;
    else billingNote='Not found in Accounts → Billing.';

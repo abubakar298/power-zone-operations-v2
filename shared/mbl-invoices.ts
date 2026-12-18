@@ -8,7 +8,11 @@ export const mblStatuses:readonly MblStatus[]=['Invoice pending','With MBL','Par
 /** Days with MBL above this are highlighted. */
 export const mblHighlightDays=30;
 
-export interface MblPaymentLike {amount:string;tax_withheld?:string|null;removed?:boolean}
+/** The Billing customer whose payments this tracker reads (more banks may follow; the code takes it as a value). */
+export const mblBillingCustomer='Meezan Bank Limited';
+/** `uncounted`: an amount entered here by hand on an item whose payments come from Accounts → Billing.
+ * It is shown but not counted (Billing counts that money); its tax withheld still counts. */
+export interface MblPaymentLike {amount:string;tax_withheld?:string|null;removed?:boolean;uncounted?:boolean}
 export interface MblInvoiceLike {
  invoice_pending:boolean;
  amount:string|null;
@@ -34,10 +38,10 @@ export function pktInstant(date:string,time:string){return new Date(Date.parse(`
 
 /** Payments settle an invoice by the money received plus the tax MBL withheld for it. */
 export function settled(payments:MblPaymentLike[]){
- return payments.filter(p=>!p.removed).reduce((n,p)=>n.plus(p.amount).plus(p.tax_withheld||0),new Decimal(0));
+ return payments.filter(p=>!p.removed).reduce((n,p)=>n.plus(p.uncounted?0:p.amount).plus(p.tax_withheld||0),new Decimal(0));
 }
 export function received(payments:MblPaymentLike[]){
- return payments.filter(p=>!p.removed).reduce((n,p)=>n.plus(p.amount),new Decimal(0));
+ return payments.filter(p=>!p.removed&&!p.uncounted).reduce((n,p)=>n.plus(p.amount),new Decimal(0));
 }
 /** Balance = amount − payments. Unknown while the amount is not entered (shown as TBC, never 0). */
 export function balance(invoice:MblInvoiceLike,payments:MblPaymentLike[]):string|null{
@@ -134,13 +138,14 @@ export function mblContactsReady(s:MblRecipientSettings){
  return mblRecipients(s).to.length>0;
 }
 
-export interface WeeklyInvoice extends MblInvoiceLike {id:string;invoice_number:string|null;po_reference:string;branch:string;description:string;payments:(MblPaymentLike&{received_on:string;reference?:string})[]}
+export interface WeeklyInvoice extends MblInvoiceLike {id:string;invoice_number:string|null;po_reference:string;branch:string;description:string;payments:(MblPaymentLike&{received_on:string|null;reference?:string})[]}
 /** Three boxes and three tables of the weekly summary for the 7 days ending `weekEnd`. */
 export function weeklySummary(invoices:WeeklyInvoice[],weekStart:string,weekEnd:string){
  const within=(d:string|null)=>!!d&&d>=weekStart&&d<=weekEnd;
  const submitted=invoices.filter(i=>within(i.submitted_on)).sort((a,b)=>String(a.submitted_on).localeCompare(String(b.submitted_on))||String(a.invoice_number).localeCompare(String(b.invoice_number)));
  const submittedTotal=submitted.reduce((n,i)=>i.amount==null||i.invoice_pending?n:n.plus(i.amount),new Decimal(0));
- const payments=invoices.flatMap(i=>i.payments.filter(p=>!p.removed&&within(p.received_on)).map(p=>({invoice:i,payment:p}))).sort((a,b)=>a.payment.received_on.localeCompare(b.payment.received_on));
+ // Payments with a date in the week; Billing money with no recorded date counts only in the balances.
+ const payments=invoices.flatMap(i=>i.payments.filter(p=>!p.removed&&!p.uncounted&&within(p.received_on)).map(p=>({invoice:i,payment:p as typeof p&{received_on:string}}))).sort((a,b)=>a.payment.received_on.localeCompare(b.payment.received_on));
  const receivedTotal=payments.reduce((n,p)=>n.plus(p.payment.amount),new Decimal(0));
  const pending=invoices.filter(i=>i.submitted_on&&i.submitted_on<=weekEnd&&mblStatus(i,i.payments)!=='Paid').map(i=>({invoice:i,status:mblStatus(i,i.payments),balance:balance(i,i.payments),days:Math.max(0,daysBetween(i.submitted_on!,weekEnd))})).sort((a,b)=>b.days-a.days||String(a.invoice.invoice_number).localeCompare(String(b.invoice.invoice_number)));
  const pendingTotal=pending.reduce((n,p)=>p.balance==null?n:n.plus(p.balance),new Decimal(0));

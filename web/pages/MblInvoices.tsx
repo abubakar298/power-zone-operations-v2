@@ -78,7 +78,9 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
    <div><dt>Total pending · PKR</dt><dd><FinancialValue value={data.totals.pending}/></dd><small>{data.totals.pendingCount} items with MBL{data.totals.tbc?` · ${data.totals.tbc} amount TBC`:''}</small></div>
    <div><dt>Over {mblHighlightDays} days with MBL</dt><dd className={data.totals.over30?'mbl-alert':''}>{data.totals.over30}</dd><small>Days since the MBL stamp date</small></div>
    <div><dt>Stamped scan needed</dt><dd className={data.totals.needsScan?'mbl-tbc':''}>{data.totals.needsScan}</dd><small>Added from Accounts → Billing; upload the scan</small></div>
+   <div><dt>Not linked to Billing</dt><dd className={data.totals.notLinked?'mbl-tbc':''}>{data.totals.notLinked}</dd><small>Unpaid items whose payments cannot come from Accounts → Billing</small></div>
   </dl>
+  {data.totals.billingUnreadable&&<p className="mbl-mode mbl-mode--live" role="status"><strong>Accounts → Billing could not be read</strong><span>Payments recorded in Billing are not shown just now. Refresh in a minute.</span></p>}
   <div className="mbl-filters">
    <Field id="mbl-search" label="Search invoice, PO, branch or description"><input id="mbl-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
    <div className="mbl-status-filter" role="group" aria-label="Filter by status">
@@ -97,7 +99,7 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
     <td className="mbl-nowrap">{i.submitted_on?displayDate(i.submitted_on):<span className="accounts-missing">Not submitted</span>}</td>
     <td className={`accounts-money ${(i.daysWithMbl??0)>mblHighlightDays?'mbl-alert':''}`}>{i.daysWithMbl??'—'}</td>
     <td className="accounts-money"><Money value={i.balance}/></td>
-    <td><StatusBadge tone={tone(i.status,i.daysWithMbl)}>{i.status}</StatusBadge></td>
+    <td><StatusBadge tone={tone(i.status,i.daysWithMbl)}>{i.status}</StatusBadge>{!i.invoice_pending&&!billingLinked(i)&&<small className="mbl-needs-scan">Not linked to Billing</small>}</td>
     <td><Button variant="secondary" onClick={()=>setOpen(i.id)}>Open</Button></td>
    </tr>)}</tbody>
   </table>{!rows.length&&<div className="accounts-empty"><h3>{data.items.length?'No matching invoices':'No MBL invoices yet'}</h3><p>{data.items.length?'Change the search or status filter.':'Add an MBL invoice, or import the existing list from Settings → Import from CSV.'}</p></div>}</div>
@@ -105,6 +107,9 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
   {adding&&<InvoiceForm post={post} onClose={()=>setAdding(false)} onSaved={id=>{setAdding(false);onChanged();setOpen(id);}}/>}
  </section>;
 }
+
+/** Payments come from Accounts → Billing for items linked or matched to one Billing row. */
+const billingLinked=(i:any)=>i.billing?.state==='linked'||i.billing?.state==='matched';
 
 // ---------- Add / edit details ----------
 const emptyForm={invoiceNumber:'',poReference:'',branch:'',description:'',amount:'',issueDate:'',invoicePending:false,billingRowId:null as string|null};
@@ -171,7 +176,7 @@ function InvoiceDialog({id,post,session,onClose,onChanged}:{id:string;post:<T>(p
    <dl className="accounts-facts">
     <div><dt>Invoice number</dt><dd>{i.invoice_number??'Not raised yet'}</dd></div><div><dt>PO / reference</dt><dd>{i.po_reference||'Not entered'}</dd></div>
     <div><dt>Branch / site</dt><dd>{i.branch||'Not entered'}</dd></div><div><dt>Description</dt><dd>{i.description||'Not entered'}</dd></div>
-    <div><dt>Invoice date</dt><dd>{displayDate(i.issue_date)}</dd></div><div><dt>Accounts → Billing</dt><dd>{i.billing_row_id?'Linked':'Not linked'}</dd></div>
+    <div><dt>Invoice date</dt><dd>{displayDate(i.issue_date)}</dd></div><div><dt>Accounts → Billing</dt><dd><span className="mbl-primary">{billingLinked(i)?[i.billing.invoice,i.billing.site].filter(Boolean).join(' · ')||'Linked':'Not linked'}</span><small>{i.billing?.note}</small></dd></div>
    </dl>
    {i.invoice_pending&&<p className="pz-caption">Invoice pending: no emails are sent for this item. When the invoice is raised, use Edit details to enter its number and amount and untick "Invoice pending".</p>}
   </section>
@@ -220,24 +225,27 @@ function SubmissionSection({item,files,post,session,onSaved}:{item:any;files:any
 function PaymentsSection({item,post,onSaved}:{item:any;post:<T>(p:string,b:unknown)=>Promise<T>;onSaved:()=>void}){
  const blank={receivedOn:'',amount:'',taxWithheld:'',reference:'',note:''};
  const [f,setF]=useState(blank),[key,setKey]=useState(()=>crypto.randomUUID()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[removing,setRemoving]=useState<any>(),[reason,setReason]=useState('');
- async function add(){setBusy(true);setError('');try{await post(`/invoices/${item.id}/payments`,{...f,amount:f.amount.replace(/,/g,'').trim()||'0',taxWithheld:f.taxWithheld.replace(/,/g,'').trim()||'0',requestKey:key});setF(blank);setKey(crypto.randomUUID());onSaved();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
+ const fromBilling=billingLinked(item);
+ async function add(){setBusy(true);setError('');try{await post(`/invoices/${item.id}/payments`,{...f,amount:fromBilling?'0':f.amount.replace(/,/g,'').trim()||'0',taxWithheld:f.taxWithheld.replace(/,/g,'').trim()||'0',requestKey:key});setF(blank);setKey(crypto.randomUUID());onSaved();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  async function remove(){setBusy(true);setError('');try{await post(`/payments/${removing.id}/remove`,{reason});setRemoving(undefined);setReason('');onSaved();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  return <section className="accounts-record-section">
   <h3>Payments received</h3>
-  <p className="pz-caption">Record each part payment MBL makes. The amount received plus tax withheld counts against the invoice balance.</p>
+  <p className="pz-caption">{fromBilling?'Payments come from Accounts → Billing: record each payment there once and it shows here. Only tax withheld by MBL is entered here. The amount received plus tax withheld counts against the invoice balance.':'This invoice is not linked to Accounts → Billing, so its payments cannot come from there. Link it in Edit details; until then a payment can be entered here.'}</p>
+  {item.billing?.detail&&<p className="pz-caption">{item.billing.detail}</p>}
+  {item.billing?.notInBilling&&<p className="mbl-mode mbl-mode--live" role="status"><strong>Not in Billing</strong><span>{item.billing.notInBilling}</span></p>}
   {item.payments.length>0&&<div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Date received</th><th className="accounts-money">Received · PKR</th><th className="accounts-money">Tax withheld · PKR</th><th>Reference</th><th>Action</th></tr></thead><tbody>
-   {item.payments.map((p:any,k:number)=><tr key={p.id} className={p.removed?'mbl-removed':''}><td>{k+1}</td><td><span className="mbl-primary">{displayDate(p.received_on)}</span><small>{p.entered_by_name}{p.removed?` · Removed by ${p.removed_by_name}: ${p.removal_reason}`:''}</small></td><td className="accounts-money"><FinancialValue value={p.amount}/></td><td className="accounts-money"><FinancialValue value={p.tax_withheld}/></td><td><span className="mbl-primary">{p.reference||'—'}</span>{p.note&&<small>{p.note}</small>}</td><td>{!p.removed&&<Button variant="neutral" onClick={()=>setRemoving(p)}>Remove</Button>}</td></tr>)}
+   {item.payments.map((p:any,k:number)=><tr key={p.id} className={p.removed?'mbl-removed':''}><td>{k+1}</td><td><span className="mbl-primary">{p.received_on?displayDate(p.received_on):'Date not recorded'}</span><small>{p.entered_by_name}{p.source==='here'&&fromBilling?' · entered here':''}{p.removed?` · Removed by ${p.removed_by_name}: ${p.removal_reason}`:''}</small></td><td className="accounts-money"><FinancialValue value={p.amount}/>{p.uncounted&&<small>Not counted: Billing counts payments</small>}</td><td className="accounts-money"><FinancialValue value={p.tax_withheld}/></td><td><span className="mbl-primary">{p.reference||'—'}</span>{p.note&&<small>{p.note}</small>}</td><td>{p.source==='billing'?<small>In Accounts → Billing</small>:!p.removed&&<Button variant="neutral" onClick={()=>setRemoving(p)}>Remove</Button>}</td></tr>)}
   </tbody></table></div>}
   {removing&&<div className="mbl-confirm" role="group" aria-label="Remove payment"><Field id="mbl-remove-reason" label={`Reason for removing the payment of PKR ${removing.amount} (required)`}><input id="mbl-remove-reason" value={reason} onChange={e=>setReason(e.target.value)}/></Field><div className="pz-action-row"><Button variant="neutral" onClick={()=>{setRemoving(undefined);setReason('');}}>Keep payment</Button><Button variant="danger" disabled={reason.trim().length<3} loading={busy} loadingLabel="Removing" onClick={()=>void remove()}>Remove payment</Button></div></div>}
-  {item.invoice_pending?<p className="pz-caption">Payments can be added once the invoice is raised.</p>:<>
+  {item.billing?.state==='unavailable'?null:item.invoice_pending?<p className="pz-caption">Payments can be added once the invoice is raised.</p>:<>
    <div className="pz-form-grid mbl-payment-grid">
-    <Field id="mbl-pay-date" label="Date received (required)"><input id="mbl-pay-date" type="date" max={todayPkt()} value={f.receivedOn} onChange={e=>setF({...f,receivedOn:e.target.value})}/></Field>
-    <Field id="mbl-pay-amount" label="Amount received · PKR"><input id="mbl-pay-amount" inputMode="decimal" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></Field>
+    <Field id="mbl-pay-date" label={fromBilling?'Date (required)':'Date received (required)'}><input id="mbl-pay-date" type="date" max={todayPkt()} value={f.receivedOn} onChange={e=>setF({...f,receivedOn:e.target.value})}/></Field>
+    {!fromBilling&&<Field id="mbl-pay-amount" label="Amount received · PKR"><input id="mbl-pay-amount" inputMode="decimal" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></Field>}
     <Field id="mbl-pay-tax" label="Tax withheld · PKR"><input id="mbl-pay-tax" inputMode="decimal" value={f.taxWithheld} onChange={e=>setF({...f,taxWithheld:e.target.value})}/></Field>
     <Field id="mbl-pay-ref" label="Reference"><input id="mbl-pay-ref" value={f.reference} onChange={e=>setF({...f,reference:e.target.value})}/></Field>
     <Field id="mbl-pay-note" label="Note"><input id="mbl-pay-note" value={f.note} onChange={e=>setF({...f,note:e.target.value})}/></Field>
    </div>
-   <div className="pz-action-row"><Button variant="primary" disabled={!f.receivedOn||(!f.amount.trim()&&!f.taxWithheld.trim())} loading={busy} loadingLabel="Adding payment" onClick={()=>void add()}>Add payment</Button></div>
+   <div className="pz-action-row"><Button variant={fromBilling?'secondary':'primary'} disabled={!f.receivedOn||(fromBilling?!f.taxWithheld.trim():!f.amount.trim()&&!f.taxWithheld.trim())} loading={busy} loadingLabel="Saving" onClick={()=>void add()}>{fromBilling?'Add tax withheld':'Add payment entered here'}</Button></div>
   </>}
   <ActionError message={error}/>
  </section>;
