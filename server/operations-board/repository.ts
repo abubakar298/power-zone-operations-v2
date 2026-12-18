@@ -3,7 +3,8 @@ import {isBoqViewer,siteBoqDetails} from './site-boq.js';
 import {readLocalPurchases,saveLocalPurchases,requireLocalPurchaseSite} from './local-purchases.js';
 import {siteDispatchChoices,siteHasOwnDeliveryDocument} from '../inventory/dispatch-document-status.js';
 import {canRecordSiteDelivery,noSiteDoEditMessage,noSiteDoMessage} from '../../shared/operations-delivery-ready.js';
-import {queueOperationsEmails} from '../ipo-email/queue.js';
+import {markSiteEmail} from '../ipo-email/queue.js';
+import {siteEmailStatus} from '../ipo-email/worker.js';
 import {withInventoryReceiving} from './inventory-delivery.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
 import {accessTeamsSql,regionalQcDelegationSql} from './qc-delegation.js';
@@ -38,6 +39,8 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'n
 /** Server-owned records; browser role selectors never authorise access. */
 export class OperationsBoardRepository{
  constructor(private pool:Pool){}
+ /** Read-only automatic email status for a site the user can open. */
+ async emailStatus(actor:string,siteId:string){await this.site(actor,siteId);return {status:await siteEmailStatus(this.pool,siteId)};}
  async localPurchases(actor:string,siteId:string){await requireLocalPurchaseSite(actor,siteId,this.pool);return readLocalPurchases(this.pool,siteId);}
  async saveLocalPurchases(actor:string,siteId:string,raw:unknown){return saveLocalPurchases(this.pool,actor,siteId,raw);}
  private async access(actor:string,c:Pool|PoolClient=this.pool):Promise<Access>{
@@ -497,7 +500,7 @@ export class OperationsBoardRepository{
    }
    if(v.edit){kind='Saved site decision changed';audiences=[...new Set([...audiences,'operations-head','management'])];}
    await c.query('INSERT INTO operations_board_versions(site_id,version,snapshot,action,reason,request_key,request_sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,row.version+1,snapshot,v.action,v.reason||'Initial decision',v.requestKey,fingerprint,actor]);
-   await queueOperationsEmails(c,actor,site,{...snapshot,id});
+   await markSiteEmail(c,[id]);
    await c.query('INSERT INTO operations_board_events(id,site_id,site_version,kind,audiences,created_by) VALUES($1,$2,$3,$4,$5,$6)',[randomUUID(),id,row.version+1,kind,JSON.stringify(audiences),actor]);
    await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,`operations.board.${v.action}:${id}:${row.version+1}`]);
    return {...snapshot,version:row.version+1};

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../http/errors.js";
 import { latePoException } from "../../shared/late-customer-po-exceptions.js";
+import { markSiteEmail } from "../ipo-email/queue.js";
 
 /**
  * Customer PO received later (user request, 24 Nov 2026).
@@ -12,7 +13,8 @@ import { latePoException } from "../../shared/late-customer-po-exceptions.js";
  * IPO, its number and its PDF never change. A correction is the next version for the same site.
  */
 export const latePoFileKind = "Customer PO (received later)";
-const approvalTypes = ["WhatsApp approval", "Email approval"];
+/** IPOs issued on these are confirmed by the customer's written approval; their PO follows later. */
+export const approvalTypes = ["WhatsApp approval", "Email approval"];
 
 export const latePoSchema = z.object({
   fileId: z.uuid(),
@@ -153,6 +155,8 @@ export async function recordAttachedPoOnBoard(c: PoolClient, actor: string, reco
      ORDER BY site_id`,
     [ipoIds],
   )).rows.map((r) => r.site_id as string);
+  // The received PO may be the last document a site's automatic email waits for.
+  await markSiteEmail(c, siteIds);
   const updated: { siteId: string; version: number }[] = [];
   for (const siteId of siteIds) {
     await c.query("SELECT id FROM operations_board_sites WHERE id=$1 FOR UPDATE", [siteId]);

@@ -7,6 +7,8 @@ export interface EmailAttachment {
   content: string;
 }
 export interface Message {
+  /** Optional sender for this message, for example the site email address; else EMAIL_FROM. */
+  from?: { address: string; name?: string };
   to: string;
   cc?: string[];
   headers?: Record<string,string>;
@@ -70,7 +72,9 @@ export class ResendDelivery implements EmailDelivery {
         "Idempotency-Key": id,
       },
       body: JSON.stringify({
-        from: this.config.emailFromName
+        from: message.from
+          ? message.from.name ? `${message.from.name} <${message.from.address}>` : message.from.address
+          : this.config.emailFromName
           ? `${this.config.emailFromName} <${this.config.emailFrom}>`
           : this.config.emailFrom,
         to: [message.to],
