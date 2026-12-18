@@ -91,6 +91,20 @@ export async function storedHeader(
   length = 4096,
 ) {
   if (present(inDatabase)) return inDatabase;
+  if (store?.getStart) {
+    // Only the first bytes are fetched (used for file-type checks); a download
+    // still reads the whole file and checks its sha256.
+    const copy = await recordedCopy(db, table, "content", id);
+    if (!copy) return inDatabase;
+    let part: Buffer | undefined;
+    try {
+      part = await store.getStart(copy.object_key, length);
+    } catch {
+      throw new HttpError(503, "This file could not be loaded from file storage. Please try again.");
+    }
+    if (!part?.length) throw new HttpError(503, "This file is unavailable in file storage.");
+    return part;
+  }
   const bytes = await storedContent(db, table, "content", id, inDatabase);
   return present(bytes) ? bytes.subarray(0, length) : bytes;
 }

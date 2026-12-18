@@ -123,3 +123,19 @@ test("R2 client signs requests, never overwrites, and reports missing files", as
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("getStart asks R2 for only the first bytes and accepts a whole small file", async () => {
+  const seen: (string | null)[] = [];
+  const fetcher = (async (_url: URL, init: RequestInit) => {
+    const headers = init.headers as Record<string, string>;
+    seen.push(headers.range ?? null);
+    if (headers.range === "bytes=0-3") return new Response(Buffer.from("PART"), { status: 206 });
+    if (headers.range === "bytes=0-99") return new Response(Buffer.from("small"), { status: 200 });
+    return new Response(null, { status: 404 });
+  }) as unknown as typeof fetch;
+  const store = new R2Store({ accountId: "a".repeat(32), bucket: "pz-files", accessKeyId: "AKIAEXAMPLEKEY000000", secretAccessKey: "secret".repeat(4), fetch: fetcher });
+  assert.deepEqual(await store.getStart("qc-evidence/a.jpg", 4), Buffer.from("PART"));
+  assert.deepEqual(await store.getStart("qc-evidence/b.jpg", 100), Buffer.from("small"));
+  assert.equal(await store.getStart("qc-evidence/missing.jpg", 7), undefined);
+  assert.deepEqual(seen, ["bytes=0-3", "bytes=0-99", "bytes=0-6"]);
+});

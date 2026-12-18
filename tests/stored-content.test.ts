@@ -184,3 +184,24 @@ test("R2-only uploads fall back to the database when R2 fails, the copy differs,
     useDocumentStore(undefined);
   }
 });
+
+test("the photo check reads only the first bytes of an R2-only file", async () => {
+  const store = new FakeStore();
+  const starts: [string, number][] = [];
+  const ranged: ObjectStore = {
+    put: (k, b) => store.put(k, b),
+    get: async () => { throw new Error("whole file must not be downloaded"); },
+    getStart: async (key, length) => { starts.push([key, length]); return store.objects.get(key)?.subarray(0, length); },
+  };
+  useDocumentStore(ranged);
+  try {
+    const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(10000, 7)]);
+    store.objects.set("qc-evidence/2026/12/p.jpg", photo);
+    const db = fakeDb([{ table: "operations_board_files", column: "content", id: "p", key: "qc-evidence/2026/12/p.jpg", sha256: sha(photo), size: photo.length }]);
+    assert.deepEqual(await storedHeader(db, "operations_board_files", "p", null), photo.subarray(0, 4096));
+    assert.deepEqual(starts, [["qc-evidence/2026/12/p.jpg", 4096]]);
+    assert.equal(await storedHeader(db, "operations_board_files", "none", null), null);
+  } finally {
+    useDocumentStore(undefined);
+  }
+});
