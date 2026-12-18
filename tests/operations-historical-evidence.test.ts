@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {giveSitesParentDo} from './site-delivery-do-fixture.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {testDatabase} from './database.js';
@@ -42,6 +43,10 @@ test('later historical evidence preserves completion, clocks and financial hando
    SELECT site_id,2,snapshot||$1::jsonb,'Historical delivery imported','Fixture',$2,$3
    FROM operations_board_versions WHERE site_id='correct-delivery' AND version=1`,
    [{deliveries:[delivery],documents:[{id:delivery.documentId,label:'Delivery DO',location:'At site',date:delivery.deliveryDate,evidence:[existing]}]},randomUUID(),users.owner]);
+  // User rule (18 Dec 2026): a delivery's files are replaced only on a site with its own DO from Inventory.
+  const deliveryCorrection={action:'delivery' as const,version:2,edit:true,reason:'Replace the DO with the corrected signed copy',signedDoId:replacement.id,materialPhotoId:photo.id,deliveryDate:delivery.deliveryDate,partial:false};
+  await assert.rejects(repo.command(users.qc,'correct-delivery',{...deliveryCorrection,requestKey:randomUUID()}),/no DO from Inventory.*Undo delivery/);
+  await giveSitesParentDo(db.pool,users.owner,['correct-delivery']);
   const changed=await repo.command(users.qc,'correct-delivery',{action:'delivery',version:2,requestKey:randomUUID(),edit:true,reason:'Replace the DO with the corrected signed copy',signedDoId:replacement.id,materialPhotoId:photo.id,deliveryDate:delivery.deliveryDate,partial:false});
   assert.equal(changed.dispatchDate,undefined);
   assert.equal(changed.deliveries?.length,1);

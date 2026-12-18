@@ -2,7 +2,7 @@ import {sitesAwaitingQcUsage} from '../inventory/qc-usage-pending.js';
 import {isBoqViewer,siteBoqDetails} from './site-boq.js';
 import {readLocalPurchases,saveLocalPurchases,requireLocalPurchaseSite} from './local-purchases.js';
 import {siteDispatchChoices,siteHasOwnDeliveryDocument} from '../inventory/dispatch-document-status.js';
-import {canRecordSiteDelivery,noSiteDoMessage} from '../../shared/operations-delivery-ready.js';
+import {canRecordSiteDelivery,noSiteDoEditMessage,noSiteDoMessage} from '../../shared/operations-delivery-ready.js';
 import {queueOperationsEmails} from '../ipo-email/queue.js';
 import {withInventoryReceiving} from './inventory-delivery.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
@@ -25,6 +25,7 @@ import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {transaction} from '../db/transaction.js';
 import {installationDocumentsAtKarachi} from './batch-documents.js';
 import {undoCompletion,undoCompletionBlockers} from './undo-completion.js';
+import {undoDelivery,undoDeliveryBlockers} from './undo-delivery.js';
 import {projectOriginals} from '../accounts/site-evidence.js';
 import {fileSchema,importSchema,movementSchema,commandSchema,vendorSchema,targetsSchema,batchSchema,batchDeleteSchema,type BatchInput,type BoardCommand,type BoardSite} from './schema.js';
 import {workflowSiteSchema,saveDispatchPlan,confirmDelivery,validCompletionDate,completeQcStage,completeUpsJob,currentStage,siteBucket as siteBucketForBatch,qcType as qcTypeForBatch,type WorkflowSite,type FileReference,type Entry} from './workflow.js';
@@ -401,6 +402,7 @@ export class OperationsBoardRepository{
    if(['qc','ups-job','undo-completion'].includes(v.action)&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can record installation progress.');
    if(v.action==='historical-evidence'&&v.category==='handover'&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can attach installation handover evidence.');
    if(v.action==='cancel-site'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only the Operations head or Management can cancel a site.');
+   if(v.action==='undo-delivery'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only the Operations head or Management can undo a delivery.');
    const replay=(await c.query('SELECT version,snapshot,request_sha256 FROM operations_board_versions WHERE site_id=$1 AND request_key=$2',[id,v.requestKey])).rows[0];
    if(replay){if(replay.request_sha256!==fingerprint)throw new HttpError(409,'This request key was used for a different site decision.');return {...replay.snapshot,version:replay.version};}
    requireNotCancelled(row.snapshot);
@@ -427,6 +429,9 @@ export class OperationsBoardRepository{
     const choices=await siteDispatchChoices(c,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId);
     // Owner rule (14 Dec 2026): a new delivery is recorded only against a DO Inventory issued for this exact site.
     if(!v.edit&&canRecordSiteDelivery(site)&&!choices.length&&!await siteHasOwnDeliveryDocument(c,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId))throw new HttpError(422,noSiteDoMessage);
+    // User rule (18 Dec 2026): replacing a saved delivery's files also needs this site's own DO, so another site's
+    // documents cannot be put on a site with no DO. A delivery recorded by mistake is taken back with Undo delivery.
+    if(v.edit&&!choices.length&&!await siteHasOwnDeliveryDocument(c,id,(site as {origin?:{ipoId?:string}}).origin?.ipoId))throw new HttpError(422,noSiteDoEditMessage);
     if(choices.length&&!v.dispatchId)throw new HttpError(422,'Select the dispatched DO so its signed copy reaches Inventory.');
     if(v.dispatchId){
      if(!choices.some(d=>d.id===v.dispatchId))throw new HttpError(422,'Select an actually dispatched DO for this exact site.');
@@ -472,6 +477,12 @@ export class OperationsBoardRepository{
     const blockers=await undoCompletionBlockers(c,id,site);
     if(blockers.length)throw new HttpError(409,`${site.name}: the completion cannot be undone because ${blockers.join('; ')}. Ask Management to review.`);
     snapshot=undoCompletion(site,{name:a.name,reason:v.reason},now);kind='Installation completion undone';
+    audiences=['accounts','operations-head','management'];
+   }else if(v.action==='undo-delivery'){
+    if(v.edit)throw new HttpError(422,'Undoing a delivery cannot be edited.');
+    const blockers=await undoDeliveryBlockers(c,id,site);
+    if(blockers.length)throw new HttpError(409,`${site.name}: the delivery cannot be undone because ${blockers.join('; ')}. Ask Management to review.`);
+    snapshot=undoDelivery(site,{name:a.name,reason:v.reason},now);kind='Delivery undone';
     audiences=['accounts','operations-head','management'];
    }else if(v.action==='cancel-site'){
     if(v.edit)throw new HttpError(422,'A cancellation cannot be edited.');
