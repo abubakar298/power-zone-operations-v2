@@ -16,14 +16,50 @@ on:
   pull_request:
 permissions:
   contents: read
+  # To find the pull request a main commit came from and read its "verify" result (reuse job).
+  pull-requests: read
+  checks: read
 # A newer push to the same pull request stops the older, now useless run.
 # Runs on main are never cancelled: Render deploys only after main's check passes.
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  # A merge into main contains exactly the files its pull request already passed with (main requires
+  # the pull request to be up to date), so testing them again repeated ~50 minutes of the same work on
+  # every merge (user request, 18 December 2026: cut CI minutes). When main's files are identical to a
+  # merged pull request head whose "verify" passed, that result is reused and the parts below are skipped.
+  # Anything else (a direct push, a different tree, no passed check, an API error) runs the full check.
+  reuse:
+    name: Reuse the pull request's check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          verified=false
+          tree=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.tree.sha || true)
+          heads=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.merged_at != null) | .head.sha' || true)
+          for head in $heads; do
+            [ -n "$tree" ] || break
+            head_tree=$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha || true)
+            [ "$head_tree" = "$tree" ] || { echo "Pull request head $head has different files; running the full check."; continue; }
+            passed=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=verify" --jq '[.check_runs[] | select(.conclusion == "success")] | length' || echo 0)
+            if [ "${passed:-0}" -gt 0 ]; then verified=true; echo "Same files as pull request head $head, which passed verify: reusing it."; break; fi
+          done
+          echo "verified=$verified" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build and type check
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -47,6 +83,8 @@ jobs:
   tests:
     # The same test files as before, split across machines that run at the same time.
     name: Native PostgreSQL tests (part ${{ matrix.shard }} of 4)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -69,6 +107,8 @@ jobs:
 
   browser:
     name: Browser tests (part ${{ matrix.shard }} of 2)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -98,16 +138,18 @@ jobs:
           retention-days: 7
 
   # Branch protection requires a check named "verify". It passes only when every
-  # part above passed (a skipped or cancelled part counts as a failure).
+  # part above passed (a skipped or cancelled part counts as a failure), or when
+  # main reuses its pull request's passed check for identical files (reuse job).
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [build, tests, browser]
+    needs: [reuse, build, tests, browser]
     if: always()
     steps:
       - name: All parts passed
         run: |
-          echo "build=${{ needs.build.result }} tests=${{ needs.tests.result }} browser=${{ needs.browser.result }}"
+          echo "reused=${{ needs.reuse.outputs.verified }} build=${{ needs.build.result }} tests=${{ needs.tests.result }} browser=${{ needs.browser.result }}"
+          if [ "${{ needs.reuse.outputs.verified }}" = "true" ]; then echo "Main has the same files as its pull request, which passed."; exit 0; fi
           test "${{ needs.build.result }}" = success
           test "${{ needs.tests.result }}" = success
           test "${{ needs.browser.result }}" = success
