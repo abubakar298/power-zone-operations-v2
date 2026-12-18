@@ -9,7 +9,7 @@ import {mblStatus,balance,weeklySummary} from '../shared/mbl-invoices.js';
 const MBL='Meezan Bank Limited';
 const row=(invoice:string,extra:Record<string,unknown>={})=>({id:'system:'+MBL+':'+invoice,customer:MBL,invoice,site:'Branch '+invoice,amount:'660000.00',pending:'660000.00',...extra});
 const none={receipts:[],records:[]};
-const item={amount:'660000.00',invoice_pending:false};
+const item={amount:'660000.00',invoice_pending:false,submitted_on:'2026-11-01'};
 
 test('invoice numbers match however they were typed',()=>{
  assert.equal(invoiceKey('27-20145'),'27-20145');
@@ -39,7 +39,7 @@ test('matching: the linked row, else exactly one unlinked row of the same custom
 });
 
 test('received amount and status come from Billing, past payments included',()=>{
- const status=(entries:{amount:string}[],tax='0')=>{const p=[...entries,...(tax!=='0'?[{amount:'0',tax_withheld:tax}]:[])];return [mblStatus({...item,submitted_on:'2026-11-01'},p),balance(item,p)];};
+ const status=(entries:{amount:string}[],tax='0')=>{const p=[...entries,...(tax!=='0'?[{amount:'0',tax_withheld:tax}]:[])];return [mblStatus(item,p),balance(item,p)];};
  // Paid in Billing before any payment record existed (the source register shows nothing outstanding).
  let r=billingEntries(item,row('27-20145',{pending:'0',receiptConfirmed:true}),none);
  assert.deepEqual(r.entries.map(e=>[e.received_on,e.amount]),[[null,'660000.00']]);
