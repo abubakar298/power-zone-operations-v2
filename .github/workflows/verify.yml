@@ -103,7 +103,8 @@ jobs:
       - name: Build
         run: pnpm build
       - name: Native PostgreSQL integration tests
-        run: pnpm exec tsx --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 tests/*.test.ts
+        # One cluster per machine, migrated once; each test gets a fresh copy (tests/shared-postgres.ts).
+        run: pnpm exec tsx tests/shared-postgres.ts --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 tests/*.test.ts
 
   browser:
     name: Browser tests (part ${{ matrix.shard }} of 2)

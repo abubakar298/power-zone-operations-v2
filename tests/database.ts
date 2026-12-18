@@ -8,7 +8,38 @@ import { migrate } from "../server/db/migrate.js";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
+// Linux-only shared memory settings: initdb on Windows rejects them, which stopped native tests running locally.
+export const initdbFlags=["--locale=C","--encoding=UTF8",...(process.platform==="win32"?[]:["-c","shared_memory_type=mmap","-c","dynamic_shared_memory_type=mmap"])];
+
+// Set by tests/shared-postgres.ts: one cluster per test run, with a database already migrated once
+// ("pz_migrated"). Each test then gets its own fresh copy, which takes well under a second instead of
+// starting a cluster and running every migration again (about 5 seconds a test in CI).
+async function sharedClusterDatabase(adminUrl:string,options:{skipMigrations?:boolean}){
+  const name=`pz_test_${process.pid}_${Math.random().toString(36).slice(2,10)}`;
+  const admin=new pg.Client({connectionString:adminUrl});
+  await admin.connect();
+  try{await admin.query(`CREATE DATABASE ${name} TEMPLATE ${options.skipMigrations?"template1":"pz_migrated"}`);}
+  finally{await admin.end();}
+  const url=new URL(adminUrl);url.pathname=`/${name}`;
+  const pool=new pg.Pool({connectionString:url.toString(),max:5});
+  pool.on("error",(error)=>{
+    if((error as Error&{code?:string}).code!=="57P01")console.error("Isolated database connection interrupted.");
+  });
+  return{
+    pool,
+    url:url.toString(),
+    async close(){
+      await pool.end();
+      const drop=new pg.Client({connectionString:adminUrl});
+      await drop.connect();
+      try{await drop.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);}finally{await drop.end();}
+    },
+  };
+}
+
 export async function testDatabase(options:{skipMigrations?:boolean}={}) {
+  const shared=process.env.PZ_TEST_SHARED_POSTGRES_URL;
+  if(shared&&process.env.TEST_PGLITE!=="true")return sharedClusterDatabase(shared,options);
   // Refuse to use production credentials: tests always own an isolated disposable cluster.
   const directory = await mkdtemp(join(tmpdir(), "pz-v2-test-"));
   const socket = createServer();
@@ -55,14 +86,7 @@ export async function testDatabase(options:{skipMigrations?:boolean}={}) {
     persistent: false,
     authMethod: "scram-sha-256",
     postgresFlags: ["-h", "127.0.0.1"],
-    initdbFlags: [
-      "--locale=C",
-      "--encoding=UTF8",
-      "-c",
-      "shared_memory_type=mmap",
-      "-c",
-      "dynamic_shared_memory_type=mmap",
-    ],
+    initdbFlags,
     onLog: () => {},
     onError: (message) => console.error(message),
   });
