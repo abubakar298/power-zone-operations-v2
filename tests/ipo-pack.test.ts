@@ -79,7 +79,7 @@ test("Combined IPO packs retain accepted amounts, show sale type across all six 
         assert.ok(pages.at(-1)!.includes(taxMode));
         const payable = Number(row.snapshot.allocation.total).toLocaleString(
           "en-PK",
-          { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+          { minimumFractionDigits: 0, maximumFractionDigits: 0 },
         );
         assert.ok(pages[0].includes(payable));
         assert.ok(pages.at(-1)!.includes(payable));

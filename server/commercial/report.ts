@@ -17,8 +17,8 @@ const text = (v: string) =>
     .replace(/[^\n\x20-\x7e\xa0-\xff]/g, "");
 const money = (v: string) =>
   new Intl.NumberFormat("en-PK", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(Number(v));
 function appendQuotation(
   pdf: jsPDF,

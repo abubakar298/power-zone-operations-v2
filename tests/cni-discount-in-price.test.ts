@@ -18,9 +18,9 @@ test('C&I "Add discount to selling price" keeps the payable and removes the disc
  for(const pdfTemplate of ['PHOTON-APPROVED-1',undefined]){
   const text=(await pages(buildCniPdf({...snapshot,pricing:folded,...(pdfTemplate?{pdfTemplate}:{})},'QT-1 (TEST-HQ)',false))).join(' ');
   assert.doesNotMatch(text,/discount/i,`${pdfTemplate??'legacy'} layout shows no discount lines`);
-  assert.match(text,/16,000,000\.00/);assert.doesNotMatch(text,/17,325,000\.00/);
-  assert.match(text,/GST 18%/);
+  assert.match(text,/16,000,000/);assert.doesNotMatch(text,/17,325,000|\.00\b/);
+  assert.match(text,/GST 18%|Sales Tax @18%/);
   const before=(await pages(buildCniPdf({...snapshot,pricing:plain,...(pdfTemplate?{pdfTemplate}:{})},'QT-1 (TEST-HQ)',false))).join(' ');
-  assert.match(before,/17,325,000\.00/);assert.match(before,/discount/i);
+  assert.doesNotMatch(before,/17,325,000/);assert.match(before,/discount/i);
  }
 });

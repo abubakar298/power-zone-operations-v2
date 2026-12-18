@@ -5,6 +5,24 @@ const quantity = z
     /^\d{1,8}(\.\d{1,4})?$/,
     "Enter a non-negative quantity with up to four decimals.",
   );
+const additionalItemSchema = z
+  .object({
+    description: z.string().trim().min(1).max(1500),
+    specification: z.string().trim().max(1500).default(""),
+    qty: quantity.refine((v) => Number(v) > 0),
+    unit: z.string().trim().min(1).max(20),
+    unitCost: quantity,
+    taxRate: z.enum(["0", "10", "18"]),
+    // Item ID from the Items database, or a new one kept in this document only (owner request,
+    // 15 December 2026). The database is never changed from here.
+    itemId: z.string().trim().max(100).optional(),
+    // 'selling': unitCost is the customer selling price per unit before sales tax, quoted without
+    // markup. Absent on older BOQs, where unitCost stays a buying cost with markup added.
+    priceBasis: z.literal("selling").optional(),
+    // Shown with the additional item above as one price (owner request, 17 December 2026). Ignored on the first item.
+    withPrevious: z.boolean().optional(),
+  })
+  .strict();
 export const surveySchema = z
   .object({
     family: z.enum(["solar-hybrid", "bess-only", "direct-product"]).optional(),
@@ -62,23 +80,10 @@ export const surveySchema = z
     specifications: z
       .record(z.string().min(1).max(200), z.string().trim().min(1).max(1500))
       .optional(),
-    additionalItem: z
-      .object({
-        description: z.string().trim().min(1).max(1500),
-        specification: z.string().trim().max(1500).default(""),
-        qty: quantity.refine((v) => Number(v) > 0),
-        unit: z.string().trim().min(1).max(20),
-        unitCost: quantity,
-        taxRate: z.enum(["0", "10", "18"]),
-        // Item ID from the Items database, or a new one kept in this document only (owner request,
-        // 15 December 2026). The database is never changed from here.
-        itemId: z.string().trim().max(100).optional(),
-        // 'selling': unitCost is the customer selling price per unit before sales tax, quoted without
-        // markup. Absent on older BOQs, where unitCost stays a buying cost with markup added.
-        priceBasis: z.literal("selling").optional(),
-      })
-      .strict()
-      .optional(),
+    // One additional item (BOQs saved up to 17 December 2026) or several (owner request, 17 December 2026).
+    // A BOQ uses one of the two; server/boq/additional-item.ts reads both.
+    additionalItem: additionalItemSchema.optional(),
+    additionalItems: z.array(additionalItemSchema).min(1).max(20).optional(),
     uploadIds: z.array(z.uuid()).max(10).default([]),
     ocrText: z.string().max(100000).default(""),
     ocrReviewed: z.boolean().default(false),

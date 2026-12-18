@@ -101,11 +101,11 @@ export function weeklyStatusDue(now:Date,weekday:number,time:string,holidays:rea
  return {...slot,at};
 }
 
-/** PKR with commas and 2 decimals; missing amounts are never shown as 0. */
+/** PKR with commas, whole rupees; missing amounts are never shown as 0. */
 export function pkr(value:string|null|undefined,missing='TBC'){
  if(value==null||value==='')return missing;
- const [whole,fraction]=new Decimal(value).toFixed(2,Decimal.ROUND_HALF_UP).split('.');
- return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')}.${fraction}`;
+ // Whole rupees, no ".00" (user, 17 Dec 2026): amounts print rounded to the rupee.
+ return new Decimal(value).toFixed(0,Decimal.ROUND_HALF_UP).replace(/\B(?=(\d{3})+(?!\d))/g,',');
 }
 export function displayDate(value:string|null|undefined){
  if(!value||!/^\d{4}-\d{2}-\d{2}$/.test(value))return 'Not entered';

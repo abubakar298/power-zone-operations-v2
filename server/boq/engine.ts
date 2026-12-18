@@ -10,7 +10,7 @@ import {
   directProductGroups,
 } from "./direct-products.js";
 import { singlePhaseCableDescription } from "./ac-cable.js";
-import { additionalItemLine, linkAdditionalItem } from "./additional-item.js";
+import { additionalItemLines, isAdditionalItemKey, linkAdditionalItems } from "./additional-item.js";
 import { singlePhaseConfigurations } from "./equipment.js";
 import { singlePhaseScope } from "./single-phase.js";
 import { findBess, BESS_RULE_VERSION } from "./bess.js";
@@ -533,10 +533,9 @@ function calculateInstallation(s: Survey, m: Masters, deferBrands = false) {
       undefined,
       "Installation Cost",
     );
-  const additional = additionalItemLine(s);
-  if (additional) lines.push(additional);
+  lines.push(...additionalItemLines(s));
   for (const [key, specification] of Object.entries(s.specifications ?? {})) {
-    if (!m.rates.some((r) => r.key === key) && key !== "Additional Item")
+    if (!m.rates.some((r) => r.key === key) && !isAdditionalItemKey(key))
       throw new HttpError(
         400,
         "Choose an existing BOQ item for a technical specification override.",
@@ -548,7 +547,7 @@ function calculateInstallation(s: Survey, m: Masters, deferBrands = false) {
     }
   }
   identifyLines(m, lines.filter(line => !deferredBrandKeys.has(line.key)), s, warnings);
-  linkAdditionalItem(m, lines, s, warnings);
+  linkAdditionalItems(m, lines, s, warnings);
   const total = lines.reduce((a, l) => a.add(l.total), new Decimal(0));
   const summary = (
     bessOnly ? ["BESS", "EPC"] : ["Solar Panels", "Structure", "BESS", "EPC"]

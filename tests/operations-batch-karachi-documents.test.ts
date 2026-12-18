@@ -20,6 +20,15 @@ test('only installation documents received at Karachi (or later at Accounts) fin
  assert.equal(installationDocumentsAtKarachi('s',undefined),false);
 });
 
+test('Accounts confirming receipt of the installation documents finishes the site, whichever office they came through',()=>{
+ const doc=(id:string,location:string)=>({documents:[{id,location}]});
+ assert.equal(installationDocumentsAtKarachi('s',doc('s:completion-documents','Received at Lahore head office')),false,'Lahore arrival alone does not finish it');
+ assert.equal(installationDocumentsAtKarachi('s',doc('s:completion-documents','Received at Lahore head office'),new Set(['s:completion-documents'])),true);
+ assert.equal(installationDocumentsAtKarachi('s',doc('s:historical-handover-documents','Received at Lahore head office'),new Set(['s:historical-handover-documents'])),true);
+ assert.equal(installationDocumentsAtKarachi('s',doc('s:completion-documents','Received at Lahore head office'),new Set(['s:delivery:1'])),false,'a received signed DO does not count');
+ assert.equal(installationDocumentsAtKarachi('s',doc('s:delivery:1','Received at Lahore head office'),new Set(['s:delivery:1'])),false);
+});
+
 test('saved batches flag each site whose installation documents reached Karachi; the batch itself is unchanged',async()=>{
  const db=await testDatabase();try{
   const owner=randomUUID(),lead=randomUUID();
@@ -36,6 +45,13 @@ test('saved batches flag each site whose installation documents reached Karachi;
   assert.deepEqual(await flags(),{one:false,two:false},'sent but not yet received');
   await addDocument('Received at Karachi office');
   assert.deepEqual(await flags(),{one:true,two:false});
+  await addDocument('Received at Lahore head office');
+  assert.deepEqual(await flags(),{one:false,two:false},'at the Lahore head office, Accounts has not confirmed yet');
+  const receive=(documentId:string,type:string)=>db.pool.query('INSERT INTO accounts_original_receipts(id,site_id,item_key,document_id,document_type,received_on,site_version,snapshot,request,request_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[randomUUID(),'one',`${documentId}:${type}`,documentId,type,'2026-11-22',1,{},{},randomUUID(),owner]);
+  await receive('one:delivery:1','Signed DO');
+  assert.deepEqual(await flags(),{one:false,two:false},'a received signed DO does not finish the installation');
+  await receive('one:completion-documents','Customer acknowledgment');
+  assert.deepEqual(await flags(),{one:true,two:false},'Accounts received the Lahore originals');
   const saved=(await repo.batches(lead)).batches.find(b=>b.id===batch.id)!;
   assert.equal(saved.stops.length,2,'the batch still holds both sites, so editing keeps them');assert.equal(saved.version,batch.version);assert.equal(saved.canEdit,true);
  }finally{await db.close();}

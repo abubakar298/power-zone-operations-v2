@@ -19,7 +19,7 @@ import { z } from "zod";
 import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
-import { priceCni, cniPolicy, savedCniPrice } from "./cni-policy.js";
+import { priceCni, cniPolicy, savedCniPrice, cniBreakups } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
 import { cniAdditionalSchema, priceCniAdditional } from "./cni-additional.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
@@ -37,6 +37,8 @@ const schema = z
     cashGstTreatment:z.enum(["Included in selling price","No GST added"]).optional(),
     presentation: z.enum(["Inclusive", "Separate"]),
     includeDiscountInSellingPrice: z.boolean().optional(),
+    addManagementDiscount: z.boolean().optional(),
+    breakup: z.enum(cniBreakups).optional(),
     discount: z
       .string()
       .regex(/^\d{1,14}(\.\d{1,2})?$/)
@@ -127,6 +129,8 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         discount: v.discount,
         presentation: v.presentation,
         includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
+        addManagementDiscount: v.addManagementDiscount,
+        breakup: v.breakup,
         taxRate: cniPolicy.taxRate,
       });
       additionalItems = requestExtras(v, pricing);
@@ -169,6 +173,8 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         discount: v.discount,
         presentation: v.presentation,
         includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
+        addManagementDiscount: v.addManagementDiscount,
+        breakup: v.breakup,
         taxRate: cniPolicy.taxRate,
       });
     } catch (e) {
@@ -496,6 +502,8 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
               quantity: prior.snapshot.pricing.quantity,
               presentation: prior.snapshot.pricing.presentation,
               includeDiscountInSellingPrice: prior.snapshot.pricing.includeDiscountInSellingPrice,
+              addManagementDiscount: prior.snapshot.pricing.addManagementDiscount,
+              breakup: prior.snapshot.pricing.breakup,
               taxRate: prior.snapshot.pricing.taxRate,
               discount: v.recommendedDiscount,
             }, savedCniPrice(prior.snapshot.pricing)),

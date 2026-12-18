@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { BoqSnapshot } from "../boq/engine.js";
 import type { PricingInput } from "./schema.js";
 import { HttpError } from "../http/errors.js";
+import { additionalItemsTaxRate, isAdditionalItemKey } from "../boq/additional-item.js";
 export const policyCategories = ["solar", "structure", "earthing", "bess", "other"] as const;
 export type PolicyCategory = typeof policyCategories[number];
 const percent = z.string().regex(/^\d{1,3}(\.\d{1,4})?$/);
@@ -30,15 +31,15 @@ export function standardItemPrices(boq:BoqSnapshot, input:PricingInput, policy:C
     // Management classification when it has one, otherwise "other".
     const override=line.sellingPriceOverride!==undefined;
     const fallback=sellingPrice||line.documentItem?"other":policyCategories.find(c=>c===line.defaultCategory);
-    const category=line.key==="Additional Item"?input.additionalCategory:policy.itemCategories[line.key]??(line.documentItem&&line.rateKey?policy.itemCategories[line.rateKey]:undefined)??fallback;
+    const category=isAdditionalItemKey(line.key)?input.additionalCategory:policy.itemCategories[line.key]??(line.documentItem&&line.rateKey?policy.itemCategories[line.rateKey]:undefined)??fallback;
     if(!category) throw new HttpError(422,`Commercial classification required for ${line.description || line.key}. Select an explicit additional scope category or ask Management to classify this item.`);
     const cost=new Exact(line.total);
     if(!cost.isFinite()||cost.lt(0)) throw new HttpError(422,`Invalid pre-tax cost for ${line.key}.`);
     const selling=override?new Exact(line.qty).mul(line.sellingPriceOverride!):sellingPrice?cost:cost.mul(new Exact(policy.markups[category]).add(policy.costUpliftPercent??0).div(100).add(1));
     const markup=override?(cost.gt(0)?selling.div(cost).sub(1).mul(100).toFixed(6):"0"):sellingPrice?"0":policy.markups[category];
     // Retain existing tax buckets and quotation group mapping, independently of markup classification.
-    const group=line.key==="Additional Item"?"additional":line.phase==="Solar Panels"?"solar":line.phase==="Structure"?"structure":line.phase==="BESS"?"bess":line.epc==="Earthing Cost"?"earthing":"balance";
-    const taxRate=group==="additional"?(input.additionalTaxRate??boq.survey.additionalItem?.taxRate??"18"):group==="solar"?"10":"18";
+    const group=isAdditionalItemKey(line.key)?"additional":line.phase==="Solar Panels"?"solar":line.phase==="Structure"?"structure":line.phase==="BESS"?"bess":line.epc==="Earthing Cost"?"earthing":"balance";
+    const taxRate=group==="additional"?(input.additionalTaxRate??additionalItemsTaxRate(boq.survey)??"18"):group==="solar"?"10":"18";
     return {key:line.key,description:line.description,category,group,cost:cost.toString(),markup,beforeTax:selling.toString(),taxRate,tax:selling.mul(taxRate).div(100).toString(),...(sellingPrice&&!override?{sellingPrice:true as const}:{}),...(override||line.documentItem?{priceOverride:true as const}:{})};
   });
 }
