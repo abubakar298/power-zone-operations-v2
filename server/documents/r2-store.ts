@@ -10,6 +10,8 @@ export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string): Promise<"created" | "exists">;
   /** Read bytes back, or undefined when the key does not exist. */
   get(key: string): Promise<Buffer | undefined>;
+  /** Read only the first `length` bytes (an HTTP Range request), or undefined when the key does not exist. */
+  getStart?(key: string, length: number): Promise<Buffer | undefined>;
 }
 
 export interface R2Settings {
@@ -146,6 +148,20 @@ export class R2Store implements ObjectStore {
     if (response.ok) return "created" as const;
     if (response.status === 412) return "exists" as const;
     throw new Error(`R2 upload failed with status ${response.status}`);
+  }
+
+  async getStart(key: string, length: number) {
+    const response = await this.send("GET", key, undefined, { range: `bytes=0-${Math.max(0, length - 1)}` });
+    if (response.status === 404) {
+      await response.arrayBuffer().catch(() => undefined);
+      return undefined;
+    }
+    // 206 = the requested part; 200 = the whole (smaller) file.
+    if (response.status !== 206 && !response.ok) {
+      await response.arrayBuffer().catch(() => undefined);
+      throw new Error(`R2 download failed with status ${response.status}`);
+    }
+    return Buffer.from(await response.arrayBuffer()).subarray(0, length);
   }
 
   async get(key: string) {
