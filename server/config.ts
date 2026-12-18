@@ -32,6 +32,13 @@ const schema = z.object({
     .max(100)
     .regex(/^[^\r\n"<>]+$/)
     .optional(),
+  // Automatic site email (owner, 18 Dec 2026): off until launch, then preview, then live.
+  // Addresses are settings, never code (AGENTS.md). Covers every customer's sites.
+  SITE_EMAIL_MODE: z.enum(["off", "preview", "live"]).default("off"),
+  SITE_EMAIL_TO: z.email().optional(),
+  SITE_EMAIL_CC: z.string().optional(),
+  SITE_EMAIL_FROM: z.email().optional(),
+  SITE_EMAIL_FROM_NAME: z.string().trim().min(1).max(100).regex(/^[^\r\n"<>]+$/).optional(),
   EMAIL_TOKEN_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-fA-F0-9]{64}$/)
@@ -79,6 +86,44 @@ export interface Config {
   documentR2OnlyUploads?: boolean;
   /** Set when DOCUMENT_STORAGE=r2 but the R2 settings are invalid: the site still starts, without R2. */
   documentStorageProblem?: string;
+  siteEmail?: SiteEmailConfig;
+}
+
+/** Automatic site email: one email per site once all its documents are saved. */
+export interface SiteEmailConfig {
+  mode: "off" | "preview" | "live";
+  to?: string;
+  cc: string[];
+  from?: string;
+  fromName?: string;
+  /** Set when a setting is invalid: nothing is prepared or sent. Names the setting, never its value. */
+  problem?: string;
+}
+
+/** Reads the SITE_EMAIL_* settings without stopping the site when one is wrong. */
+export function readSiteEmailConfig(e: {
+  SITE_EMAIL_MODE: "off" | "preview" | "live";
+  SITE_EMAIL_TO?: string;
+  SITE_EMAIL_CC?: string;
+  SITE_EMAIL_FROM?: string;
+  SITE_EMAIL_FROM_NAME?: string;
+}): SiteEmailConfig {
+  const list = (value?: string) => (value ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  const cc = list(e.SITE_EMAIL_CC);
+  const badCc = cc.some((address) => !z.email().safeParse(address).success);
+  const problem =
+    e.SITE_EMAIL_MODE === "off" ? undefined
+      : !e.SITE_EMAIL_TO ? "SITE_EMAIL_TO is not set"
+      : badCc ? "SITE_EMAIL_CC has an invalid address"
+      : undefined;
+  return {
+    mode: e.SITE_EMAIL_MODE,
+    to: e.SITE_EMAIL_TO,
+    cc: badCc ? [] : [...new Set(cc.map((a) => a.toLowerCase()))].filter((a) => a !== e.SITE_EMAIL_TO?.toLowerCase()),
+    from: e.SITE_EMAIL_FROM,
+    fromName: e.SITE_EMAIL_FROM_NAME,
+    ...(problem ? { problem } : {}),
+  };
 }
 
 export interface R2Config {
@@ -165,5 +210,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     r2,
     documentR2OnlyUploads: !!r2 && (e.DOCUMENT_R2_ONLY_UPLOADS ?? "").trim().toLowerCase() === "true",
     documentStorageProblem,
+    siteEmail: readSiteEmailConfig(e),
   };
 }

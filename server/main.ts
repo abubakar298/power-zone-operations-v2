@@ -1,4 +1,5 @@
-import {IpoEmailWorker} from './ipo-email/worker.js';
+import {SiteEmailWorker} from './ipo-email/worker.js';
+import {AccountsSourceRegisters} from './accounts/source-registers.js';
 import {MblInvoicesRepository} from './mbl-invoices/repository.js';
 import {NotificationsRepository} from "./notifications/repository.js";
 import {notificationWorker} from "./notifications/worker.js";
@@ -58,12 +59,15 @@ const processNotifications=notificationWorker(async()=>{
 },(error,retryMs)=>console.error(JSON.stringify({event:'notification.processing.interrupted',code:(error as {code?:string})?.code??'UNAVAILABLE',retryMs})));
 const notificationTimer=setInterval(()=>{void processNotifications();},30000);
 notificationTimer.unref();
-const ipoEmails=new IpoEmailWorker(pool);
-const processIpoEmails=notificationWorker(()=>ipoEmails.deliverOne(delivery),()=>console.error('IPO document email processing interrupted.'));
+// Automatic site email: one email per site once its documents are saved (SITE_EMAIL_MODE, off by default).
+if(config.siteEmail?.problem)console.error(JSON.stringify({event:'site_email.config.invalid',problem:config.siteEmail.problem}));
+const siteEmails=new SiteEmailWorker(pool,config.siteEmail!);
+const processIpoEmails=notificationWorker(()=>siteEmails.runOnce(delivery),()=>console.error('Site email processing interrupted.'));
 const ipoEmailTimer=setInterval(()=>{void processIpoEmails();},30000);
 ipoEmailTimer.unref();
 // MBL invoice tracking: weekly summary (with catch-up), due follow-ups and, only in Auto mode, sending.
-const mblInvoices=new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey});
+// The weekly summary reads payments from Accounts → Billing, so the background worker reads Billing too.
+const mblInvoices=new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey,billingRows:async()=>(await new AccountsSourceRegisters(pool).billingForSystem())?.rows??null});
 const processMblInvoices=notificationWorker(()=>mblInvoices.sweep(),()=>console.error(JSON.stringify({event:'mbl_invoices.sweep.interrupted'})));
 const mblTimer=setInterval(()=>{void processMblInvoices();},60000);
 mblTimer.unref();

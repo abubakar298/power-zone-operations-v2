@@ -91,6 +91,9 @@ test("R2 client signs requests, never overwrites, and reports missing files", as
     }
     if (req.method === "PUT") {
       if (req.headers["x-amz-content-sha256"] !== sha256Hex(body)) return void res.writeHead(400).end();
+      if (req.url!.includes("locked") && objects.has(req.url!))
+        return void res.writeHead(409).end('<?xml version="1.0" encoding="UTF-8"?><Error><Code>ObjectLockedByBucketPolicy</Code><Message>The object is locked by the bucket policy.</Message></Error>');
+      if (req.url!.includes("conflict")) return void res.writeHead(409).end("<Error><Code>OperationAborted</Code></Error>");
       if (objects.has(req.url!) && req.headers["if-none-match"] === "*") return void res.writeHead(412).end();
       if (req.url!.includes("broken")) return void res.writeHead(500).end();
       objects.set(req.url!, body);
@@ -117,6 +120,10 @@ test("R2 client signs requests, never overwrites, and reports missing files", as
     assert.equal(await store.put("qc-evidence/2026/11/a.pdf", Buffer.from("other"), "application/pdf"), "exists");
     assert.deepEqual(await store.get("qc-evidence/2026/11/a.pdf"), file);
     assert.equal(await store.get("qc-evidence/2026/11/missing.pdf"), undefined);
+    // Bucket lock rule: R2 answers 409 ObjectLockedByBucketPolicy for an existing key.
+    assert.equal(await store.put("locked/b.jpg", file, "image/jpeg"), "created");
+    assert.equal(await store.put("locked/b.jpg", file, "image/jpeg"), "exists");
+    await assert.rejects(store.put("conflict/c.jpg", file, "image/jpeg"), /status 409/);
     await assert.rejects(store.put("broken/x.pdf", file, "application/pdf"), (error: Error) =>
       error.message === "R2 upload failed with status 500" && !error.message.includes(r2Env.R2_SECRET_ACCESS_KEY));
   } finally {

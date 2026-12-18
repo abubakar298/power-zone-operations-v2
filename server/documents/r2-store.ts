@@ -144,9 +144,12 @@ export class R2Store implements ObjectStore {
       "content-type": contentType,
       "if-none-match": "*",
     });
-    await response.arrayBuffer().catch(() => undefined);
+    const answer = await response.text().catch(() => "");
     if (response.ok) return "created" as const;
     if (response.status === 412) return "exists" as const;
+    // A bucket lock rule makes R2 refuse any write to a key that already exists
+    // with 409 instead of 412. Callers read the file back and compare it before trusting it.
+    if (response.status === 409 && answer.includes("<Code>ObjectLockedByBucketPolicy</Code>")) return "exists" as const;
     throw new Error(`R2 upload failed with status ${response.status}`);
   }
 

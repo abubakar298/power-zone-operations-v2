@@ -15,7 +15,12 @@ thread, follow-up history, invoice-pending items that have no invoice number yet
 own tables (`mbl_*`, migration 318). Each item can be **linked** to its Meezan row in Billing
 ("Find in Accounts → Billing" on the item form); the CSV import links exact invoice-number matches itself.
 **Automatic from Billing:** when Accounts marks a Meezan invoice submitted in Billing (Invoices to Submit), the same invoice is created here with its number, PO, branch, amount, submission date and Billing link, marked "Stamped scan needed". Accounts opens it and uses Record submission to upload the scan; only then is the submission email made and do follow-ups start. Only new submissions are copied, never older Billing history; an invoice number already tracked here is not duplicated. If the amount is not known in Billing, the item waits as "Invoice pending" until Accounts enters it.
-**Payments from Billing:** a payment recorded in Billing for a Meezan invoice (a payment received against the invoice, or the transaction details of an invoice already known to be paid) is added to the matching MBL item (the linked one, else the same invoice number), with the note "Recorded in Accounts → Billing". A fully paid item gets no more follow-ups. Payments entered by hand in MBL invoices are not copied back to Billing, and a hand-entered payment with the same date, amount and reference is not added twice. Tax withheld is entered on the MBL item by hand.
+**Payments come from Billing (18 December 2026):** Accounts records a Meezan payment once, in Accounts → Billing. MBL invoices does not copy it: every list, item page, weekly summary and email reads Billing's figures at that moment (`server/accounts/billing-payments.ts`), so payments recorded before this module existed count too.
+- **Which Billing row:** the linked row, else the one Meezan row with the same invoice number that no other item is linked to. Numbers are compared ignoring spaces, case and text around the `27-12345` part. When two rows share the number, or none has it, the item shows **Not linked to Billing** (list, item page and the "Not linked to Billing" figure); link it with Edit details.
+- **Received amount:** Billing shows nothing outstanding → paid in full (the item's amount less tax withheld). Otherwise Billing's invoice amount less its outstanding balance (at least its recorded receipts). Dated receipts and full-payment transaction details show with their date; money Billing shows as received without a dated record shows as "Date not recorded" — it settles the balance and status but is not in "payments received this week". A Billing row that covers several invoices is used only once it is fully paid (part payments are not split).
+- **Entering here:** for an item linked to Billing only **tax withheld** is entered here (Billing does not hold it); it still counts. An amount entered here earlier, or copied from Billing between 1 and 18 December 2026, is shown but not counted, so nothing is counted twice; if it is more than Billing shows, the item says "Not in Billing: record that payment in Billing". Items Billing does not have keep the old "Add payment entered here".
+- If Billing cannot be read, the list says so, payments entered here still show, and no weekly summary is made until it can be read (the background job tries again).
+- More banks later: the code takes the Billing customer as a value (`mblBillingCustomer`), nothing is MBL-only in the matching.
 
 ## Safe defaults (as shipped)
 
@@ -58,6 +63,7 @@ Add one environment variable to the web service, then **Save and deploy**:
 - Pause on an invoice keeps it listed but stops attaching its stamped copy. Older per-invoice emails (from before
   this change) can still be sent or discarded from the Outbox; no new ones are made.
 - Emails never contain links, buttons or bank/payment details.
+- Emails carry no image (18 December 2026: Gmail listed the inline logo as an attachment). The header is a text wordmark in the brand colours; emails queued earlier lose the logo row when previewed or sent. The weekly PDF keeps the logo.
 - Changing the sender mailbox removes the saved password (the new mailbox owner enters theirs).
 
 ## Import from CSV (Settings → Import from CSV)
@@ -86,7 +92,7 @@ Columns (header names are matched loosely; order does not matter):
 | Stamped file | `Stamped file`, `Stamped copy` | File name of the stamped scan |
 | Invoice file | `Invoice file`, `Invoice PDF` | |
 
-Payments are not imported; add them on each item.
+Payments are not imported: they come from Accounts → Billing.
 
 ## Switching to the official mailbox and real MBL addresses
 

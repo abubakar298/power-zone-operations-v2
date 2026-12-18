@@ -63,8 +63,15 @@ export class AccountsSourceRegisters {
   if(!record)throw new HttpError(409,'The reviewed Accounts source register has not been imported.');
   return record as {version:number;source_date:string;source_sha256:string;snapshot:AccountsSource};
  }
- async billing(actor:string,now=new Date()){
-  const record=await this.latest(actor),s=withProgrammeAccounts(record.snapshot,await ublProgrammeLinks(this.pool));
+ async billing(actor:string,now=new Date()){return this.billingOf(await this.latest(actor),now);}
+ /** Billing rows for server work with no user session (MBL invoice tracking reads its payments here,
+  * including in the background weekly summary). Read-only; null until a source register is imported. */
+ async billingForSystem(now=new Date()){
+  const record=(await this.pool.query('SELECT version,source_date::text,source_sha256,snapshot FROM accounts_source_registers ORDER BY version DESC LIMIT 1')).rows[0];
+  return record?this.billingOf(record,now):null;
+ }
+ private async billingOf(record:{version:number;source_date:string;source_sha256:string;snapshot:AccountsSource},now:Date){
+  const s=withProgrammeAccounts(record.snapshot,await ublProgrammeLinks(this.pool));
   const asOf=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
   const submissions=await invoiceSubmissions(this.pool);
   const corrections=await invoiceCorrections(this.pool),receipts=await invoiceReceipts(this.pool);

@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
 import {requireWarehouseAccess} from './warehouse-access.js';
+import {markSiteEmailForSites} from '../ipo-email/queue.js';
 export const gatePassKind=z.enum(['dispatch','return','purchase','transfer-out','transfer-in','replacement-out','replacement-in']);
 export const gatePassCopySchema=z.object({kind:gatePassKind,documentId:z.uuid(),copyKind:z.enum(['signed-gate','signed-store','signed-customer','customer-signoff']),siteId:z.uuid().optional(),evidenceId:z.uuid(),note:z.string().trim().min(3).max(2000),requestKey:z.uuid(),documentRevision:z.number().int().positive().optional()}).strict();
 type Kind=z.infer<typeof gatePassKind>;
@@ -104,6 +105,6 @@ export class GatePassRepository{
   await c.query("SELECT pg_advisory_xact_lock(hashtextextended('inventory.gate.copy.document.'||$1,0))",[input.kind+':'+input.documentId+':'+input.copyKind+':'+input.evidenceId]);
   const existing=(await c.query(`SELECT id FROM inventory_gate_pass_copies WHERE document_kind=$1 AND document_id=$2 AND copy_kind=$3 AND evidence_id=$4${siteCopies?' AND source_site_id IS NOT DISTINCT FROM $5::uuid':''}`,[input.kind,input.documentId,input.copyKind,input.evidenceId,...(siteCopies?[input.siteId??null]:[])])).rows[0];if(existing)return {id:existing.id,stockPosted:false};
   const stockPosted=await postSignedDispatch(c,actor,input.kind,input.documentId,input.copyKind,input.evidenceId);
-  const id=randomUUID();await c.query(`INSERT INTO inventory_gate_pass_copies(id,document_kind,document_id,warehouse,copy_kind,evidence_id,note,request_key,fingerprint,created_by${siteCopies?',source_site_id':''}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10${siteCopies?',$11':''})`,[id,input.kind,input.documentId,record.warehouse,input.copyKind,input.evidenceId,input.note,input.requestKey,fingerprint,actor,...(siteCopies?[input.siteId??null]:[])]);await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,`inventory.gate_copy.${input.copyKind}:${input.kind}:${input.documentId}`]);return {id,stockPosted};
+  const id=randomUUID();await c.query(`INSERT INTO inventory_gate_pass_copies(id,document_kind,document_id,warehouse,copy_kind,evidence_id,note,request_key,fingerprint,created_by${siteCopies?',source_site_id':''}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10${siteCopies?',$11':''})`,[id,input.kind,input.documentId,record.warehouse,input.copyKind,input.evidenceId,input.note,input.requestKey,fingerprint,actor,...(siteCopies?[input.siteId??null]:[])]);await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,`inventory.gate_copy.${input.copyKind}:${input.kind}:${input.documentId}`]);if(input.copyKind==='signed-customer')await markSiteEmailForSites(c,record.snapshot.sites??[]);return {id,stockPosted};
  });}
 }

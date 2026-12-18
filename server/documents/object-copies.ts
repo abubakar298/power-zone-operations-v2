@@ -37,6 +37,8 @@ export const fileSources: readonly FileSource[] = [
   { table: "ubl_source_documents", key: "configuration_id", column: "content", folder: "ubl/source-documents", name: "filename" },
   { table: "ubl_survey_review_packages", key: "id", column: "xlsx", folder: "ubl/survey-packages", created: "created_at", suffix: "-xlsx" },
   { table: "ubl_survey_review_packages", key: "id", column: "report_pdf", folder: "ubl/survey-packages", created: "created_at", suffix: "-report" },
+  { table: "mbl_invoice_files", key: "id", column: "content", folder: "mbl/invoice-files", created: "uploaded_at", media: "media_type", name: "filename" },
+  { table: "mbl_weekly_summaries", key: "id", column: "pdf", folder: "mbl/weekly-summaries", created: "created_at" },
 ];
 
 const extensions: Record<string, string> = {
@@ -54,7 +56,7 @@ const types = Object.fromEntries(
 
 export function fileType(source: FileSource, media?: string | null, name?: string | null) {
   if (source.column === "xlsx") return { ext: "xlsx", type: types.xlsx! };
-  if (source.column === "report_pdf") return { ext: "pdf", type: "application/pdf" };
+  if (source.column === "report_pdf" || source.column === "pdf") return { ext: "pdf", type: "application/pdf" };
   const fromMedia = media ? extensions[media.toLowerCase()] : undefined;
   if (fromMedia) return { ext: fromMedia, type: media!.toLowerCase() };
   const fromName = /\.([a-z0-9]{1,8})$/i.exec(name ?? "")?.[1]?.toLowerCase();

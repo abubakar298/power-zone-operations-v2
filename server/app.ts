@@ -258,7 +258,7 @@ export function createApp(
     ),
   );
   // MBL invoice tracking (Accounts). Its router checks role and CSRF before reading uploads.
-  app.use('/api/mbl-invoices',mblInvoicesHttp(new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey,billing:actor=>new AccountsSourceRegisters(pool).billing(actor)}),sessionForWorkspace));
+  app.use('/api/mbl-invoices',mblInvoicesHttp(new MblInvoicesRepository(pool,{secretKey:config.mblEmailSecretKey,billing:actor=>new AccountsSourceRegisters(pool).billing(actor),billingRows:async()=>(await new AccountsSourceRegisters(pool).billingForSystem())?.rows??null}),sessionForWorkspace));
   app.use('/api/operations-board',operationsBoardHttp(new OperationsBoardRepository(pool),sessionForWorkspace));
   app.use(express.json({ limit: "8kb" }));
   app.get("/api/health", async (_req, res) => {

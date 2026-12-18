@@ -1,5 +1,4 @@
 import type{Pool}from'pg';
-import {copyMeezanPayment} from '../mbl-invoices/from-billing.js';
 import{z}from'zod';
 import{Decimal}from'decimal.js';
 import{randomUUID}from'node:crypto';
@@ -39,8 +38,6 @@ export async function recordInvoiceReceipt(pool:Pool,actor:string,raw:unknown,no
   const snapshot={invoice:row.invoice,site:row.site,ipo:row.ipo,customer:row.customer,sourceKey,milestone,originalPending:previous?previous.snapshot.originalPending:row.pendingBasis==='owner-confirmed-mbl-batch'?null:row.pending,invoiceAmount:row.amount,invoiceAmountBasis:row.invoiceAmountBasis??null,balanceBefore:outstanding.toFixed(2),balanceAfter:outstanding.minus(amount).toFixed(2),submissionDate:row.date};
   const saved=(await c.query('INSERT INTO accounts_invoice_receipts(id,ledger_key,source_row_id,submission_id,source_version,invoice_reference,customer,amount,baseline_pending,payment_date,transaction_id,snapshot,request,request_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *,amount::text AS amount,payment_date::text AS payment_date',[randomUUID(),ledgerKey,row.id,row.submissionId??null,input.sourceVersion,row.invoice,row.customer,amount.toFixed(2),previous?.baseline_pending??outstanding.toFixed(2),input.paymentDate,input.transactionId,snapshot,input,input.requestKey,actor])).rows[0];
   await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.invoice-receipt:'+saved.id]);
-  // The same payment on the matching MBL invoice (MBL invoice tracking).
-  await copyMeezanPayment(c,actor,{billingRecordId:saved.id,billingRowId:row.id,customer:row.customer,invoice:row.invoice,amount:amount.toFixed(2),paidOn:input.paymentDate,reference:input.transactionId});
   return saved;
  });
 }

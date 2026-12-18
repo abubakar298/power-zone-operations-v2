@@ -5,7 +5,7 @@ import {autoTable} from 'jspdf-autotable';
 import {displayDate,mblHighlightDays,pkr,type WeeklySummaryData} from '../../shared/mbl-invoices.js';
 
 let cachedLogo:Buffer|null|undefined;
-/** The 600 px brand logo (about 43 kB), embedded in emails and the weekly PDF. Missing file = no logo. */
+/** The 600 px brand logo (about 43 kB), in the weekly PDF only (emails carry no image). Missing file = no logo. */
 export function brandLogo(){
  if(cachedLogo!==undefined)return cachedLogo;
  for(const path of ['dist/web/brand/power-zone-logo-600.png','web/public/brand/power-zone-logo-600.png']){

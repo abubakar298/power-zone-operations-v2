@@ -129,6 +129,7 @@ const sizeLimits: Record<string, number> = {
   project_workflow_files: 8388608,
   customer_po_documents: 8388608,
   inventory_material_evidence: 15728640,
+  mbl_invoice_files: 15728640,
 };
 
 export interface StoredUpload {
