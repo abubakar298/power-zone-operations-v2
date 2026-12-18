@@ -31,7 +31,7 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   // The daily email waits for the scan, even when switched on and due.
   let clock=pkt('2026-11-30','10:00');const sent:string[][]=[];
   const transport:MailTransport=async(_s,_f,r)=>{sent.push(r);return '250 ok';};
-  const repo=new MblInvoicesRepository(db.pool,{secretKey:'isolated-mbl-test-secret-'+'x'.repeat(20),transport,now:()=>clock});
+  const repo=new MblInvoicesRepository(db.pool,{secretKey:'isolated-mbl-test-secret-'+'x'.repeat(20),transport,now:()=>clock,billingRows:async()=>(await new AccountsSourceRegisters(db.pool).billingForSystem())?.rows??null});
   const s=await repo.settings(ids.Accounts);
   await repo.saveSettings(ids.Accounts,{version:s.version,mblTo:[],mblCc:[],internalCc:['accounts@pz.example'],signature:s.signature,firstFollowUpDays:15,weeklyEnabled:false,digestEnabled:true,digestTime:'10:00',holidays:[],replyTo:'',summaryWeekday:5,summaryTime:'16:00',sendMode:'review',deliveryMode:'test',senderName:s.sender_name,senderAddress:s.sender_address,smtpHost:s.smtp_host,smtpPort:s.smtp_port,footerAddress:s.footer_address,footerUan:s.footer_uan});
   await repo.sweep();
@@ -46,7 +46,7 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   assert.equal((await repo.list(ids.Accounts)).totals.needsScan,0);
   assert.equal(sent.length,0,'Review mode still sends nothing by itself');
 
-  // Payments recorded in Billing reach the MBL invoice: part paid, then paid .
+  // Payments recorded in Billing are read live by the MBL invoice: part paid, then paid. Nothing is copied.
   const receipt=async(amount:string,transactionId:string,paymentDate:string)=>{
    const row=(await paymentRegisterData(db.pool)).awaiting.find(r=>r.id==='system:Meezan Bank Limited:27-90145')!;
    return recordInvoiceReceipt(db.pool,ids.Accounts,{sourceRowId:row.id,sourceVersion:1,receiptVersion:row.receiptVersion,amount,paymentDate,transactionId,requestKey:randomUUID()},new Date('2026-11-30T05:00:00Z'));
@@ -54,7 +54,8 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   await receipt('300000','FICTIONAL-TRANSFER-1','2026-11-28');
   let item2=(await repo.detail(ids.Accounts,id)).item;
   assert.equal(item2.status,'Part paid');assert.equal(item2.balance,'360000.00');
-  assert.deepEqual(item2.payments.map((p:any)=>[p.received_on,p.amount,p.reference,p.note]),[['2026-11-28','300000.00','FICTIONAL-TRANSFER-1','Recorded in Accounts → Billing']]);
+  assert.deepEqual(item2.payments.map((p:any)=>[p.received_on,p.amount,p.reference,p.source]),[['2026-11-28','300000.00','FICTIONAL-TRANSFER-1','billing']]);
+  assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_invoice_payments')).rows[0].n,0,'nothing is copied into MBL payments');
   await receipt('360000','FICTIONAL-TRANSFER-2','2026-11-29');
   item2=(await repo.detail(ids.Accounts,id)).item;
   assert.equal(item2.status,'Paid');

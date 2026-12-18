@@ -4,7 +4,7 @@ import net from 'node:net';
 import {balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,isWorkingDay,latestWeeklySlot,mblContactsReady,mblRecipients,mblStatus,mblSubject,nextWorkingDay,pkr,weeklyStatusDue,weeklySummary} from '../shared/mbl-invoices.js';
 import {planImport,importDate} from '../server/mbl-invoices/import.js';
 import {buildMime,smtpSend} from '../server/mbl-invoices/smtp.js';
-import {digestEmail,renderMblEmail,weeklyEmail} from '../server/mbl-invoices/email.js';
+import {digestEmail,renderMblEmail,weeklyEmail,withoutLogo} from '../server/mbl-invoices/email.js';
 import {weeklySummaryPdf} from '../server/mbl-invoices/summary-pdf.js';
 
 // PKT is UTC+5: 2026-12-01 is a Tuesday.
@@ -97,8 +97,11 @@ test('emails are notify-only: no links, buttons or bank details, and the brand l
   const {html,text}=renderMblEmail(content,brand);
   assert.doesNotMatch(html,/<a\s|href=|<button|<form/i);
   assert.doesNotMatch(html+text,/IBAN|account number|NTN|bank account|please confirm|received (the|your|our) invoice/i);
-  assert.match(html,/#EA353C/);assert.match(html,/#3F4496/);assert.match(html,/cid:pz-logo@powerzone/);assert.match(html,/We light up your life/);assert.match(html,/UAN 042-111/);
+  assert.match(html,/#EA353C/);assert.match(html,/#3F4496/);assert.doesNotMatch(html,/<img|cid:/,'no logo image: Gmail lists it as an attachment');assert.match(html,/POWER<\/span>/);assert.match(html,/We light up your life/);assert.match(html,/UAN 042-111/);
  }
+ // An email queued before the change loses its logo row when previewed or sent.
+ const old=renderMblEmail(daily,brand).html.replace(/<tr><td style="padding:16px 24px 12px[^\n]*\n/,'<tr><td style="padding:18px 24px 14px"><img src="cid:pz-logo@powerzone" width="150" alt="Power Zone" style="display:block"></td></tr>\n');
+ assert.match(old,/cid:pz-logo/);assert.doesNotMatch(withoutLogo(old),/<img|cid:/);assert.match(withoutLogo(old),/POWER<\/span>/);
  const dailyText=renderMblEmail(daily,brand).text;
  assert.match(dailyText,/Total amount \(PKR\): 1,320,000(?!\.)/);assert.match(dailyText,/27-20149/);
  assert.match(renderMblEmail(weekly,brand).text,/27-20145 \| CHP-338-11\/60 \| 15 Oct 2026 \| 47 \| 660,000(?!\.)/);
