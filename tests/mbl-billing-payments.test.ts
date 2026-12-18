@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {testDatabase} from './database.js';
 import {MblInvoicesRepository} from '../server/mbl-invoices/repository.js';
-import {billingEntries,invoiceKey,matchBilling} from '../server/mbl-invoices/billing-payments.js';
+import {billingEntries,invoiceKey,matchBilling} from '../server/accounts/billing-payments.js';
 import {mblStatus,balance,weeklySummary} from '../shared/mbl-invoices.js';
 
 const MBL='Meezan Bank Limited';

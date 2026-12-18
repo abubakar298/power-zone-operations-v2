@@ -1,5 +1,6 @@
 import {frameworkBasis} from '../project-workflow/basis.js';
 import {upsActiveRegister} from './ups-register.js';
+import {programRowsWithBilling,upsBillingSource} from './ups-billing-payments.js';
 import {ipoSiteIdentity} from '../orders/site-identity.js';
 import type {Pool} from 'pg';
 import {Decimal} from 'decimal.js';
@@ -24,7 +25,8 @@ export async function upsPortfolio(pool:Pool,actor:string,customer:'MBL'|'UBL'){
  AND r.data->>'localPreviewArchived' IS DISTINCT FROM 'true'
  ORDER BY i.created_at DESC,i.id`,[customer,`${customer}-UPS-6-5`,`${customer}-UPS-6-10`])).rows;
  for(const row of issued){const identity=await ipoSiteIdentity(pool,row);if(identity.snapshot)row.snapshot=identity.snapshot;}
- const programRows=(await pool.query(`SELECT DISTINCT ON(program_key) program_key,version,CASE WHEN snapshot#>'{managementRegister,unreviewedCosting}' IS NOT NULL THEN jsonb_set(snapshot,'{managementRegister,unreviewedCosting}',jsonb_build_object('status','Unreviewed')) ELSE snapshot END AS snapshot FROM ups_management_program_versions WHERE customer_code=$1 ORDER BY program_key,version DESC`,[customer])).rows;
+ const programRows=programRowsWithBilling((await pool.query(`SELECT DISTINCT ON(program_key) program_key,version,CASE WHEN snapshot#>'{managementRegister,unreviewedCosting}' IS NOT NULL THEN jsonb_set(snapshot,'{managementRegister,unreviewedCosting}',jsonb_build_object('status','Unreviewed')) ELSE snapshot END AS snapshot FROM ups_management_program_versions WHERE customer_code=$1 ORDER BY program_key,version DESC`,[customer])).rows,await upsBillingSource(pool),customer);
+ // Remaining system payments come from Accounts → Billing where Billing has the invoice (ups-billing-payments.ts).
  const hasRegister=programRows.some(p=>p.snapshot.managementRegister);
  const program=(await pool.query("SELECT jsonb_build_object('totalSites',snapshot->'totalSites','configurationKeys',snapshot->'configurationKeys') AS snapshot FROM ups_management_program_versions WHERE customer_code=$1 ORDER BY version DESC,created_at DESC LIMIT 1",[customer])).rows[0]?.snapshot??null;
  const scoped=program&&!hasRegister?issued.filter(r=>program.configurationKeys.includes(r.basis.source.key)&&String(r.snapshot.input.orderNumber??'').split('/')[1]===String(program.totalSites)):issued;

@@ -48,5 +48,5 @@ export async function trackMeezanSubmission(c:PoolClient,actor:string,s:BillingS
 }
 
 /** Payments are no longer copied from Billing at the moment they are recorded: the tracker reads Billing's
- * payment records each time (user request, 18 December 2026; see billing-payments.ts). Copies made between
+ * payment records each time (user request, 18 December 2026; see server/accounts/billing-payments.ts). Copies made between
  * 1 and 18 December 2026 stay in mbl_invoice_payments as history and are not counted twice. */

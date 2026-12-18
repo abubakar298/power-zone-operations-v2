@@ -6,7 +6,7 @@ import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
 import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblBillingCustomer,mblContactsReady,mblRecipients,mblStatus,pktDate,received,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
-import {billingEntries,matchBilling,rowRecords,type BillingPaymentRecord,type BillingReceipt,type BillingRow} from './billing-payments.js';
+import {billingEntries,matchBilling,rowRecords,type BillingPaymentRecord,type BillingReceipt,type BillingRow} from '../accounts/billing-payments.js';
 import {receiptLedgerKey} from '../accounts/invoice-receipt-state.js';
 import {digestEmail,renderMblEmail,testEmail,weeklyEmail,withoutLogo,type EmailContent} from './email.js';
 import {weeklySummaryPdf} from './summary-pdf.js';

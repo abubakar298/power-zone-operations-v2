@@ -1,8 +1,8 @@
 import {Decimal} from 'decimal.js';
 
-/** Payments come straight from Accounts → Billing (user request, 18 December 2026): Accounts records a payment
- * once, in Billing, and the tracked invoice's received amount and Paid / Part paid status follow it, past
- * payments included. Nothing is copied: Billing is read each time a list, page, summary or email is made.
+/** Payments received come straight from Accounts → Billing (user request, 18 December 2026: "all payments
+ * received, not just MBL"): Accounts records a payment once, in Billing, and every other view reads it here —
+ * MBL invoice tracking and the Management UPS register. Nothing is copied: Billing is read each time.
  *
  * Kept general for more banks later (user, 18 December 2026: "for now it's just MBL"): every function takes
  * the Billing customer name, so another bank's tracker only passes its own. */
@@ -61,6 +61,11 @@ export function rowRecords(row:BillingRow,receipts:BillingReceipt[],records:Bill
 }
 
 const zero=new Decimal(0);
+/** Billing shows nothing outstanding on this row (and no receipt hold). */
+export function billingPaidInFull(row:BillingRow){
+ const pending=row.pending==null||row.pending===''?null:new Decimal(row.pending);
+ return !row.receiptHold&&((pending!=null&&pending.lte(0))||(pending==null&&row.receiptConfirmed===true));
+}
 /** The payments Billing shows for one item.
  * - Billing shows nothing outstanding: the item is paid in full (its amount less any tax withheld entered here).
  * - Otherwise what Billing has received: its invoice amount less its outstanding balance, at least its receipts.
@@ -73,7 +78,7 @@ export function billingEntries(item:{amount:string|null;invoice_pending:boolean}
  const limit=Decimal.max(0,new Decimal(item.amount).minus(taxWithheld));
  const receiptTotal=found.receipts.reduce((n,r)=>n.plus(r.amount),zero);
  const pending=row.pending==null||row.pending===''?null:new Decimal(row.pending);
- const paidInFull=!row.receiptHold&&((pending!=null&&pending.lte(0))||(pending==null&&row.receiptConfirmed===true));
+ const paidInFull=billingPaidInFull(row);
  const several=billingReferences(row).length>1;
  let target:Decimal;
  if(paidInFull)target=limit;
