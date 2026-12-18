@@ -8,8 +8,7 @@ import { fileSources, type FileSource } from "./object-copies.js";
 // 328 then checks the database bytes against the same record before allowing
 // the change. Reads fall back to R2 (stored-content.ts), so nothing is lost.
 
-/** Tables whose file column may be emptied (migrations 327 and 328). The UBL seed
- *  files and framework references stay in the database: few, small, and locked. */
+/** Tables whose file column may be emptied (migrations 327, 328 and 330). */
 const releasable = new Set([
   "operations_board_files",
   "project_workflow_files",
@@ -21,6 +20,11 @@ const releasable = new Set([
   "customer_po_documents",
   "ubl_workflow_attachments",
   "ubl_survey_review_packages",
+  "ubl_workflow_sources",
+  "ubl_source_documents",
+  "framework_reference_attachments",
+  "mbl_invoice_files",
+  "mbl_weekly_summaries",
 ]);
 export const releaseSources: readonly FileSource[] = fileSources.filter((s) => releasable.has(s.table));
 

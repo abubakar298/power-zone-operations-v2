@@ -178,7 +178,7 @@ test("R2-only uploads fall back to the database when R2 fails, the copy differs,
     assert.equal(tooBig.content, big);
     assert.equal(store.objects.size, 1);
     // A table R2 does not know keeps its bytes.
-    const unknown = await storeUpload("mbl_invoice_files", "content", "y", file);
+    const unknown = await storeUpload("accounts_source_registers", "content", "y", file);
     assert.equal(unknown.content, file);
   } finally {
     useDocumentStore(undefined);

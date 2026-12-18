@@ -4,6 +4,7 @@ import {Decimal} from 'decimal.js';
 import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
+import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblContactsReady,mblRecipients,mblStatus,pktDate,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
 import {digestEmail,logoCid,renderMblEmail,testEmail,weeklyEmail,type EmailContent} from './email.js';
 import {brandLogo,weeklySummaryPdf} from './summary-pdf.js';
@@ -126,7 +127,7 @@ export class MblInvoicesRepository {
   const today=pktDate(this.now());
   const [row]=await this.invoiceRows(this.pool,'WHERE i.id=$1',[id]);
   if(!row)throw new HttpError(404,'MBL invoice not found.');
-  const files=(await this.pool.query(`SELECT f.id,f.kind,f.filename,f.media_type,octet_length(f.content) AS size,f.uploaded_at,u.display_name AS uploaded_by_name FROM mbl_invoice_files f JOIN users u ON u.id=f.uploaded_by WHERE f.invoice_id=$1 ORDER BY f.uploaded_at DESC`,[id])).rows;
+  const files=(await this.pool.query(`SELECT f.id,f.kind,f.filename,f.media_type,COALESCE(octet_length(f.content),(SELECT c.size FROM document_object_copies c WHERE c.source_table='mbl_invoice_files' AND c.source_column='content' AND c.source_id=f.id::text))::int AS size,f.uploaded_at,u.display_name AS uploaded_by_name FROM mbl_invoice_files f JOIN users u ON u.id=f.uploaded_by WHERE f.invoice_id=$1 ORDER BY f.uploaded_at DESC`,[id])).rows;
   const emails=(await this.pool.query(`SELECT e.id,e.kind,e.stage,e.mode,e.status,e.subject,e.to_addresses,e.cc_addresses,e.error,e.created_at,e.sent_at,u.display_name AS sent_by_name FROM mbl_email_log e LEFT JOIN users u ON u.id=e.sent_by WHERE e.invoice_id=$1 ORDER BY e.created_at DESC`,[id])).rows;
   const activity=(await this.pool.query(`SELECT a.id,a.action,a.detail,a.created_at,u.display_name AS actor_name FROM mbl_invoice_activity a LEFT JOIN users u ON u.id=a.actor WHERE a.invoice_id=$1 ORDER BY a.created_at DESC,a.id DESC`,[id])).rows;
   const settings=await this.settingsRow(this.pool);
@@ -214,7 +215,9 @@ export class MblInvoicesRepository {
  }
  private async saveFile(c:PoolClient,actor:string,invoiceId:string,kind:'stamped'|'invoice',file:z.infer<typeof upload>){
   const decoded=decodeUpload(file),id=randomUUID();
-  await c.query('INSERT INTO mbl_invoice_files(id,invoice_id,kind,filename,media_type,content,sha256,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,invoiceId,kind,decoded.filename,file.mediaType,decoded.content,decoded.sha256,actor]);
+  const stored=await storeUpload('mbl_invoice_files','content',id,decoded.content,{media:file.mediaType,name:decoded.filename});
+  await c.query('INSERT INTO mbl_invoice_files(id,invoice_id,kind,filename,media_type,content,sha256,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,invoiceId,kind,decoded.filename,file.mediaType,stored.content,decoded.sha256,actor]);
+  await stored.record(c);
   await this.log(c,invoiceId,actor,kind==='stamped'?'Stamped copy uploaded':'Invoice PDF uploaded',{filename:decoded.filename});
   return id;
  }
@@ -226,6 +229,7 @@ export class MblInvoicesRepository {
   await this.access(actor);
   const f=(await this.pool.query(`SELECT f.filename,f.media_type,f.content,f.kind,i.invoice_number,i.branch FROM mbl_invoice_files f JOIN mbl_invoices i ON i.id=f.invoice_id WHERE f.id=$1`,[fileId])).rows[0];
   if(!f)throw new HttpError(404,'File not found.');
+  await withStoredContent(this.pool,'mbl_invoice_files',f,{id:fileId});
   return f as {filename:string;media_type:string;content:Buffer;kind:string;invoice_number:string|null;branch:string};
  }
  /** "Record submission": the MBL stamp date and the stamped scan. The invoice goes in the next daily email. */
@@ -361,8 +365,8 @@ export class MblInvoicesRepository {
    const logo=brandLogo();
    if(logo)attachments.push({filename:'power-zone-logo.png',contentType:'image/png',content:logo,inlineId:logoCid});
    for(const a of e.attachments as {type:string;id:string}[]){
-    if(a.type==='file'){const f=(await this.pool.query('SELECT filename,media_type,content FROM mbl_invoice_files WHERE id=$1',[a.id])).rows[0];if(!f)throw new Error('An attachment is missing.');attachments.push({filename:f.filename,contentType:f.media_type,content:f.content});}
-    else{const s=(await this.pool.query('SELECT week_start::text AS week_start,week_end::text AS week_end,pdf FROM mbl_weekly_summaries WHERE id=$1',[a.id])).rows[0];if(!s)throw new Error('The summary PDF is missing.');attachments.push({filename:`MBL weekly summary ${s.week_start} to ${s.week_end}.pdf`,contentType:'application/pdf',content:s.pdf});}
+    if(a.type==='file'){const f=(await this.pool.query('SELECT filename,media_type,content FROM mbl_invoice_files WHERE id=$1',[a.id])).rows[0];if(!f)throw new Error('An attachment is missing.');await withStoredContent(this.pool,'mbl_invoice_files',f,{id:a.id});attachments.push({filename:f.filename,contentType:f.media_type,content:f.content});}
+    else{const s=(await this.pool.query('SELECT week_start::text AS week_start,week_end::text AS week_end,pdf FROM mbl_weekly_summaries WHERE id=$1',[a.id])).rows[0];if(!s)throw new Error('The summary PDF is missing.');await withStoredContent(this.pool,'mbl_weekly_summaries',s,{id:a.id,column:'pdf'});attachments.push({filename:`MBL weekly summary ${s.week_start} to ${s.week_end}.pdf`,contentType:'application/pdf',content:s.pdf});}
    }
    const mime=buildMime({fromName:settings.sender_name,fromAddress:settings.sender_address,to:rcpt.to,cc:rcpt.cc,subject,messageId:e.message_id,inReplyTo,references,text:e.text_body,html:e.html,attachments,date:this.now(),replyTo:settings.reply_to||null});
    await (this.options.transport??smtpTransport)({host:settings.smtp_host,port:settings.smtp_port,username:settings.sender_address,password},settings.sender_address,[...rcpt.to,...rcpt.cc],mime);
@@ -484,12 +488,16 @@ export class MblInvoicesRepository {
   const pdf=weeklySummaryPdf(data,this.now());
   const totals={submittedCount:data.submitted.count,submittedTotal:data.submitted.total,submittedTbc:data.submitted.tbc,paymentsCount:data.payments.count,receivedTotal:data.payments.total,pendingCount:data.pending.count,pendingTotal:data.pending.total,pendingTbc:data.pending.tbc,over30:data.pending.over30};
   const id=randomUUID();
-  const r=await c.query(`INSERT INTO mbl_weekly_summaries(id,week_start,week_end,automatic,totals,pdf,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,[id,weekStart,weekEnd,automatic,JSON.stringify(totals),pdf,actor]);
+  // An automatic summary for this week already exists: stop before the PDF is sent to R2.
+  if(automatic&&(await c.query('SELECT 1 FROM mbl_weekly_summaries WHERE automatic AND week_end=$1',[weekEnd])).rowCount)return null;
+  const stored=await storeUpload('mbl_weekly_summaries','pdf',id,pdf,{media:'application/pdf'});
+  const r=await c.query(`INSERT INTO mbl_weekly_summaries(id,week_start,week_end,automatic,totals,pdf,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,[id,weekStart,weekEnd,automatic,JSON.stringify(totals),stored.content,actor]);
+  if(r.rowCount)await stored.record(c);
   return r.rowCount?{id,data}:null;
  }
  async summaries(actor:string){
   await this.access(actor);
-  const rows=(await this.pool.query(`SELECT w.id,w.week_start::text AS week_start,w.week_end::text AS week_end,w.automatic,w.totals,w.created_at,octet_length(w.pdf) AS size,u.display_name AS created_by_name,
+  const rows=(await this.pool.query(`SELECT w.id,w.week_start::text AS week_start,w.week_end::text AS week_end,w.automatic,w.totals,w.created_at,COALESCE(octet_length(w.pdf),(SELECT c.size FROM document_object_copies c WHERE c.source_table='mbl_weekly_summaries' AND c.source_column='pdf' AND c.source_id=w.id::text))::int AS size,u.display_name AS created_by_name,
    (SELECT json_build_object('id',e.id,'status',e.status,'mode',e.mode) FROM mbl_email_log e WHERE e.summary_id=w.id ORDER BY e.created_at DESC LIMIT 1) AS email
    FROM mbl_weekly_summaries w LEFT JOIN users u ON u.id=w.created_by ORDER BY w.week_end DESC,w.created_at DESC`)).rows;
   const s=await this.settingsRow(this.pool);
@@ -505,6 +513,7 @@ export class MblInvoicesRepository {
   await this.access(actor);
   const s=(await this.pool.query('SELECT week_start::text AS week_start,week_end::text AS week_end,pdf FROM mbl_weekly_summaries WHERE id=$1',[id])).rows[0];
   if(!s)throw new HttpError(404,'Summary not found.');
+  await withStoredContent(this.pool,'mbl_weekly_summaries',s,{id,column:'pdf'});
   return s as {week_start:string;week_end:string;pdf:Buffer};
  }
  async queueSummaryEmail(actor:string,id:string){
@@ -534,7 +543,7 @@ export class MblInvoicesRepository {
  /** The newest stamped scan of each item, in the given order, within a size that every mailbox accepts. */
  private async stampedCopies(c:Db,invoiceIds:string[]){
   if(!invoiceIds.length)return {attached:[] as {id:string;invoice_id:string}[],left:0};
-  const files=(await c.query(`SELECT DISTINCT ON(invoice_id) id,invoice_id,octet_length(content) AS size FROM mbl_invoice_files WHERE kind='stamped' AND invoice_id=ANY($1::uuid[]) ORDER BY invoice_id,uploaded_at DESC`,[invoiceIds])).rows;
+  const files=(await c.query(`SELECT DISTINCT ON(invoice_id) id,invoice_id,COALESCE(octet_length(content),(SELECT c.size FROM document_object_copies c WHERE c.source_table='mbl_invoice_files' AND c.source_column='content' AND c.source_id=mbl_invoice_files.id::text))::int AS size FROM mbl_invoice_files WHERE kind='stamped' AND invoice_id=ANY($1::uuid[]) ORDER BY invoice_id,uploaded_at DESC`,[invoiceIds])).rows;
   const ordered=invoiceIds.map(id=>files.find(f=>f.invoice_id===id)).filter(Boolean) as {id:string;invoice_id:string;size:number}[];
   const attached:{id:string;invoice_id:string}[]=[];let total=0;
   for(const f of ordered){if(total+Number(f.size)>MAX_ATTACHMENT_BYTES)break;total+=Number(f.size);attached.push({id:f.id,invoice_id:f.invoice_id});}
