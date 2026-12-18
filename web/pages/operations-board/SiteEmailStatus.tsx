@@ -25,7 +25,7 @@ export function siteEmailText(status:Status):{title:string;detail?:string}{
   case 'sending':return {title:'Sending'};
   case 'sent':return {title:'Sent',detail:status.sentAt?`Sent on ${day(status.sentAt)} to Accounts and the site team.`:undefined};
   case 'held':return {title:'On hold',detail:status.reason??undefined};
-  case 'before-start':case 'not-switched-on':return {title:'Not emailed',detail:status.reason??undefined};
+  case 'before-start':return {title:'Not emailed',detail:status.reason??undefined};
   default:return {title:'Checking documents'};
  }
 }

@@ -4,7 +4,7 @@
 -- The earlier per-document tables (migration 158) stay for their saved history and thread index.
 CREATE TABLE site_email_files (
  site_id text PRIMARY KEY REFERENCES operations_board_sites(id),
- state text NOT NULL DEFAULT 'pending' CHECK(state IN('pending','waiting','held','ready','sending','sent','before-start','not-switched-on')),
+ state text NOT NULL DEFAULT 'pending' CHECK(state IN('pending','waiting','held','ready','sending','sent','before-start')),
  identity_key text,
  missing jsonb NOT NULL DEFAULT '[]',
  reason text,

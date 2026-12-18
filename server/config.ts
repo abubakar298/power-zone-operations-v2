@@ -33,13 +33,12 @@ const schema = z.object({
     .regex(/^[^\r\n"<>]+$/)
     .optional(),
   // Automatic site email (owner, 18 Dec 2026): off until launch, then preview, then live.
-  // Addresses and customers are settings, never code (AGENTS.md).
+  // Addresses are settings, never code (AGENTS.md). Covers every customer's sites.
   SITE_EMAIL_MODE: z.enum(["off", "preview", "live"]).default("off"),
   SITE_EMAIL_TO: z.email().optional(),
   SITE_EMAIL_CC: z.string().optional(),
   SITE_EMAIL_FROM: z.email().optional(),
   SITE_EMAIL_FROM_NAME: z.string().trim().min(1).max(100).regex(/^[^\r\n"<>]+$/).optional(),
-  SITE_EMAIL_CUSTOMERS: z.string().optional(),
   EMAIL_TOKEN_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-fA-F0-9]{64}$/)
@@ -97,8 +96,6 @@ export interface SiteEmailConfig {
   cc: string[];
   from?: string;
   fromName?: string;
-  /** Customer names or short codes switched on; empty = every customer. */
-  customers: string[];
   /** Set when a setting is invalid: nothing is prepared or sent. Names the setting, never its value. */
   problem?: string;
 }
@@ -110,7 +107,6 @@ export function readSiteEmailConfig(e: {
   SITE_EMAIL_CC?: string;
   SITE_EMAIL_FROM?: string;
   SITE_EMAIL_FROM_NAME?: string;
-  SITE_EMAIL_CUSTOMERS?: string;
 }): SiteEmailConfig {
   const list = (value?: string) => (value ?? "").split(",").map((v) => v.trim()).filter(Boolean);
   const cc = list(e.SITE_EMAIL_CC);
@@ -126,7 +122,6 @@ export function readSiteEmailConfig(e: {
     cc: badCc ? [] : [...new Set(cc.map((a) => a.toLowerCase()))].filter((a) => a !== e.SITE_EMAIL_TO?.toLowerCase()),
     from: e.SITE_EMAIL_FROM,
     fromName: e.SITE_EMAIL_FROM_NAME,
-    customers: list(e.SITE_EMAIL_CUSTOMERS),
     ...(problem ? { problem } : {}),
   };
 }

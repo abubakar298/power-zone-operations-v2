@@ -14,7 +14,7 @@ import type {Message,EmailDelivery} from '../server/email/delivery.js';
 import {OperationsBoardRepository} from '../server/operations-board/repository.js';
 
 const ipoPdf=()=>Buffer.from('%PDF-1.7\nIPO fixture');
-const settings=(mode:SiteEmailConfig['mode'],customers=''):SiteEmailConfig=>readSiteEmailConfig({SITE_EMAIL_MODE:mode,SITE_EMAIL_TO:'accounts@example.test',SITE_EMAIL_CC:'team@example.test, Accounts@example.test,lead@example.test',SITE_EMAIL_FROM:'threads@example.test',SITE_EMAIL_FROM_NAME:'Power Zone Portal',SITE_EMAIL_CUSTOMERS:customers});
+const settings=(mode:SiteEmailConfig['mode']):SiteEmailConfig=>readSiteEmailConfig({SITE_EMAIL_MODE:mode,SITE_EMAIL_TO:'accounts@example.test',SITE_EMAIL_CC:'team@example.test, Accounts@example.test,lead@example.test',SITE_EMAIL_FROM:'threads@example.test',SITE_EMAIL_FROM_NAME:'Power Zone Portal'});
 
 test('Settings come from the environment, never code; a wrong setting stops the email instead of the site',()=>{
  const live=settings('live');
@@ -23,7 +23,6 @@ test('Settings come from the environment, never code; a wrong setting stops the 
  assert.equal(readSiteEmailConfig({SITE_EMAIL_MODE:'live'}).problem,'SITE_EMAIL_TO is not set');
  assert.equal(readSiteEmailConfig({SITE_EMAIL_MODE:'preview',SITE_EMAIL_TO:'a@example.test',SITE_EMAIL_CC:'not an address'}).problem,'SITE_EMAIL_CC has an invalid address');
  assert.equal(readSiteEmailConfig({SITE_EMAIL_MODE:'off'}).problem,undefined);
- assert.deepEqual(settings('preview','UBL, MBL').customers,['UBL','MBL']);
 });
 test('Thread identities never merge programme orders, and replies carry the real reference',()=>{
  assert.notEqual(ipoIdentity('CHP-163','165/250')!.key,ipoIdentity('CHP-163','166/250')!.key);
@@ -150,7 +149,7 @@ test('Live: one email with every document once complete, then one corrected repl
  }finally{await db.close();}
 });
 
-test('Waiting, held and not-switched-on sites send nothing',async()=>{
+test('Waiting and held sites send nothing',async()=>{
  const db=await testDatabase();try{
   const actor=await owner(db.pool),sent:Message[]=[];
   const delivery:EmailDelivery={configured:true,send:async m=>{sent.push(m);return 'h';},getMessageId:async()=>'<h@example.test>'};
@@ -161,12 +160,9 @@ test('Waiting, held and not-switched-on sites send nothing',async()=>{
   // Cancelled site.
   const cancelled=await deliveredSite(db.pool,actor,await issuedIpo(db.pool,actor));
   await version(db.pool,actor,cancelled.site,{...cancelled.base,cancelled:{reason:'Customer cancelled'}});
-  // Another customer while only UBL is switched on.
-  const other=await deliveredSite(db.pool,actor,await issuedIpo(db.pool,actor));
-  await installed(db.pool,actor,other.site,other.base);
-  await run(new SiteEmailWorker(db.pool,settings('live','UBL'),ipoPdf),delivery,3);
+  await run(new SiteEmailWorker(db.pool,settings('live'),ipoPdf),delivery,3);
   const states=new Map((await db.pool.query('SELECT site_id,state FROM site_email_files')).rows.map(r=>[r.site_id,r.state]));
-  assert.equal(states.get(cancelled.site),'held');assert.equal(states.get(other.site),'not-switched-on');assert.equal(states.get(waiting.site),'not-switched-on');
+  assert.equal(states.get(cancelled.site),'held');assert.equal(states.get(waiting.site),'waiting');
   assert.equal(sent.length,0);
  }finally{await db.close();}
 });

@@ -117,8 +117,6 @@ export class SiteEmailWorker {
   const file=await collectSiteFile(c,siteId);
   const identity=file.identity?.key??null;
   if(file.hold)return this.save(c,siteId,'held',{identity,reason:file.hold});
-  const customers=this.config.customers.map(v=>v.toLowerCase());
-  if(customers.length&&!file.customers.some(v=>customers.includes(v.toLowerCase())))return this.save(c,siteId,'not-switched-on',{identity,reason:'Automatic email is not switched on for this customer yet.'});
   if(file.missing.length)return this.save(c,siteId,'waiting',{identity,missing:file.missing});
   const sent=new Set<string>(row.sent_documents??[]);
   let kind:'complete'|'corrected'='complete',documents:SiteDoc[]=file.documents;

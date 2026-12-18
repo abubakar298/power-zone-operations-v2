@@ -13,7 +13,7 @@ import {operationsEmailIdentity,type EmailIdentity} from './model.js';
  */
 export type SiteDocSource={kind:'operations';id:string;siteId:string}|{kind:'inventory';id:string}|{kind:'po';id:string}|{kind:'workflow-file';id:string}|{kind:'ipo';id:string};
 export type SiteDoc={label:string;source:SiteDocSource;savedAt:string};
-export type SiteFile={hold?:string;identity?:EmailIdentity;customers:string[];documents:SiteDoc[];missing:string[];site?:{name:string;customer:string}};
+export type SiteFile={hold?:string;identity?:EmailIdentity;documents:SiteDoc[];missing:string[];site?:{name:string;customer:string}};
 export const missingLabels={po:'Customer PO',poToFollow:'Customer PO (to follow)',ipo:'Internal Purchase Order (IPO)',do:'Signed Delivery Note (DO)',vso:'Signed VSO',ack:'Signed Acknowledgement',pictures:'Post-installation pictures'} as const;
 export const docKey=(d:{source:SiteDocSource})=>d.source.kind+':'+d.source.id;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,7 +86,7 @@ async function boardSite(c:Db,siteId:string){
 
 export async function collectSiteFile(c:Db,siteId:string):Promise<SiteFile>{
  const board=await boardSite(c,siteId);
- const empty={customers:[] as string[],documents:[] as SiteDoc[],missing:[] as string[]};
+ const empty={documents:[] as SiteDoc[],missing:[] as string[]};
  if(!board)return {...empty,hold:'This site was not found.'};
  const site={...board.snapshot,id:siteId},info={name:String(site.name??''),customer:String(site.customer??'')};
  if(site.superseded||site.cancelled||site.transferred||isArchivedLegacySolar(site))return {...empty,site:info,hold:'This site is cancelled, moved or archived, so no email is sent.'};
@@ -94,10 +94,9 @@ export async function collectSiteFile(c:Db,siteId:string):Promise<SiteFile>{
  if(!identity)return {...empty,site:info,hold:'The site\'s IPO number is unclear, so the email cannot be matched to its thread.'};
  const documents:SiteDoc[]=[],missing:string[]=[];
  const ipo=await siteIpo(c,siteId,site);
- const customers=[info.customer,ipo?.latest.snapshot.customer?.name,ipo?.latest.snapshot.customer?.shortCode].filter((v):v is string=>typeof v==='string'&&!!v.trim());
  if(!ipo){missing.push(missingLabels.po,missingLabels.ipo);}
  else{
-  if(ipo.latest.snapshot.historicalImport)return {...empty,customers,site:info,identity,hold:'This site\'s IPO was imported from the old register, so the portal has no IPO PDF to attach.'};
+  if(ipo.latest.snapshot.historicalImport)return {...empty,site:info,identity,hold:'This site\'s IPO was imported from the old register, so the portal has no IPO PDF to attach.'};
   const po=await customerPo(c,ipo.original);
   if(po==='to-follow')missing.push(missingLabels.poToFollow);else if(po)documents.push(po);else missing.push(missingLabels.po);
   documents.push({label:missingLabels.ipo,source:{kind:'ipo',id:ipo.latest.id},savedAt:new Date(ipo.latest.created_at).toISOString()});
@@ -119,5 +118,5 @@ export async function collectSiteFile(c:Db,siteId:string):Promise<SiteFile>{
   if(!add(unique(evidence.pictures),'Post-installation picture',true))missing.push(missingLabels.pictures);
  }
  const seen=new Set<string>();
- return {identity,customers,site:info,documents:documents.filter(d=>!seen.has(docKey(d))&&!!seen.add(docKey(d))),missing};
+ return {identity,site:info,documents:documents.filter(d=>!seen.has(docKey(d))&&!!seen.add(docKey(d))),missing};
 }
