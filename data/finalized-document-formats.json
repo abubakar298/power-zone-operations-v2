@@ -1,11 +1,11 @@
 {
-  "version": 9,
-  "fingerprint": "c038c34a83687fc1ab2bde8bc8deb23aae82512e1bb409331dc79ce3a759fa90",
+  "version": 10,
+  "fingerprint": "28ad2f103bc678f99c4827aded351b3044faeb3281163627e7c7d0f590239be5",
   "files": {
     "server/commercial/report.ts": "b004d7e29d77d12da5e0ad62d96ddb6f0a8fef573924793521e13c21bf5e56db",
     "server/commercial/quotation-rows.ts": "ce0aeccd27e5775f37bdb398ff7c740d98c85ac7b2a7064b1fc6317bb527aeee",
     "server/commercial/cni-report.ts": "ce80170e8783e30bb8e5b8f4b3b8c78df2552dc11278b12c742f96ee78a31942",
-    "server/commercial/cni-approved-report.ts": "4b8bdd59587ec58fcb6ed50bd13d4b8d65850d2937734b5cb0e9551a736926ec",
+    "server/commercial/cni-approved-report.ts": "1a7948c1d2f44606f8e0cc6c7a5619ab9b9b6bdda35349866cafe42f2502b826",
     "server/commercial/cni-assets.ts": "97dd4bbacc17164f3650046489ae5959c26fe21c951054ee37d4c4c5888fae96",
     "server/orders/report.ts": "bb840a5b7be07f1d1795829d582d8e8d90f9deadd1742158a2209ae32b4dbb01",
     "server/orders/peachtree-report.ts": "5dde4e24e9df9a9fed78fcfc4febcf26d66057048ac13619021e311ec432c04a",
@@ -17,8 +17,9 @@
     "server/operations/report.ts": "b3be8c94b286970314a71afcda0b1b4c70d657c33f0bd300058394db3b8b8898",
     "server/reports/branding.ts": "15dc0b5aa21f55a893ca90abee7402d42dfa3f8a07e16e908cd3c24e53a7840a",
     "server/reports/brand-assets.ts": "942554f9f269c7dfea745e6a835c5f24a2402f54287323b54fb452ce4f60c7e0",
-    "server/commercial/cni-offer-table.ts": "c03f56003f87f9d8e4a5c44f5e2366dc5c073a7f990ffcb5748073032d241de0"
+    "server/commercial/cni-offer-table.ts": "c03f56003f87f9d8e4a5c44f5e2366dc5c073a7f990ffcb5748073032d241de0",
+    "server/commercial/cni-offer-consolidated.ts": "b2720d55f96657c25ca86ce8f5438447d26e3522280c42dd10dbec0d589788ef"
   },
-  "previousVersionManifest": "data/finalized-document-formats-v8.json",
-  "change": "Correction requested by the user on 17 December 2026 (urgent, follow-up to the v8 change approved by Abu Bakar): the C&I BESS (CNI-4) commercial-offer table prints the cabinet as one row with the detail line \"125 kW PCS / 261 kWh\" under its name, under both No Breakup and Full Breakup; the cabinet parts are no longer repeated there because the technical page already lists them. The previous format manifest remains archived as v8."
+  "previousVersionManifest": "data/finalized-document-formats-v9.json",
+  "change": "Requested by the user on 21 December 2026 and approved by Abu Bakar: new C&I BESS (CNI-4) proposals print the commercial offer as \"A clear, consolidated offer.\" - a cabinet block (price, special discount and final price per cabinet, quantity, cabinet subtotal), an OFFER BREAKDOWN table only when the proposal has additional items, then TOTAL OFFER VALUE (server/commercial/cni-offer-consolidated.ts). Only snapshots saved with offerLayout CONSOLIDATED-1 use it; earlier proposals keep the v9 table. The previous format manifest remains archived as v9."
 }

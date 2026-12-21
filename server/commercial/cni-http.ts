@@ -21,6 +21,7 @@ import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
 import { priceCni, cniPolicy, savedCniPrice, cniBreakups } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
+import { CNI_CONSOLIDATED_OFFER } from "./cni-offer-consolidated.js";
 import { cniAdditionalSchema, priceCniAdditional } from "./cni-additional.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
 const schema = z
@@ -154,6 +155,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
       preparedBy: actor.display_name,
       issuedDate: new Date().toISOString(),
       pdfTemplate: "PHOTON-APPROVED-1",
+      offerLayout: CNI_CONSOLIDATED_OFFER,
     };
     res
       .type("application/pdf")
@@ -277,6 +279,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         preparedBy: actor.display_name,
         issuedDate: new Date().toISOString(),
         pdfTemplate: "PHOTON-APPROVED-1",
+        offerLayout: CNI_CONSOLIDATED_OFFER,
       };
       await client.query(
         "INSERT INTO cni_proposal_versions(id,proposal_id,version,number,snapshot,internal_cost_snapshot,created_by,request_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
