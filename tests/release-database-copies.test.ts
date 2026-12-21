@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { testDatabase } from "./database.js";
 import type { ObjectStore } from "../server/documents/r2-store.js";
 import { copyPending } from "../server/documents/object-copies.js";
-import { releaseSummary, releaseVerified } from "../server/documents/release-copies.js";
+import { diskRoom, releaseSummary, releaseVerified } from "../server/documents/release-copies.js";
 import { useDocumentStore } from "../server/documents/stored-content.js";
 import { OrdersRepository } from "../server/orders/repository.js";
 
@@ -72,6 +72,32 @@ test("step 4: a database copy is emptied only after its R2 copy is checked, and 
     // Running again changes nothing more for files already emptied.
     const again = await releaseVerified(db.pool, store, { limit: 100, tables: ["customer_po_documents"] });
     assert.equal(again.released, 0);
+
+    // The disk reading works on a real database (sizes are numbers, logbook state is known).
+    const room = await diskRoom(db.pool);
+    assert.ok(room.database > 0);
+    assert.ok(room.wal >= 0);
+    assert.equal(typeof room.archiveFailing, "boolean");
+
+    // The safety check runs before every file: once it reports a problem the run stops there.
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const [n, id] of ids.entries()) {
+      const bytes = Buffer.from(`%PDF-1.7 guarded ${n}`);
+      await db.pool.query("INSERT INTO customer_po_documents(id,owner_id,filename,mime,sha256,content) VALUES($1,$2,'G.pdf','application/pdf',$3,$4)", [id, user, sha(bytes), bytes]);
+    }
+    await copyPending(db.pool, store, { limit: 1000 });
+    // (The file with the wrong record above is tried again and fails; it does not count.)
+    let emptied = 0;
+    const guarded = await releaseVerified(db.pool, store, {
+      limit: 100,
+      tables: ["customer_po_documents"],
+      log: (line) => void (line.event === "document_storage.released" && emptied++),
+      guard: async () => (emptied ? "Not enough free disk" : undefined),
+    });
+    assert.equal(guarded.released, 1);
+    assert.equal(guarded.stopped, "Not enough free disk");
+    const left = (await db.pool.query("SELECT count(*)::int AS n FROM customer_po_documents WHERE id = ANY($1::uuid[]) AND content IS NOT NULL", [ids])).rows[0].n;
+    assert.equal(left, 2);
   } finally {
     useDocumentStore(undefined);
     await db.close();
