@@ -53,6 +53,18 @@ test('undo delivery is refused with no delivery, after QC, for an Inventory DO d
  assert.throws(()=>undoDelivery(moved,{name:'M',reason:'x'},now),/already been moved \(Received at Karachi office\)/);
 });
 
+test('undo delivery: a location change only to "Location not recorded" or "At site" is not a move (user, 21 Dec 2026)',()=>{
+ const done=deliver(awaiting(),'2026-07-25');
+ const step=(location:string)=>({location,date:'2026-08-01',tracking:'',carrier:''});
+ const unknown={...done,documents:done.documents!.map(d=>({...d,location:'Location not recorded' as const,history:[step('Location not recorded')]}))};
+ assert.equal(undoDelivery(unknown,{name:'M',reason:'Other site documents attached'},now).stage,'awaiting');
+ const backAtSite={...done,documents:done.documents!.map(d=>({...d,history:[step('At site')]}))};
+ assert.equal(undoDelivery(backAtSite,{name:'M',reason:'x'},now).stage,'awaiting');
+ // Papers that once went to an office stay blocked, even if their location now reads "At site".
+ const returned={...done,documents:done.documents!.map(d=>({...d,history:[step('TCS to Karachi office'),step('At site')]}))};
+ assert.throws(()=>undoDelivery(returned,{name:'M',reason:'x'},now),/already been moved/);
+});
+
 test('undo delivery through the site screen: Moaz or Management only, reason required, refused once Accounts invoiced',async()=>{
  const db=await testDatabase();try{
   const users:Record<string,string>={};
