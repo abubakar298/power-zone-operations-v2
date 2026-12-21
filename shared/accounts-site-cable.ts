@@ -24,6 +24,11 @@ export const branchName=(value:unknown)=>String(value??'').split(',')[0].toLower
 const invoiceNo=(value:unknown)=>String(value??'').trim().match(/^(\d{2}-\d{4,})(?!\d)/)?.[1]??null;
 const isMain=(row:Row)=>['ups','solar'].includes(invoiceCategory(row));
 const isCable=(row:Row)=>invoiceCategory(row)==='extra-cable';
+/** Historical UBL extra-cable invoices that match no UPS or Solar site in the portal (Bank on Wheels 2 and 3, no IPO;
+ * Landi No.2 Industrial area, CHP-247). Accounts (Salaas), with the owner's approval (21 Dec 2026): count them under
+ * UPS + Extra Cable. A fixed list: add an invoice only on the owner's approval. */
+const historicalUpsCableInvoices=new Set(['27-10071','27-10181','27-10182']);
+const isHistoricalUpsCable=(row:Row)=>isCable(row)&&row.customer==='United Bank Limited'&&historicalUpsCableInvoices.has(invoiceNo(row.invoice)??'');
 
 /** The sites an extra-cable invoice names: its own list when the register gives one, else its IPO and site text. */
 function cableSitesOf(row:Row):{site:string;ipo:string}[]{
@@ -98,11 +103,13 @@ export function withSiteCable(rows:Row[],category:SiteCableCategory,universe:Row
  const main=siteCableMain(category),{siteOf,cableLinks}=siteLinks([...universe,...rows]);
  const mainSites=new Set([...universe,...rows].filter(r=>invoiceCategory(r)===main).map(siteOf));
  const cables=rows.filter(isCable),links=new Map(cables.map(r=>[r,[...cableLinks(r)]] as const));
- const unmatched=cables.filter(r=>!links.get(r)!.length);
+ // The historical UPS list above is listed and counted in its own place under UPS, and never reported as unmatched.
+ const unmatched=cables.filter(r=>!links.get(r)!.length&&!isHistoricalUpsCable(r));
  const lastListed=new Map<string,Row>();
  for(const r of rows)if(invoiceCategory(r)===main)lastListed.set(siteOf(r),r);
  const after=new Map<Row,Row[]>(),inPlace=new Set<Row>();
  for(const r of cables){
+  if(!links.get(r)!.length&&isHistoricalUpsCable(r)){if(main==='ups')inPlace.add(r);continue;}
   const keys=links.get(r)!.filter(k=>mainSites.has(k));if(!keys.length)continue;
   const anchor=keys.map(k=>lastListed.get(k)).find(Boolean);
   if(anchor)after.set(anchor,[...(after.get(anchor)??[]),r]);else inPlace.add(r);
