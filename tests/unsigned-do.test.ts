@@ -65,7 +65,7 @@ test('unsigned DO edits retain number and audit, deletion releases prepared quan
   assert.notEqual(replacement.id,result.id);assert.equal((await plans.issued(f.reviewer,saved.id)).dispatches.length,1);
   const replacementRecord=await stock.dispatch(f.reviewer,replacement.id);
   const revise={...edit,revision:1,requestKey:randomUUID(),lines:replacementRecord.snapshot.lines.map((r:any)=>({key:r.key,itemId:r.itemId,unit:r.unit,out:r.out}))};
-  await assert.rejects(repo.change(f.reviewer,replacement.id,{...revise,requestKey:randomUUID(),lines:[...revise.lines,{key:newKey,itemId:fixedId,unit:'Nos',out:'1'}]}),/saved material preparation/);
+  await assert.rejects(repo.change(f.reviewer,replacement.id,{...revise,requestKey:randomUUID(),lines:[...revise.lines,{key:newKey,itemId:fixedId,unit:'Nos',out:'1'}]}),/already on this DO/);
   revise.lines.push({key:newKey,itemId:'CH-VPD-63A/2P',unit:'piece',out:'1'});
   await repo.change(f.reviewer,replacement.id,revise);
   const amended=await stock.dispatch(f.reviewer,replacement.id);assert.equal(amended.snapshot.lines.length,3,'Added physical rows are retained on same DO.');const preparedModules=await plans.detail(f.reviewer,saved.id);assert.equal(amended.snapshot.lines.find((r:any)=>r.itemId==='CH-VPD-63A/2P').key,preparedModules.fixed.snapshot.lines.find((r:any)=>r.itemId==='CH-VPD-63A/2P').key,'Missing prepared item keeps its original key for later returns.');
