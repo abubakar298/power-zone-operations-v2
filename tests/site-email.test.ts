@@ -27,6 +27,12 @@ test('Settings come from the environment, never code; a wrong setting stops the 
 test('Thread identities never merge programme orders, and replies carry the real reference',()=>{
  assert.notEqual(ipoIdentity('CHP-163','165/250')!.key,ipoIdentity('CHP-163','166/250')!.key);
  assert.equal(operationsEmailIdentity({id:'received-UBL:UPS:165/250',ipo:'CHP-163'})!.key,'CHP-163|165/250');
+ // CHP-163 runs past its 250 target on purpose (Abu Bakar): those orders keep their own thread.
+ assert.equal(operationsEmailIdentity({id:'live-ipo:x',ipo:'CHP-163 · 275/250',orderNumber:null})!.key,'CHP-163|275/250');
+ assert.notEqual(ipoIdentity('CHP-163','283/250')!.key,ipoIdentity('CHP-163','275/250')!.key);
+ // Everywhere else an order above its target, and order 0, is still treated as a typing mistake.
+ assert.equal(ipoIdentity('CHP-338','61/60'),null);
+ assert.equal(ipoIdentity('CHP-163','0/250'),null);
  assert.deepEqual(replyHeaders({last_message_id:'<a@example.test>',reference_ids:['<root@example.test>']}),{'In-Reply-To':'<a@example.test>',References:'<root@example.test> <a@example.test>'});
  assert.equal(replyHeaders({last_message_id:'not-an-id'}),undefined);
 });

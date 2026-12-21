@@ -8,6 +8,7 @@ import type { CniSnapshot } from "./cni-report.js";
 import { cniExtras, cniTotals } from "./cni-additional.js";
 import { isGrossUpPolicy } from "./cni-policy.js";
 import { drawCniOfferTable } from "./cni-offer-table.js";
+import { drawCniConsolidatedOffer, CNI_CONSOLIDATED_OFFER } from "./cni-offer-consolidated.js";
 
 // Coordinates and typography reproduce the owner-approved Photon design preview.
 // The selected template is stored on each immutable quotation snapshot.
@@ -79,7 +80,9 @@ export function buildApprovedCniPdf(s:CniSnapshot,reference:string,draft:boolean
  y=H-230;
  // CNI-4 (17 Dec 2026, Abu Bakar approved): the offer page is a BOQ-style table; older proposals keep the page below.
  if(!isGrossUpPolicy(s.pricing.policyVersion)){
-  commercialPage=drawCniOfferTable(p,s,{top:230,money,colours:{blue,ink,light,red},continuePage:()=>decorate(p.getNumberOfPages(),"03 / Commercial offer continued","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.")});
+  // Consolidated offer (user, 21 Dec 2026, Abu Bakar approved): only proposals saved with offerLayout CONSOLIDATED-1.
+  const offer={top:230,money,colours:{blue,ink,light,red},continuePage:()=>decorate(p.getNumberOfPages(),"03 / Commercial offer continued","A clear, consolidated offer.","One consolidated commercial offer. No component pricing.")};
+  commercialPage=(s as {offerLayout?:string}).offerLayout===CNI_CONSOLIDATED_OFFER?drawCniConsolidatedOffer(p,s,offer):drawCniOfferTable(p,s,offer);
  }else{
  p.setFont("helvetica","bold");p.setFontSize(12);
  const descriptionLines=p.splitTextToSize(s.commercialItem?.description || "CPS ES-125kW/261kWh",350) as string[];

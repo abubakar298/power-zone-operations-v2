@@ -11,6 +11,7 @@ import type {WorkflowSite} from './workflow.js';
  * earlier partial delivery). Every earlier version and every uploaded file stay as history.
  */
 const deliveryDocument=(site:WorkflowSite,number:number)=>`${site.id}:delivery-document:${number}`;
+const notMoved=new Set<string>(['At site','Location not recorded']);
 const deliveryEvent=(site:WorkflowSite,number:number)=>`${site.id}:delivery:${number}`;
 
 export function undoDelivery(site:WorkflowSite,input:{name:string;reason:string},now:string):WorkflowSite{
@@ -20,7 +21,9 @@ export function undoDelivery(site:WorkflowSite,input:{name:string;reason:string}
  if(latest.dispatchId)throw new HttpError(409,'This delivery is linked to a DO from Inventory, whose signed copy moves warehouse stock. Ask Management to review.');
  const number=deliveries.length,documentId=latest.documentId??deliveryDocument(site,number);
  const document=site.documents?.find(d=>d.id===documentId);
- if(document&&(document.location!=='At site'||document.history?.length))throw new HttpError(409,`The delivery documents have already been moved (${document.location}), so the delivery cannot be undone here. Ask Management to review.`);
+ // Moved = the papers ever went somewhere real (driver, TCS, an office, Accounts). A saved change to "At site" or
+ // "Location not recorded" only is not a move (user, 21 Dec 2026: I8 Blue Area was blocked by one such change).
+ if(document&&[document.location,...(document.history??[]).map(h=>String(h.location??''))].some(l=>!notMoved.has(l)))throw new HttpError(409,`The delivery documents have already been moved (${document.location}), so the delivery cannot be undone here. Ask Management to review.`);
  const remaining=deliveries.slice(0,-1),previous=remaining.at(-1);
  const {dispatchId:_dispatch,deliveryDate:_date,signedDo:_signed,materialPhoto:_photo,partial:_partial,deliveryRecordedAt:_recorded,...rest}=site;
  // An earlier partial delivery stays: the site is again waiting for the remaining material.

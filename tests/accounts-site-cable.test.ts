@@ -126,3 +126,16 @@ test('Billing-recorded invoices: Operations project type decides UPS/Solar, same
  assert.deepEqual(ids(withoutSiteCable(rows,'ups-only')),['1','submission:01']);
  assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups+cable'},1)),['1','submission:01','submission:04','submission:c']);
 });
+
+test('historical UBL cable invoices with no site (owner, 21 Dec 2026) count under UPS + Extra Cable only',()=>{
+ const own=(id:string,invoice:string,ipo:string,customer=UBL)=>({...cable(id,ipo,'2000.00',customer),invoice});
+ const rows=[ups('1','CHP-1'),own('a','27-10182',''),own('b','27-10181',''),own('c','27-10071','CHP-247'),own('m','27-10071','CHP-247',MBL),cable('7','CHP-700'),solar('4','CHP-4')];
+ const upsView=withSiteCable(rows,'ups+cable');
+ assert.deepEqual(ids(upsView.rows),['1','cable:a','cable:b','cable:c']);
+ assert.deepEqual(ids(upsView.unmatched),['cable:m','cable:7']);
+ assert.equal(invoiceFieldTotal(upsView.rows,'amount').total.toFixed(2),'6100.00');
+ const solarView=withSiteCable(rows,'solar+cable');
+ assert.deepEqual(ids(solarView.rows),['4']);
+ assert.deepEqual(ids(solarView.unmatched),['cable:m','cable:7']);
+ assert.deepEqual(ids(recoveryFilteredRows(rows,{category:'ups+cable'},1)),['1','cable:a','cable:b','cable:c']);
+});
