@@ -10,6 +10,7 @@ import { DocumentPreview } from "../components/DocumentPreview.js";
 import { departmentFetch } from "../department-view.js";
 import { CniFinancialReview } from "../components/CniFinancialReview.js";
 import { NewCustomer } from "../components/NewCustomer.js";
+import { AdditionalItemIdField, AdditionalItemIdList, catalogueFill, useCatalogueEntries } from "../components/AdditionalItemIdField.js";
 import {
   confirmLeaveWorkspace,
   useUnsavedChanges,
@@ -54,6 +55,7 @@ export function CniProposals({
   const [masters, setMasters] = useState(initialMasters),
     [addingCustomer, setAddingCustomer] = useState(false),
     [dirty, setDirty] = useState(false);
+  const catalogue = useCatalogueEntries(masters);
   useUnsavedChanges(dirty);
   const [rows, setRows] = useState<any[]>([]),
     [detail, setDetail] = useState<any>(),
@@ -443,11 +445,7 @@ export function CniProposals({
           </fieldset>
           <fieldset disabled={busy}>
             <legend>Additional scope — added on top of the cabinet price</legend>
-            <datalist id="cni-additional-item-ids">
-              {(masters?.catalogue ?? []).map((i: any) => (
-                <option key={i.item_id} value={i.item_id}>{i.payload.commercialDescription}</option>
-              ))}
-            </datalist>
+            <AdditionalItemIdList id="cni-additional-item-ids" catalogue={catalogue} />
             {!extras.length && <p className="cni-note">No additional items. Use "Add additional item" to add one or more.</p>}
             {extras.map((extra, index) => (
               <div key={index} className="cni-extra-item">
@@ -458,29 +456,15 @@ export function CniProposals({
                   </button>
                 </div>
                 <div className="survey-grid">
-                  <label>
-                    Additional item Item ID
-                    <input
-                      aria-label={`Additional item ${index + 1} Item ID`}
-                      list="cni-additional-item-ids"
-                      maxLength={100}
-                      placeholder="Existing or new Item ID"
-                      value={extra.itemId ?? ""}
-                      onChange={(e) => {
-                        // An Item ID from the Items database fills the form; changes apply to this proposal only.
-                        const itemId = e.target.value;
-                        const stock = (masters?.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
-                        changeExtra(index, { itemId, ...(stock ? { description: stock.payload.commercialDescription || extra.description, specification: stock.payload.technicalDescription || "", unit: (stock.payload.unit || extra.unit).slice(0, 20) } : {}) });
-                      }}
-                    />
-                    <small>
-                      {!extra.itemId?.trim()
-                        ? "Optional. Pick an Item ID from the Items database or type a new one."
-                        : (masters?.catalogue ?? []).some((i: any) => i.item_id === extra.itemId!.trim())
-                          ? "Found in the Items database. Changes here apply to this proposal only."
-                          : "Not in the Items database: kept in this proposal only."}
-                    </small>
-                  </label>
+                  <AdditionalItemIdField
+                    listId="cni-additional-item-ids"
+                    catalogue={catalogue}
+                    value={extra.itemId}
+                    ariaLabel={`Additional item ${index + 1} Item ID`}
+                    scope="this proposal"
+                    // An Item ID from the Items database fills the form; changes apply to this proposal only.
+                    onChange={(itemId, stock) => changeExtra(index, { itemId, ...catalogueFill(stock, extra) })}
+                  />
                   <label>
                     Additional item description
                     <input

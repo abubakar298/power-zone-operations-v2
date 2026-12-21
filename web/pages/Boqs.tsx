@@ -27,6 +27,7 @@ import {
 } from "../components/ApprovalInstructions.js";
 import { BoqCosting } from "./BoqCosting.js";
 import { NewCustomer } from "../components/NewCustomer.js";
+import { AdditionalItemIdField, AdditionalItemIdList, catalogueFill, type CatalogueEntry } from "../components/AdditionalItemIdField.js";
 import { canWriteMaster } from "../../server/masters/permissions.js";
 const brandFields = {
   solar: "Solar Panel",
@@ -785,6 +786,8 @@ export function Boqs({
       "Recognised values applied. Check every field against the source before saving.",
     );
   }
+  // Boqs loads /masters itself, so the Items database is always here (see AdditionalItemIdField).
+  const catalogue: CatalogueEntry[] = masters?.catalogue ?? [];
   if (!masters)
     return <p role="status">{error || "Loading project references…"}</p>;
   if (boqFamily === "ci-bess")
@@ -1613,13 +1616,7 @@ export function Boqs({
                   <legend>
                     Additional scope — included in BOQ costing and approval
                   </legend>
-                  <datalist id="additional-item-ids">
-                    {(masters.catalogue ?? []).map((i: any) => (
-                      <option key={i.item_id} value={i.item_id}>
-                        {i.payload.commercialDescription}
-                      </option>
-                    ))}
-                  </datalist>
+                  <AdditionalItemIdList id="additional-item-ids" catalogue={catalogue} />
                   {!additionalItems.length && (
                     <p className="cni-note">
                       No additional items. Use "Add additional item" to add one or more.
@@ -1644,42 +1641,22 @@ export function Boqs({
                         </button>
                       </div>
                       <div className="survey-grid">
-                        <label>
-                          Additional item Item ID
-                          <input
-                            aria-label={`Additional item ${index + 1}: Additional item Item ID`}
-                            list="additional-item-ids"
-                            value={additionalItem.itemId ?? ""}
-                            maxLength={100}
-                            placeholder="Existing or new Item ID"
-                            onChange={(e) => {
-                              const itemId = e.target.value;
-                              // An Item ID from the Items database fills the form. Every field stays editable
-                              // and changes apply to this BOQ only; the database is never changed here.
-                              const stock = (masters.catalogue ?? []).find((i: any) => i.item_id === itemId.trim());
-                              changeAdditionalItem(index, {
-                                itemId,
-                                ...(stock
-                                  ? {
-                                      description: stock.payload.commercialDescription || additionalItem.description,
-                                      specification: stock.payload.technicalDescription || "",
-                                      unit: (stock.payload.unit || additionalItem.unit).slice(0, 20),
-                                    }
-                                  : {}),
-                              });
-                              setPreview(undefined);
-                            }}
-                          />
-                          <small>
-                            {!additionalItem.itemId?.trim()
-                              ? "Optional. Pick an Item ID from the Items database or type a new one."
-                              : (masters.catalogue ?? []).some((i: any) => i.item_id === additionalItem.itemId.trim())
-                                ? "Found in the Items database. Changes here apply to this BOQ only."
-                                : boqFamily === "direct-product"
-                                  ? "Not in the Items database: kept in this BOQ only. Before Confirm Sale, add it to the Items database and get its rate approved by Management."
-                                  : "Not in the Items database: kept in this BOQ only."}
-                          </small>
-                        </label>
+                        <AdditionalItemIdField
+                          listId="additional-item-ids"
+                          catalogue={catalogue}
+                          value={additionalItem.itemId}
+                          ariaLabel={`Additional item ${index + 1}: Additional item Item ID`}
+                          scope="this BOQ"
+                          notFoundHint={boqFamily === "direct-product"
+                            ? "Not in the Items database: kept in this BOQ only. Before Confirm Sale, add it to the Items database and get its rate approved by Management."
+                            : undefined}
+                          onChange={(itemId, stock) => {
+                            // An Item ID from the Items database fills the form. Every field stays editable
+                            // and changes apply to this BOQ only; the database is never changed here.
+                            changeAdditionalItem(index, { itemId, ...catalogueFill(stock, additionalItem) });
+                            setPreview(undefined);
+                          }}
+                        />
                         {[
                           ["description", "Additional item description"],
                           [
