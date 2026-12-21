@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { testDatabase } from "./database.js";
 import type { ObjectStore } from "../server/documents/r2-store.js";
 import { copyPending } from "../server/documents/object-copies.js";
-import { diskRoom, releaseSummary, releaseVerified } from "../server/documents/release-copies.js";
+import { diskRoom, releaseSources, releaseSummary, releaseVerified } from "../server/documents/release-copies.js";
 import { useDocumentStore } from "../server/documents/stored-content.js";
 import { OrdersRepository } from "../server/orders/repository.js";
 
@@ -21,6 +21,39 @@ class FakeStore implements ObjectStore {
 }
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const immutable = /immutable/;
+
+test("no table the command empties still has a lock that refuses every change", async () => {
+  // 21 Dec 2026: migration 328 missed project_workflow_files (its lock is made in a loop in
+  // migration 059), so the database refused every file of that table.
+  const db = await testDatabase();
+  try {
+    const locked = (
+      await db.pool.query(
+        `SELECT DISTINCT c.relname FROM pg_trigger t
+           JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid
+          WHERE NOT t.tgisinternal AND p.proname='prevent_master_version_mutation'
+            AND (t.tgtype & 16) <> 0 AND c.relname = ANY($1::text[])
+          ORDER BY 1`,
+        [releaseSources.map((s) => s.table)],
+      )
+    ).rows.map((r) => r.relname);
+    assert.deepEqual(locked, []);
+    // Project workflow files: deletes still refused, emptying goes through the checked function.
+    const triggers = (
+      await db.pool.query(
+        `SELECT p.proname, (t.tgtype & 8) <> 0 AS on_delete, (t.tgtype & 16) <> 0 AS on_update
+           FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid
+          WHERE NOT t.tgisinternal AND c.relname='project_workflow_files' ORDER BY 1`,
+      )
+    ).rows;
+    assert.deepEqual(triggers, [
+      { proname: "prevent_master_version_mutation", on_delete: true, on_update: false },
+      { proname: "release_verified_file_copy", on_delete: false, on_update: true },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
 
 test("step 4: a database copy is emptied only after its R2 copy is checked, and the lock refuses everything else", async () => {
   const db = await testDatabase();
@@ -96,8 +129,9 @@ test("step 4: a database copy is emptied only after its R2 copy is checked, and 
     });
     assert.equal(guarded.released, 1);
     assert.equal(guarded.stopped, "Not enough free disk");
-    const left = (await db.pool.query("SELECT count(*)::int AS n FROM customer_po_documents WHERE id = ANY($1::uuid[]) AND content IS NOT NULL", [ids])).rows[0].n;
-    assert.equal(left, 2);
+    // Late.pdf now has a copy too, so any one of these four may be the one emptied.
+    const left = (await db.pool.query("SELECT count(*)::int AS n FROM customer_po_documents WHERE id = ANY($1::uuid[]) AND content IS NOT NULL", [[...ids, notCopiedId]])).rows[0].n;
+    assert.equal(left, 3);
   } finally {
     useDocumentStore(undefined);
     await db.close();
