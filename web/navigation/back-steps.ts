@@ -38,7 +38,7 @@ export function installBackSteps(){
   replace({...(history.state??{}),...(data as object??{}),pzDepth:depth()},unused,url);shown();rememberPortal();notify();
  }) as History['replaceState'];
  // Registered first, so pages listening to popstate already see the address that was left.
- window.addEventListener('popstate',()=>{leftHref=shownHref;shown();notify();});
+ window.addEventListener('popstate',()=>{lastPush=0;leftHref=shownHref;shown();notify();});
  shown();
  // Arriving from another portal page by a full page change (for example Dashboard → Inventory)
  // still has a page to go back to. The browser hides the previous address, so this tab

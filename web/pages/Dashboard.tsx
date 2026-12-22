@@ -10,7 +10,6 @@ import {OperationsAreaSwitcher,type OperationsArea} from "../components/Operatio
 import {canViewDepartments,managementDepartment,managementDepartments,type ManagementDepartment} from "../workspaces/management-departments.js";
 import {savedDepartmentUser,saveDepartmentUser,clearDepartmentUser} from '../department-view.js';
 import {SidebarBuckets} from "../components/SidebarBuckets.js";
-import {workflowReferences} from "../workspaces/workflow-list-reuse.js";
 import {
   bucketLabel,
   coordinationBuckets as sharedCoordinationBuckets,
@@ -152,8 +151,7 @@ export function Dashboard({
   const [switchingDepartment,setSwitchingDepartment]=useState(false),[departmentError,setDepartmentError]=useState('');
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [directPoEnabled,setDirectPoEnabled]=useState(false);
-  useEffect(()=>{if(session.user.role==='Coordinator')void workflowReferences<any>(session.user.id).then(r=>setDirectPoEnabled(r.features?.directPoUps===true||r.features?.directPoAgreements===true)).catch(()=>setDirectPoEnabled(false));},[session.user.id]);
+  const [headingActions,setHeadingActions]=useState<HTMLElement|null>(null);
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
   const [departmentView,setDepartmentView]=useState<ManagementDepartment|undefined>(()=>managementDepartments.find(d=>d.role===departmentUser?.role)?.view);
   const [departmentPage, setDepartmentPage] = useState("Workspace");
@@ -350,7 +348,6 @@ export function Dashboard({
     if (task?.workflow_id)
       sessionStorage.setItem("pz:workflow-open", task.workflow_id);
     setView(next);
-    if(session.user.role==='Coordinator'&&(next==='boqs'||next==='newboq'))setDepartmentPage('Create Quotation');
     // A new Back step for each workspace opened.
     window.history.pushState(null, "", `/dashboard#workspace=${next}${departmentUser?'&viewAs='+departmentUser.role:department?'&viewAs=department':''}`);
     setMobileOpen(false);
@@ -1014,12 +1011,6 @@ export function Dashboard({
             <GlobalSearch session={session} onOpenSite={openSiteFromAnywhere}
               onOpenHeadsUp={(reference) => { setAdvanceToOpen(reference); setAdvanceOpenNonce((n) => n + 1); setOperationsIpoId(undefined); navigate("operations"); }} />
           )}
-          {session.user.role === "Coordinator" && <nav className="coordinator-shortcuts" aria-label="Atif shortcuts">
-            <Button variant="neutral" aria-current={view === "newboq" ? "page" : undefined} onClick={() => { if (navigate("newboq")) setRevisionDraftId(undefined); }}>Create Quotation</Button>
-            {directPoEnabled&&<Button variant="neutral" aria-current={view==='dashboard'&&departmentPage==='Direct PO'?'page':undefined} onClick={()=>{if(navigate('dashboard')){sessionStorage.setItem('pz:department-page','Direct PO');window.dispatchEvent(new CustomEvent('pz:department-page',{detail:'Direct PO'}));}}}>Direct PO</Button>}
-            <Button variant="neutral" aria-current={view === "dashboard" && departmentPage === "Customer & Site Search" ? "page" : undefined} onClick={() => { if (navigate("dashboard")) { sessionStorage.setItem("pz:department-page", "Customer & Site Search"); window.dispatchEvent(new CustomEvent("pz:department-page", {detail: "Customer & Site Search"})); } }}>Customer & Site Search</Button>
-            <Button variant="neutral" aria-current={view === "dashboard" && departmentPage === "Performance" ? "page" : undefined} onClick={() => { if (navigate("dashboard")) { sessionStorage.setItem("pz:department-page", "Performance"); window.dispatchEvent(new CustomEvent("pz:department-page", {detail: "Performance"})); } }}>My Performance</Button>
-          </nav>}
           <NotificationCenter
             session={session}
             onOpen={(task) => {
@@ -1248,6 +1239,7 @@ export function Dashboard({
                                             : view === "control-centre" ? "Decisions waiting for you, money and where every project stands." : view === "project-tracking" ? "View-only project stages, invoice status and payments." : view === "receivables" ? "View-only customer receivables and invoice ageing." : "Your identity and access to the Power Zone workspace."}
                   </p>
                 </div>
+                {isCoordinator&&view==="dashboard"&&<div className="page-heading-actions" ref={setHeadingActions}/>}
               </div>
               {["Coordinator", "Design"].includes(session.user.role) &&
                 view !== "dashboard" && (
@@ -1331,6 +1323,8 @@ export function Dashboard({
                   <div hidden={view !== "dashboard"}>
                     <Coordinator
                       session={session}
+                      headingActions={headingActions}
+                      onCreateQuotation={() => { if (navigate("newboq")) setRevisionDraftId(undefined); }}
                       onOpen={(task) => {
                         if (task.draft_id) setRevisionDraftId(task.draft_id);
                         else setRevisionDraftId(undefined);

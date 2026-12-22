@@ -21,7 +21,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
    View as and the account initials; name and role stay in the account menu's label. */
 @media (max-width:700px){
  .fixed-header-layout .topbar{flex-wrap:nowrap;gap:8px;padding:0 12px}
- .coordinator-layout .topbar,.operations-layout .topbar{flex-wrap:wrap;align-content:center}
+ .operations-layout .topbar{flex-wrap:wrap;align-content:center}
  .fixed-header-layout .topbar{justify-content:flex-start}
  .fixed-header-layout .pz-header-brand{margin-right:0;min-width:0}
  .fixed-header-layout .topbar .notification-anchor{margin-left:auto}

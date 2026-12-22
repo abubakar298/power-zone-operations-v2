@@ -828,15 +828,21 @@ export function LegacyCoordinator({
 export function Coordinator({
   session,
   onOpen,
+  headingActions,
+  onCreateQuotation,
 }: {
   session: Session;
   onOpen: (task: any) => void;
+  headingActions?: HTMLElement | null;
+  onCreateQuotation?: () => void;
 }) {
   return (
     <DepartmentWorkspace
       session={session}
       department="coordination"
       onOpen={onOpen}
+      headingActions={headingActions}
+      onCreateQuotation={onCreateQuotation}
     />
   );
 }

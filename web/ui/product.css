@@ -259,9 +259,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .coordinator-shortcuts .pz-button { padding:8px; }
 }
 @media(max-width:850px) {
- .workspace.coordinator-layout { --coordination-header-height:128px; }
  .fixed-header-layout .topbar { flex-wrap:wrap; align-content:center; gap:8px; }
- .coordinator-layout .coordinator-shortcuts { order:5; width:100%; justify-content:center; }
  .fixed-header-layout .topbar .account { width:auto; }
 }
 @media(max-width:700px) {
@@ -269,6 +267,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .fixed-header-layout > .sidebar:not(.sidebar-open) { padding:0; border:0; }
  .fixed-header-layout .topbar .mobile-nav-toggle { display:grid; }
  .coordinator-shortcuts .pz-button { white-space:normal; font-size:12px; padding:6px 8px; }
+}
+
+/* The page's own buttons, top right, in front of its heading. */
+.page-heading:has(>.page-heading-actions) { align-items:flex-start; }
+.page-heading-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; flex-shrink:0; padding-top:7px; }
+.page-heading-actions:empty { display:none; }
+@media(max-width:700px) {
+ .page-heading:has(>.page-heading-actions:not(:empty)) { flex-direction:column; }
+ .page-heading-actions { width:100%; padding-top:0; }
+ .page-heading-actions .pz-button { flex:1 1 140px; }
 }
 
 /* Net total remains bold on a plain surface in internal and PDF previews. */

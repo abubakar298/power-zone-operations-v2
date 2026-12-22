@@ -1,4 +1,5 @@
 import {BackStep} from '../components/BackStep.js';
+import {PageHeadingActions} from '../components/PageHeadingActions.js';
 import { CoordinationTechnicalSummary } from "./department-workspace/CoordinationTechnicalSummary.js";
 import { RecordEditor } from "./department-workspace/RecordEditor.js";
 import { SurveyDispatchPlan, DispatchViewer } from "./department-workspace/SurveyDispatch.js";
@@ -57,10 +58,14 @@ export function DepartmentWorkspace({
   session,
   department,
   onOpen,
+  headingActions,
+  onCreateQuotation,
 }: {
   session: Session;
   department: "design" | "coordination";
   onOpen?: (task: any) => void;
+  headingActions?: HTMLElement | null;
+  onCreateQuotation?: () => void;
 }) {
   const [refs, setRefs] = useState<any>(),
     [rows, setRows] = useState<any[]>([]),
@@ -102,6 +107,7 @@ export function DepartmentWorkspace({
   const titleAbove=page!=="Workspace"&&["Coordinator","Design"].includes(session.user.role);
   // An opened record is a Back step: Back returns to the list.
   useBackStep(!!detail,()=>{if(!confirmLeaveWorkspace())return;setDetail(undefined);setNotice("");});
+  useBackStep(!detail&&creating==="Create survey request",()=>{if(confirmLeaveWorkspace())setCreating(undefined);});
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("pz:department-active", { detail: page }),
@@ -607,26 +613,17 @@ export function DepartmentWorkspace({
             onOpen={onOpen}
           />
         )}
-      {department === "coordination" &&
-        page === coordinationBuckets[0] &&
-        !creating && (
-          <section className="pz-panel">
-            <h2>Create survey request</h2>
-            <p>
-              Send a new site request to Design. Search previously sent requests
-              below.
-            </p>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setSelectedSite(undefined);
-                setCreating("Create survey request");
-              }}
-            >
-              Create survey request
-            </Button>
-          </section>
-        )}
+      {department === "coordination" && !creating && (page === "Workspace" || page === coordinationBuckets[0]) && (
+        <PageHeadingActions slot={headingActions}>
+          {page === "Workspace" ? <>
+            {onCreateQuotation && <Button variant="secondary" onClick={onCreateQuotation}>Create Quotation</Button>}
+            {(refs?.features?.directPoUps === true || refs?.features?.directPoAgreements === true) && <Button variant="secondary" onClick={() => setPage(directPoPage)}>Direct PO</Button>}
+          </> : <Button variant="secondary" onClick={() => {
+            setSelectedSite(undefined);
+            setCreating("Create survey request");
+          }}>Create survey request</Button>}
+        </PageHeadingActions>
+      )}
       {manager && department === "coordination" && page === "Workspace" && (
         <FrameworkEditor
           {...{ session, refs }}

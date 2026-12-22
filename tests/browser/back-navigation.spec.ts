@@ -109,11 +109,18 @@ test('Management: Master data tabs, Operations board, Procurement and Inventory 
 test('Coordinator: sidebar pages, Master data tabs and UBL workflow filters are Back steps',async({page})=>{
  await actors(page.request);await login(page.request,'coordinator-release@example.test');
  await page.goto('/dashboard');await page.locator('.account-trigger').last().waitFor();await mark(page);
- const shortcuts=page.getByRole('navigation',{name:'Atif shortcuts'});
- await shortcuts.getByRole('button',{name:'Customer & Site Search',exact:true}).click();await expect(shortcuts.getByRole('button',{name:'Customer & Site Search',exact:true})).toHaveAttribute('aria-current','page');
- await shortcuts.getByRole('button',{name:'My Performance',exact:true}).click();await expect(shortcuts.getByRole('button',{name:'My Performance',exact:true})).toHaveAttribute('aria-current','page');
- await back(page);await expect(shortcuts.getByRole('button',{name:'Customer & Site Search',exact:true})).toHaveAttribute('aria-current','page');
- await back(page);await expect(shortcuts.getByRole('button',{name:'Customer & Site Search',exact:true})).not.toHaveAttribute('aria-current','page');
+ const main=page.getByRole('main'),title=(name:string)=>main.getByRole('heading',{level:1,name,exact:true}),action=(name:string)=>page.getByRole('button',{name,exact:true});
+ // The page's own buttons are in front of its heading; the top bar has none.
+ await expect(main.getByRole('button',{name:'Create Quotation',exact:true})).toBeVisible();await expect(action('Create Quotation')).toHaveCount(1);await expect(action('Direct PO')).toHaveCount(1);
+ await expect(action('Customer & Site Search')).toHaveCount(0);await expect(action('My Performance')).toHaveCount(0);
+ await action('Direct PO').click();await expect(title('Direct PO')).toBeVisible();await expect(action('Create Quotation')).toHaveCount(0);
+ await back(page);await expect(title('Workspace')).toBeVisible();
+ await action('Create Quotation').click();await expect(title('Create Quotation')).toBeVisible();await expect(action('Direct PO')).toHaveCount(0);
+ await back(page);await expect(title('Workspace')).toBeVisible();
+ await page.getByRole('button',{name:/^Survey Requests/}).last().click();await expect(title('Survey Requests')).toBeVisible();await expect(action('Create survey request')).toHaveCount(1);await action('Create survey request').click();
+ await expect(page.getByLabel('Workflow route',{exact:true})).toBeVisible();await expect(action('Direct PO')).toHaveCount(0);
+ await page.getByRole('button',{name:'Back to the previous page'}).click();await expect(action('Create survey request')).toBeVisible();
+ await back(page);await expect(title('Workspace')).toBeVisible();
  await notReloaded(page);
  // Master data tabs, including Item Descriptions.
  await page.goto('/dashboard#workspace=masters');await page.reload();await selectedTab(page,/^Customer Database/);await mark(page);
