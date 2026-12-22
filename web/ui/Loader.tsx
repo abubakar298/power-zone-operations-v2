@@ -1,5 +1,4 @@
 import type {ReactNode} from 'react';
-import './loader.css';
 /** The one "please wait" sign of the portal: three bouncing dots with the message under them.
  * `page`: nothing else is on the screen yet, so it sits in the middle of it. */
 export function Loader({children="Loading…",page=false}:{children?:ReactNode;page?:boolean}){
