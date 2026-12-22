@@ -1,4 +1,4 @@
-export const dispatchSiteRemovalLabel='Removed by Operations · reschedule for a later trip';
+export const dispatchSiteRemovalLabel='Removed by Operations · return the issued material';
 export const dispatchSiteCancelledLabel='Site cancelled by Operations · return the issued material';
 /** Text for one removal: a trip removal names its batch; a cancelled site has none. */
 export function dispatchSiteRemovalText(removal:{cancelled?:boolean;batchNumber?:string}){return removal.cancelled?dispatchSiteCancelledLabel:dispatchSiteRemovalLabel+' · '+(removal.batchNumber??'');}

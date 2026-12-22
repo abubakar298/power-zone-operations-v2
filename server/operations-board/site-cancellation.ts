@@ -11,7 +11,7 @@ export async function siteCancellationBlockers(c:PoolClient,id:string,site:Workf
  const batches=site.planningBatches.filter(b=>b.stops.some(stop=>stop.siteId===id)).map(b=>b.number??'a shared visit');
  if(batches.length)reasons.push(`it is planned in ${batches.join(', ')} (remove it there first with Batch planning → Edit batch)`);
  const dos=await siteIssuedDoNumbers(c,id,site);
- if(dos.length)reasons.push(`Inventory has issued ${dos.length===1?'DO':'DOs'} ${dos.join(', ')}`);
+ if(dos.length)reasons.push(`Inventory has issued ${dos.length===1?'DO':'DOs'} ${dos.join(', ')} (the Inventory head returns its material and deletes the DO first)`);
  const invoices=(await c.query(`SELECT 1 FROM accounts_invoice_entries WHERE source_kind='Operations' AND site_key=$1 UNION ALL SELECT 1 FROM accounts_invoice_submissions WHERE source_kind='Operations' AND site_key=$1 LIMIT 1`,[id])).rowCount;
  if(invoices)reasons.push('Accounts has recorded an invoice for it');
  return reasons;

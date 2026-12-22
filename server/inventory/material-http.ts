@@ -1,3 +1,4 @@
+import {returnedDoDeleteSchema} from './returned-do.js';
 import type {DispatchSiteRemoval} from './dispatch-site-removals.js';
 import {printDownloadDetails} from './print-download-name.js';
 import {savedSiteIssueSchema} from './site-material-issuance.js';
@@ -87,6 +88,7 @@ export function materialDraftHttp(repo:MaterialDraftRepository,requireSession:Re
   });
   r.get('/issued/:id/edit',async(req,res)=>res.json(await stock.unsignedDoDetail(req.authSession!.user.id,uuid(req.params.id))));
   r.post('/issued/:id/revise',async(req,res)=>res.json(await stock.unsignedDoChange(req.authSession!.user.id,uuid(req.params.id),req.body)));
+  r.post('/issued/:id/delete-returned',async(req,res)=>{const input=returnedDoDeleteSchema.safeParse(req.body);if(!input.success)throw new HttpError(422,'Enter the reason for deleting this returned DO.');res.json(await stock.deleteReturnedDo(req.authSession!.user.id,uuid(req.params.id),input.data));});
   r.get('/issued/:id',async(req,res)=>res.json(await stock.dispatch(req.authSession!.user.id,uuid(req.params.id))));
   r.get('/issued/:id/document.pdf',async(req,res)=>{
    const record=await stock.dispatch(req.authSession!.user.id,uuid(req.params.id)),model=issuedDispatchPrintModel(record);
