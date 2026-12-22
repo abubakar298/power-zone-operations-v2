@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {ZoomControls} from '../ui/ZoomControls.js';
 import {departmentFetch} from '../department-view.js';
 import { useEffect, useRef, useState } from "react";
@@ -110,7 +111,7 @@ export function DocumentPreview({
         {showDownload && <DocumentDownload url={url} title={title} data={data ?? loaded?.blob} downloadFilename={loaded?.filename ?? downloadFilename}/>}
       </div>
       <ZoomControls title={title} zoom={zoom} onZoom={setZoom}/>
-      {status && <p role="status">{status}</p>}
+      {status === "Loading document…" ? <Loader>{status}</Loader> : status && <p role="status">{status}</p>}
       {status && status !== "Loading document…" && (
         <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
           Retry preview

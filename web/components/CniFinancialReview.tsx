@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
 import { money } from "../numbers.js";
@@ -9,7 +10,7 @@ export function CniFinancialReview({id,versionId,session,pending,onChanged}:{id:
  useEffect(()=>{let live=true;setBaseline(undefined);setAmount("");setMarkup("");api<any>(`/cni/${id}/financial-review?versionId=${versionId}`).then(r=>{if(live)setBaseline(r);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[id,versionId]);
  useEffect(()=>{let live=true;setAmountResult(undefined);setAmountError("");if(!amount)return;const timer=setTimeout(()=>{api<any>(`/cni/${id}/financial-preview`,{csrf:session.csrfToken,body:{versionId,discount:amount}}).then(r=>{if(live)setAmountResult(r);}).catch(e=>{if(live)setAmountError(e.message);});},200);return()=>{live=false;clearTimeout(timer);};},[amount,id,versionId]);
  useEffect(()=>{let live=true;setMarkupResult(undefined);setMarkupError("");if(!markup)return;const timer=setTimeout(()=>{api<any>(`/cni/${id}/financial-preview`,{csrf:session.csrfToken,body:{versionId,targetMarkup:markup}}).then(r=>{if(live)setMarkupResult(r);}).catch(e=>{if(live)setMarkupError(e.message);});},200);return()=>{live=false;clearTimeout(timer);};},[markup,id,versionId]);
- if(!baseline)return <p role="status">{error||"Loading Management financial review…"}</p>;
+ if(!baseline)return error?<p role="status">{error}</p>:<Loader>Loading Management financial review…</Loader>;
  async function sendRevision(){
   if(!notes.trim()){setError("Enter adjustment instructions for Atif.");return;}
   const choices:Array<{key:"discount"|"margin";label:string;discount:string;payable:string}>=[];

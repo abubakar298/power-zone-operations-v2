@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Session } from "../api.js";
 import type {TeamAccessProfile} from "../../shared/team-access-profile.js";
@@ -125,7 +126,7 @@ export function Team({
         </p>
       )}
       {!data ? (
-        <p role="status">Loading accounts…</p>
+        <Loader>Loading accounts…</Loader>
       ) : (
         <>
           {!data.emailConfigured && (

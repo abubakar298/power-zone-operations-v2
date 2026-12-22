@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import {PagedTableBody,PagedResults} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -88,7 +89,7 @@ export function MiscSites({ session, mode }: { session: Session; mode: "buyer" |
           </div>
           <input className="sto-filter" aria-label="Filter sites" placeholder="Filter: site, code, customer, item…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
-        {!data ? <p className="ops-empty">Loading…</p> : sites.length === 0 ? <p className="ops-empty">{tab === "open" ? "No misc items waiting to be sent." : "No sites here."}</p> : (
+        {!data ? <Loader/> : sites.length === 0 ? <p className="ops-empty">{tab === "open" ? "No misc items waiting to be sent." : "No sites here."}</p> : (
           <PagedResults className="sto-receive" label="sites">
             {recentFirst(sites).map((s) => (
               <div key={s.recordId} className="sto-order">

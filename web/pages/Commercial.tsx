@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {Field} from '../ui/Field.js';
 import {QuotationFallback} from '../components/QuotationFallback.js';
@@ -1067,7 +1068,7 @@ export function Commercial({
             </fieldset>
           </form>
           <details className="pz-form-section"><summary>Discount Approval Evidence{input.discountApprovalEvidence?.length?` · ${input.discountApprovalEvidence.length} attached`:''}</summary><DiscountApprovalEvidence session={session} files={input.discountApprovalEvidence??[]} onChange={files=>update({discountApprovalEvidence:files})}/></details>
-          {!p&&<section className="detail-panel"><h3>Selling Prices Review</h3><p role="status">{input.boqRevisionId?'Loading selling prices…':'Select a BOQ to review selling prices.'}</p></section>}
+          {!p&&<section className="detail-panel"><h3>Selling Prices Review</h3>{input.boqRevisionId?<Loader>Loading selling prices…</Loader>:<p role="status">Select a BOQ to review selling prices.</p>}</section>}
           {p && (
             <section className="detail-panel">
               <h3>

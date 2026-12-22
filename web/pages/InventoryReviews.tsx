@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {WorkspaceAccountMenu} from '../components/WorkspaceAccountMenu.js';
@@ -49,7 +50,7 @@ export function InventoryReviews({session,onLogout,reviewScope,mode="closing"}:{
     <div className="ob-section-title"><p>{rows.length} items</p><div className="ob-actions"><Button disabled={page===0} onClick={()=>setPage(page-1)}>Previous</Button><span>Page {page+1} of {Math.max(1,Math.ceil(rows.length/10))}</span><Button disabled={(page+1)*10>=rows.length} onClick={()=>setPage(page+1)}>Next</Button></div></div><div className="pz-table-scroll">{reviewScope?<ClosingCorrectionTable rows={rows.slice(page*10,(page+1)*10)} busy={busy} onOpen={id=>void open(id)}/>:<div className="pz-scroll-x"><table className="ob-table"><thead><tr><th>Item</th><th>Batch / warehouse</th><th>DO out</th><th>Used</th><th>Return difference</th><th>Credit difference</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.slice(page*10,(page+1)*10).map(r=><tr key={r.id}><td><strong>{r.source_row.item??'Item ID needs review'}</strong><small>{r.source_row.description}</small></td><td><strong>{r.source_row.groupTitle}</strong><small>{r.source_row.warehouse}</small></td><td>{r.source_row.quantities.dispatch??'Unknown'}<small>{r.source_row.unit}</small></td><td>{r.source_row.quantities.used??'Unknown'}</td><td>{r.source_row.quantities.returnDifference??'Unknown'}</td><td>{r.source_row.quantities.creditDifference??'Unknown'}</td><td><StatusBadge tone={['source-verified','posted'].includes(r.state)?'success':'warning'}>{labels[r.state]}</StatusBadge></td><td><Button variant="secondary" disabled={busy} onClick={()=>void open(r.id)}>Review</Button></td></tr>)}</tbody></table></div>}</div>{!rows.length&&<p>No items match these filters.</p>}
    </section>}
    {detail&&data&&<ReviewDetail closingOnly={mode!=='parent'} key={detail.id+':'+detail.version} detail={detail} access={data.access} session={session} onBack={back} onSaved={async()=>{const updated=await api<Detail>('/inventory-reviews/'+detail.id);setDetail(updated);await load();setNotice(updated.state==='posted'?'Approved return correction recorded once in the warehouse reconciliation ledger.':'Decision saved. No stock correction posted.');}}/>}
-   {!data&&!error&&<p role="status">Loading reconciliations…</p>}
+   {!data&&!error&&<Loader>Loading reconciliations…</Loader>}
   </main>
  </div>;
 }

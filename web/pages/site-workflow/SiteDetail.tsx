@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackStep} from '../../components/BackStep.js';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -140,7 +141,7 @@ export function SiteDetail({ session, id, reference, onBack }: { session: Sessio
   }, [detail]);
 
   if (error && !detail) return <div className="pz-stack"><p className="pz-feedback pz-feedback--danger" role="alert">{error}</p><BackStep onBack={onBack}/></div>;
-  if (!detail || !form) return <p role="status">Loading site…</p>;
+  if (!detail || !form) return <Loader>Loading site…</Loader>;
   const d = detail, f = form;
   const set = (patch: Partial<Form>) => setForm({ ...f, ...patch });
   const sectionState = (section: Exclude<Section, "site">): "done" | "current" | "todo" | "skipped" => {

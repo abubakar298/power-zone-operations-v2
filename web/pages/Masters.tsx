@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {SiteCodeUpdate} from '../components/SiteCodeUpdate.js';
 import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
@@ -335,7 +336,7 @@ export function Masters({
         </p>
       )}
       {!data ? (
-        <p role="status">Loading master data…</p>
+        <Loader>Loading master data…</Loader>
       ) : (
         <>
           <p className="master-count">

@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -86,7 +87,7 @@ export function WarehouseTransfers({session,onLogout}:{session:Session;onLogout:
  return <div className="ob-shell"><header className="ob-header"><Button className="ob-mobile-toggle" aria-label="Open navigation" onClick={()=>setMobile(!mobile)}><Icon name="menu"/></Button><Brand compact/><div className="ob-header-actions"><ManagementHeaderSwitcher session={session} value="inventory"/><WorkspaceAccountMenu name={session.user.displayName} csrfToken={session.csrfToken} label={'Inventory'} onSignOut={()=>void logout()} disabled={busy}/></div></header>
   <InventoryNavigation mode="dispatcher" mobile={mobile}/>
   <main className="ob-main"><div className="ob-page-title"><div><h1>Warehouse transfers</h1><p>Source dispatch and counted destination receipt</p></div>{!creating&&!selectedId&&access?.sourceWarehouses.length!==0&&<Button variant="primary" disabled={locked||!access?.enabled} onClick={()=>go(base+'/new')}>Create transfer</Button>}</div>
-   {notice&&<p role="status" className="ob-success">{notice}</p>}{loading&&<p role="status">Loading warehouse transfer records…</p>}{access&&!access.enabled&&<p>Warehouse transfers will be available after the verified release migration.</p>}
+   {notice&&<p role="status" className="ob-success">{notice}</p>}{loading&&<Loader>Loading warehouse transfer records…</Loader>}{access&&!access.enabled&&<p>Warehouse transfers will be available after the verified release migration.</p>}
    {recoveryInvalid&&<p role="alert" className="form-error">The saved posting request needs local recovery review. Do not issue or receive the same goods again until its saved reference is checked.</p>}
    {pending&&<section className="pz-panel pz-stack"><h2>Check the previous posting</h2><p>The last response was not confirmed. Retry its saved request to recover the original result without posting twice.</p>{errorBlock}<Button variant="primary" loading={busy} onClick={()=>void run(pending)}>Retry saved request</Button></section>}
    {!pending&&!creating&&!selectedId&&errorBlock}

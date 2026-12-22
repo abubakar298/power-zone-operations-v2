@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Session } from "../../api.js";
 import { Button } from "../../ui/Button.js";
@@ -107,7 +108,7 @@ export function ProcurementSuppliers({ session }: { session: Session }) {
       <div><Button variant="secondary" type="submit" loading={pending}>Import suppliers</Button></div>
     </form>
     <h3>Supplier directory</h3>
-    {!rows && !error && <p role="status">Loading suppliers…</p>}
+    {!rows && !error && <Loader>Loading suppliers…</Loader>}
     {rows?.length === 0 && <p>No suppliers have been added.</p>}
     {rows && rows.length > 0 && <div className="pz-table-scroll"><table className="ops-table">
       <thead><tr><th>SR#</th><th>Supplier</th><th>Email</th><th>Phone</th></tr></thead>

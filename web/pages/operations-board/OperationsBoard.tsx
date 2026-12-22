@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackButton} from '../../components/BackButton.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import {ListPagination,useListPage,paginateRows} from '../../ui/ListPagination.js';
@@ -74,7 +75,7 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
   <aside data-staff-sidebar className={`ob-sidebar ${mobile?'is-open':''}`}><p className="ob-nav-caption">WORKSPACE</p><nav aria-label="Operations workspace">{access&&links.filter(([key])=>!['vendors','members','vehicles','batches'].includes(key)||access?.kind!=='qc').filter(([key])=>key!=='targets'||supervisor).map(([key,icon,label])=><Button variant="neutral" key={key} className={where.page===key?'is-active':''} aria-current={where.page===key?'page':undefined} onClick={()=>go('/operations/'+key)}><Icon name={staffNavigationIcon(label)}/><span>{label}</span></Button>)}</nav><small className="ob-sidebar-foot">Power Zone · Operations</small></aside>
   <main className="ob-main" id="operations-main"><div className="pz-page-back"><BackButton/></div>
    {notice&&<p role="status" className="ob-success">{notice}</p>}
-   {loading&&!data?<p role="status">Loading assigned sites…</p>:error?<section className="pz-panel pz-stack"><h1>Operations</h1><p className="form-error" role="alert">{error}</p><Button variant="primary" onClick={()=>void load()}>Try again</Button></section>:data&&<>
+   {loading&&!data?<Loader>Loading assigned sites…</Loader>:error?<section className="pz-panel pz-stack"><h1>Operations</h1><p className="form-error" role="alert">{error}</p><Button variant="primary" onClick={()=>void load()}>Try again</Button></section>:data&&<>
     {restricted?<section className="pz-panel pz-stack"><h1>Page unavailable</h1><p>This page is managed by your Operations lead.</p><Button variant="primary" onClick={()=>go('/operations/sites')}>Open assigned sites</Button></section>:where.id?<SiteDetail key={where.id} site={selected} siteId={where.id} access={data.access} session={session} onSaved={value=>{saved(value);if(qcView)void load();}} onMaterialUsageSaved={()=>void load()} onIntimationChanged={()=>void load()} onBack={()=>go('/operations/sites')} onBatches={()=>go('/operations/batches')}/>:
     where.page==='sites'?<>
      <div className="ob-page-title"><div><h1>Site updates</h1><p>{supervisor?'Plan dispatches and follow site progress.':`${accessTeamsName(access)} · assigned sites`}</p></div></div>

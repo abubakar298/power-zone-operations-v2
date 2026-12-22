@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from './BackStep.js';
 import { defaultIpoInvoiceTerms, type IpoInvoiceTerms } from "../../shared/ipo-invoice-terms.js";
 import { IpoInvoiceTermsField } from "./IpoInvoiceTermsField.js";
@@ -437,7 +438,7 @@ export function ConfirmSaleForm({ session, detail, action, onBack, initialDirect
       <section className="pz-panel">
         <h2>{reviewingDirectPo ? "Review IPO" : "Confirm Sale"}</h2>
         {reviewingDirectPo && <>
-          {busy && !currentPreview && <p role="status">Preparing draft IPO and PT preview…</p>}
+          {busy && !currentPreview && <Loader>Preparing draft IPO and PT preview…</Loader>}
           {previewPanel}
         </>}
         {savedDirectPo&&<section className="pz-form-section pz-stack">

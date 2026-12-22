@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {useEffect,useState} from 'react';
@@ -14,7 +15,7 @@ export function AccountsImportedSites({onOpenIpo,initialSiteKey}:{initialSiteKey
  const[data,setData]=useState<any>(),[error,setError]=useState(''),[position,setPosition]=usePageChoice('sitePosition',null,'all'),[customer,setCustomer]=useState('All customers'),[type,setType]=useState<string|null>(null),[search,setSearch]=useState(''),[selected,setSelected]=useState<any>();
  useEffect(()=>{let active=true;api<any>('/accounts-workspace/sites').then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[]);
  useEffect(()=>{if(data&&initialSiteKey){const row=data.rows.find((r:any)=>r.key===initialSiteKey);if(row)setSelected(row);}},[data,initialSiteKey]);
- if(error)return <p role="alert" className="form-error">{error}</p>;if(!data)return <p role="status">Loading confirmed project sites…</p>;
+ if(error)return <p role="alert" className="form-error">{error}</p>;if(!data)return <Loader>Loading confirmed project sites…</Loader>;
  const scoped=data.rows.filter((r:any)=>(customer==='All customers'||r.customer===customer)&&(!type||(type==='ups'?r.kind==='UPS':r.kind!=='UPS')));
  const visible=scoped.filter((r:any)=>(position==='history'?r.position==='history':r.position!=='history'&&(position==='all'||r.position===position))&&`${r.site} ${r.ipo} ${r.orderNumber} ${r.po} ${r.accountsReferences.join(' ')} ${r.invoiceReferences.join(' ')}`.toLowerCase().includes(search.toLowerCase()));
  const clear=()=>{setPosition('all');setSearch('');setCustomer('All customers');setType(null);};

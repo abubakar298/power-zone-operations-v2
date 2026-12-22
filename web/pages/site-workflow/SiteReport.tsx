@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import {PagedTableBody} from '../../ui/PagedTableBody.js';
 import { useEffect, useMemo, useState } from "react";
@@ -57,7 +58,7 @@ export function SiteReport({ session, regionScope = "" }: { session: Session; re
           <table className="pz-table sw-table sw-table--compact">
             <thead><tr><th>Site</th><th>Customer</th><th>Region</th><th>Stage</th><th>Scope</th><th>Expected delivery</th><th>Delivered</th><th>Started</th><th>Commissioned</th><th>Handed over</th><th>Submitted</th><th>Closed</th></tr></thead>
             <PagedTableBody label="records">
-              {!report ? <tr><td colSpan={12}>Loading…</td></tr> : sites.length === 0 ? <tr><td colSpan={12}>No sites.</td></tr> : recentFirst(sites).map((s) => (
+              {!report ? <tr><td colSpan={12}><Loader/></td></tr> : sites.length === 0 ? <tr><td colSpan={12}>No sites.</td></tr> : recentFirst(sites).map((s) => (
                 <tr key={s.id}>
                   <td><strong>{label(s)}</strong></td><td>{s.customer ?? "—"}</td><td>{s.region ?? "—"}</td>
                   <td><span className="sw-stage-tag" style={{ background: STAGE_COLOURS[s.stage], color: stageInk(s.stage) }}>{STAGE_LABELS[s.stage]}</span></td>
@@ -81,7 +82,7 @@ export function SiteReport({ session, regionScope = "" }: { session: Session; re
           <table className="pz-table sw-table sw-table--compact">
             <thead><tr><th>Site</th><th>Cable</th><th>BOQ</th><th>Used</th><th>Returned</th><th>Variance</th><th>Note</th></tr></thead>
             <tbody>
-              {!report ? <tr><td colSpan={7}>Loading…</td></tr> : cables.length === 0 ? <tr><td colSpan={7}>{onlyFlagged ? "No cable variance flagged." : "No cable usage entered yet."}</td></tr> : cables.map((c) => (
+              {!report ? <tr><td colSpan={7}><Loader/></td></tr> : cables.length === 0 ? <tr><td colSpan={7}>{onlyFlagged ? "No cable variance flagged." : "No cable usage entered yet."}</td></tr> : cables.map((c) => (
                 <tr key={`${c.siteId}-${c.itemKey}`}>
                   <td><strong>{label(c)}</strong><br /><small>{c.customer ?? ""}{c.region ? ` · ${c.region}` : ""}</small></td>
                   <td>{c.name}<br /><small>{c.unit}</small></td><td>{c.boqQty}</td><td>{c.usedQty ?? "—"}</td><td>{c.returnedQty}</td>
@@ -101,7 +102,7 @@ export function SiteReport({ session, regionScope = "" }: { session: Session; re
           <table className="pz-table sw-table sw-table--compact">
             <thead><tr><th>Site</th><th>Item</th><th>Quantity</th><th>Reason</th><th>Added</th></tr></thead>
             <tbody>
-              {!report ? <tr><td colSpan={5}>Loading…</td></tr> : items.length === 0 ? <tr><td colSpan={5}>No additional items recorded.</td></tr> : items.map((i) => (
+              {!report ? <tr><td colSpan={5}><Loader/></td></tr> : items.length === 0 ? <tr><td colSpan={5}>No additional items recorded.</td></tr> : items.map((i) => (
                 <tr key={i.id}>
                   <td><strong>{label(i)}</strong><br /><small>{i.customer ?? ""}{i.region ? ` · ${i.region}` : ""}</small></td>
                   <td>{i.description}</td><td>{i.quantity} {i.unit}</td><td>{i.reason || "—"}</td><td>{i.addedBy}<br /><small>{fmtDay(i.addedAt.slice(0, 10))}</small></td>

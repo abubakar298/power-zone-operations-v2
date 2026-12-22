@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackStep} from '../../components/BackStep.js';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Decimal } from "decimal.js";
@@ -146,7 +147,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
     <h1>Stock overview</h1><p>Review stock, upcoming orders and Operations reservations by warehouse.</p>
   </div></div>;
   if (loadError) return <>{stockHeading}<p role="alert">{loadError}</p></>;
-  if (!data) return <>{stockHeading}<p role="status">Loading warehouse stock…</p></>;
+  if (!data) return <>{stockHeading}<Loader>Loading warehouse stock…</Loader></>;
 
   const categories = [...new Set(data.rows.flatMap(row => row.category ? [row.category] : []))].sort();
   const visible = data.rows.filter(row =>

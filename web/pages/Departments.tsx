@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {EvidencePreview} from '../components/EvidencePreview.js';
@@ -161,7 +162,7 @@ export function Departments({
           {error}
         </p>
       )}
-      {!loaded && !error && <p role="status">Loading documents…</p>}
+      {!loaded && !error && <Loader>Loading documents…</Loader>}
       <div className="department-buckets">
         {stages[department].map((stage) => (
           <button

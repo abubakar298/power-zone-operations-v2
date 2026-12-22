@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {ipoInvoiceTermsLabels, type IpoInvoiceTerms} from '../../shared/ipo-invoice-terms.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -70,5 +71,5 @@ function SiteOriginals({siteId}:{siteId:string}){
  const[data,setData]=useState<any>(),[error,setError]=useState('');
  useEffect(()=>{let active=true;api<any>('/accounts-workspace/sites/'+encodeURIComponent(siteId)+'/evidence').then(v=>{if(active)setData(v.originals);}).catch(e=>{if(active)setError((e as Error).message);});return()=>{active=false;};},[siteId]);
  if(error)return <p role="alert" className="form-error">{error}</p>;
- return data?<OriginalsSummary originals={data}/>:<p role="status">Loading physical originals…</p>;
+ return data?<OriginalsSummary originals={data}/>:<Loader>Loading physical originals…</Loader>;
 }

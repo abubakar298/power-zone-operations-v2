@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState,type ReactNode} from 'react';
 import {Decimal} from 'decimal.js';
 import {api,type Session} from '../api.js';
@@ -29,7 +30,7 @@ function useLoad<T>(path:string,refresh:number):Load<T>{
 function Panel({title,caption,action,children}:{title:string;caption?:ReactNode;action?:ReactNode;children:ReactNode}){
  return <section className="pz-panel pz-stack control-centre-panel" aria-label={title}><header className="control-centre-panel-head"><div><h2>{title}</h2>{caption&&<p className="pz-caption">{caption}</p>}</div>{action}</header>{children}</section>;
 }
-const Status=({load,what}:{load:Load<unknown>;what:string})=>load.error?<p role="alert" className="form-error">{what} could not load: {load.error}{load.data?' Showing the last successful load.':''}</p>:!load.data?<p role="status">Loading {what}…</p>:null;
+const Status=({load,what}:{load:Load<unknown>;what:string})=>load.error?<p role="alert" className="form-error">{what} could not load: {load.error}{load.data?' Showing the last successful load.':''}</p>:!load.data?<Loader>Loading {what}…</Loader>:null;
 
 /** Management's own home: decisions waiting, money, and where every project stands. Read-only; every
  * number comes from the same endpoint and rule as the screen its card opens. */
@@ -79,13 +80,13 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
   <Panel title="Departments · open work" caption="Work waiting in each department, counted the same way as that department's own page.">
    <div className="control-centre-departments">{departments.map(([title,h,error])=><article key={title} className="control-centre-dept" aria-label={title}>
     <header><h3>{title}</h3><strong>{h?h.total:'—'}</strong></header>
-    {h?<dl>{h.rows.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.count}</dd></div>)}</dl>:error?<p role="alert" className="form-error">Could not load: {error}</p>:<p role="status" className="pz-caption">Loading…</p>}
+    {h?<dl>{h.rows.map(r=><div key={r.label}><dt>{r.label}</dt><dd>{r.count}</dd></div>)}</dl>:error?<p role="alert" className="form-error">Could not load: {error}</p>:<Loader/>}
    </article>)}</div>
   </Panel>
 
   <Panel title="Stuck the longest" caption="Open jobs in Coordination, Design and Operations with no saved change for the longest time. The date is the last change, not the day the step began.">
    {stuckErrors.map(e=><p key={e} role="alert" className="form-error">{e}</p>)}
-   {!stuck&&!stuckErrors.length&&<p role="status">Loading open jobs…</p>}
+   {!stuck&&!stuckErrors.length&&<Loader>Loading open jobs…</Loader>}
    {stuck&&<div className="pz-table-scroll"><table className="master-table control-centre-table"><thead><tr><th>SR#</th><th>Site</th><th>Department</th><th>Waiting at</th><th>Last change</th><th className="control-centre-num">Days without change</th></tr></thead><tbody>
     {stuck.map((j,n)=><tr key={j.key}><td>{n+1}</td><td><strong>{j.site}</strong>{j.customer&&<small>{j.customer}</small>}</td><td>{j.department}</td><td>{j.step}</td><td>{changeDate.format(new Date(j.since))}</td><td className={'control-centre-num'+(j.days>=15?' control-centre-late':'')}>{j.days}</td></tr>)}
     {!stuck.length&&<tr><td colSpan={6}>No open jobs.</td></tr>}

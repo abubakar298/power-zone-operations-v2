@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackStep} from '../../components/BackStep.js';
 import { ErrorText, Action, Input } from "./parts.js";
 import { recentFirst } from "../../../shared/recent-records.js";
@@ -217,7 +218,7 @@ export function DispatchViewer({ session, dispatchId, onBack }: any) {
   ) : (
     <section className="pz-panel">
       <BackStep onBack={onBack}/>
-      {error ? <ErrorText error={error} /> : <p>Opening survey dispatch…</p>}
+      {error ? <ErrorText error={error} /> : <Loader>Opening survey dispatch…</Loader>}
     </section>
   );
 }

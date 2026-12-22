@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {PagedSelect} from '../ui/PagedSelect.js';
 import {recentFirst} from '../../shared/recent-records.js';
@@ -617,7 +618,7 @@ export function CniProposals({
     <BackStep address onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     {saved&&<ActionDonePanel message={saved.message}/>}
-    {!current&&<p role="status">Loading quotation…</p>}
+    {!current&&<Loader>Loading quotation…</Loader>}
     {current&&<>
       <section className="pz-panel"><h2>Quotation Summary</h2><div className="pz-form-grid"><div><strong>{current.number}</strong><p>{current.snapshot.customer.name} · {current.snapshot.siteName}</p></div><div><p>{action??'Approval requested'} · Version {current.version}</p><p>{displayDate(current.created_at)}</p></div></div>
       {belowMinimumNote}

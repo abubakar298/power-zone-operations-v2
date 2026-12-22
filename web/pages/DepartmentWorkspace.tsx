@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {PageHeadingActions} from '../components/PageHeadingActions.js';
 import { CoordinationTechnicalSummary } from "./department-workspace/CoordinationTechnicalSummary.js";
@@ -343,7 +344,7 @@ export function DepartmentWorkspace({
         {error ? (
           <ErrorText error={error} />
         ) : (
-          <p role="status">Opening department workspace…</p>
+          <Loader>Opening department workspace…</Loader>
         )}
       </div>
     );
@@ -681,7 +682,7 @@ export function DepartmentWorkspace({
               </div>
             </>
           ) : (
-            <p>Loading recorded transitions…</p>
+            <Loader>Loading recorded transitions…</Loader>
           )}
         </section>
       ) : (

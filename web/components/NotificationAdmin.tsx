@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
 export function NotificationAdmin({ session }: { session: Session }) {
@@ -13,7 +14,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
   useEffect(() => {
     void load();
   }, []);
-  if (!data) return <p>{message || "Loading notification settings…"}</p>;
+  if (!data) return message ? <p>{message}</p> : <Loader>Loading notification settings…</Loader>;
   async function save() {
     try {
       await api("/notifications/settings", {

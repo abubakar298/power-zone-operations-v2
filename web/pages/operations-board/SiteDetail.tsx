@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackStep} from '../../components/BackStep.js';
 import { ipoReservationWarehouses } from "../../../shared/procurement-warehouse.js";
 import {QcMaterialUsage} from './QcMaterialUsage.js';
@@ -26,7 +27,7 @@ export function SiteDetail({site,siteId,access,session,onSaved,onMaterialUsageSa
  useEffect(()=>{if(['owner','head','lead'].includes(access.kind))void api<{resources:Vendor[]}>('/operations-board/resources?kind=member').then(v=>setMembers(v.resources)).catch(e=>setError(e.message));},[access.kind]);
  function begin(key:string){if(loading)return;if(editor&&!confirmLeaveWorkspace())return;setEditor(key);}
  function saved(value:Site){setCurrent(normalise(value));setEditor(null);onSaved(value);}
- if(!current)return <section className="pz-panel pz-stack"><BackStep address onBack={onBack}/><h1>{loading?'Opening site…':'Site unavailable'}</h1>{error&&<p role="alert" className="form-error">{error}</p>}</section>;
+ if(!current)return <section className="pz-panel pz-stack"><BackStep address onBack={onBack}/>{loading?<Loader>Opening site…</Loader>:<h1>Site unavailable</h1>}{error&&<p role="alert" className="form-error">{error}</p>}</section>;
  const s=current,supervisor=['owner','head'].includes(access.kind),planner=supervisor||access.kind==='lead',qc=supervisor||access.kind==='qc'||access.qcDelegated===true,hasJob=!!s.qcJob,completed=bucket(s)==='completed',cancelled=cancellation(s);
  // QC recorded the completion here (UPS job or final Solar/BESS stage), so it can be undone after a mistake.
  // A delivery recorded on the wrong site (for example another site's DO) can be taken back by Moaz or Management,

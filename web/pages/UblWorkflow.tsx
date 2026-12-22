@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {FileUpload} from '../ui/FileUpload.js';
 import { DocumentPreview } from "../components/DocumentPreview.js";
@@ -302,7 +303,7 @@ export function UblWorkflow({
     </Field>
   );
   if (initialRequestId && !selected && !actionError)
-    return <p role="status">Opening site record…</p>;
+    return <Loader>Opening site record…</Loader>;
   return (
     <section className="pz-stack pz-ubl-workflow">
       <header>

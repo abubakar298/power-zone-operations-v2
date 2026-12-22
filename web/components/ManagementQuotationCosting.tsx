@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {Decimal} from 'decimal.js';
 import {api,type Session} from '../api.js';
@@ -8,7 +9,7 @@ import {BoqCosting} from '../pages/BoqCosting.js';
 export function ManagementQuotationCosting({quotation,session}:{quotation:any;session:Session}){
  const [data,setData]=useState<any>(),[error,setError]=useState('');
  useEffect(()=>{let active=true;setData(undefined);setError('');void Promise.all([api<any>(`/boqs/${quotation.boq_revision_id}`),api<any>(`/commercial/pricing/${quotation.pricing_id}`),api<any>(`/commercial/quotations/${quotation.id}/discount-review`,{csrf:session.csrfToken,body:{discount:'0'}})]).then(([costing,pricing,review])=>{if(active)setData({costing,pricing:pricing.snapshot,review});}).catch(e=>{if(active)setError((e as Error).message);});return()=>{active=false;};},[quotation.id,session.csrfToken]);
- if(!data)return <section className="pz-panel"><h2>Costing &amp; Markup</h2>{error?<p className="form-error" role="alert">{error}</p>:<p role="status">Loading saved costing and markup…</p>}</section>;
+ if(!data)return <section className="pz-panel"><h2>Costing &amp; Markup</h2>{error?<p className="form-error" role="alert">{error}</p>:<Loader>Loading saved costing and markup…</Loader>}</section>;
  const {costing,pricing,review}=data,allocation=quotation.snapshot.discountAllocation;
  const cost=new Decimal(review.cost),selling=new Decimal(allocation?.subtotal??review.original.revenue),profit=selling.sub(cost),markup=cost.gt(0)?profit.div(cost).mul(100):null;
  const itemRows=pricing.itemPricing?.length?pricing.itemPricing:pricing.rows;

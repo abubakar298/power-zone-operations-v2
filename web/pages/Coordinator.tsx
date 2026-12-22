@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {DocumentListDetails} from '../components/DocumentListDetails.js';
@@ -610,7 +611,7 @@ export function LegacyCoordinator({
           </p>
         )}
         {!data ? (
-          <p>Loading pending work…</p>
+          <Loader>Loading pending work…</Loader>
         ) : allTasks.length === 0 ? (
           <p>No pending work in this scope.</p>
         ) : (

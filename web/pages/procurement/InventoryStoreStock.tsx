@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {ListPagination,paginateRows,useListPage} from '../../ui/ListPagination.js';
 import {PagedResults} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -91,7 +92,7 @@ export function InventoryStoreStock({ session }: { session: Session }) {
 
         <section className="ops-card">
           <div className="ops-tc-h"><h3>Material to receive</h3><span className="pr-muted">ordered by Procurement · enter what actually arrived; anything short stays here until it comes</span></div>
-          {!data ? <p className="ops-empty">Loading…</p> : data.toReceive.length === 0 ? <p className="ops-empty">Nothing is on order right now.</p> : (
+          {!data ? <Loader/> : data.toReceive.length === 0 ? <p className="ops-empty">Nothing is on order right now.</p> : (
             <div className="sto-receive">
               {data.toReceive.map((r) => (
                 <div key={r.id} className="sto-order">
@@ -144,7 +145,7 @@ export function InventoryStoreStock({ session }: { session: Session }) {
             <table className="ops-table">
               <thead><tr><th>Item</th><th className="num">In stock now</th><th>Last counted</th><th className="num">New count</th></tr></thead>
               <tbody>
-                {!data ? <tr><td colSpan={4} className="ops-empty">Loading…</td></tr> : rows.length === 0 ? <tr><td colSpan={4} className="ops-empty">No items match.</td></tr> : stockPagination.rows.flatMap((i, n) => [
+                {!data ? <tr><td colSpan={4} className="ops-empty"><Loader/></td></tr> : rows.length === 0 ? <tr><td colSpan={4} className="ops-empty">No items match.</td></tr> : stockPagination.rows.flatMap((i, n) => [
                   ...((i.misc || /^MSC-\d+$/.test(i.itemKey)) && !(n > 0 && (stockPagination.rows[n - 1].misc || /^MSC-\d+$/.test(stockPagination.rows[n - 1].itemKey)))
                     ? [<tr key="misc-divider" className="pr-divider"><td colSpan={4}>Misc items <small>small site items from Design's misc items BOQs</small></td></tr>] : []),
                   <tr key={i.itemKey}>

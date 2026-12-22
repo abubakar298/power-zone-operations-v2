@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {api} from '../../api.js';
 import {Button} from '../../ui/Button.js';
@@ -12,7 +13,7 @@ export function SiteBoq({siteId,onClose}:{siteId:string;onClose:()=>void}){
  const [data,setData]=useState<Details>(),[error,setError]=useState('');
  useEffect(()=>{let active=true;api<Details>(`/operations-board/sites/${encodeURIComponent(siteId)}/boq`).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError((e as Error).message);});return()=>{active=false;};},[siteId]);
  return <Section title="BOQ details" action={<Button variant="neutral" onClick={onClose}>Close</Button>}>
-  {error?<p role="alert" className="form-error">{error}</p>:!data?<p role="status">Opening BOQ details…</p>:!data.linked?<p>No BOQ is linked to this site in the portal.</p>:<>
+  {error?<p role="alert" className="form-error">{error}</p>:!data?<Loader>Opening BOQ details…</Loader>:!data.linked?<p>No BOQ is linked to this site in the portal.</p>:<>
    <p>{data.boqNumber?`BOQ ${data.boqNumber} · `:''}IPO {data.ipoNumber} · Issued to Operations {day(data.issuedAt)}{data.siteCode?` · Site code ${data.siteCode}`:''}</p>
    <p className="pz-caption">View only. Items and quantities as issued to Operations.</p>
    <div className="pz-table-scroll"><table className="ops-table"><thead><tr><th>SR#</th><th>Item</th><th>Brand</th><th>Specification</th><th>Qty</th><th>Unit</th></tr></thead><tbody>

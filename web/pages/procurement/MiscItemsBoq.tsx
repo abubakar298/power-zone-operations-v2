@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {PagedResults} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -104,7 +105,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
   return (
     <details className="pz-panel pz-stack pz-misc">
       <summary><b>Misc items BOQ</b> <span className="pz-caption">for Procurement and Store only</span> {badge}</summary>
-      {!site || !cat ? <p className="pz-caption">{error || "Loading…"}</p> : (
+      {!site || !cat ? error ? <p className="pz-caption">{error}</p> : <Loader/> : (
         <>
           <p className="pz-caption">
             Screws, thimbles, pipes, clamps and other small items for this site. Hamza buys them and Shaigan sends them to site.

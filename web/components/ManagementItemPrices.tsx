@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useCallback,useEffect,useState} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
@@ -28,7 +29,7 @@ export function ItemPriceQueue({session,rows,error,onDecided}:{session:Session;r
   <h2>Item prices awaiting approval</h2>
   <p className="pz-caption">Buying prices receive the standard markup in quotations; selling prices (items saved before 14 December) are quoted as entered. An item cannot be used in a quotation until it has an approved price.</p>
   {notice&&<p role="status" className="ob-success">{notice}</p>}{error&&<p role="alert" className="form-error">{error}</p>}
-  {!rows?<p role="status">Loading item prices…</p>:!rows.length?<p>No item prices are waiting for approval.</p>:
+  {!rows?<Loader>Loading item prices…</Loader>:!rows.length?<p>No item prices are waiting for approval.</p>:
   <div className="pz-table-scroll"><table className="master-table pz-item-prices"><thead><tr><th>SR#</th><th>Item ID</th><th>Price type</th><th className="num">Approved now</th><th className="num">Proposed</th><th>Requested by</th><th>Decision</th></tr></thead><tbody>
    {rows.map((row,index)=><tr key={row.id} className="pz-top-aligned-row">
     <td>{index+1}</td>

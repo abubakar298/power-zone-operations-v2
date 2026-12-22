@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api.js";
 import { Button } from "../../ui/Button.js";
@@ -49,7 +50,7 @@ export function SecurityLog() {
             <table className="ops-table">
               <thead><tr><th>When</th><th>What</th><th>Who</th><th>Page or detail</th><th>IP</th><th>Device</th></tr></thead>
               <tbody>
-                {!data ? <tr><td colSpan={6} className="ops-empty">Loading…</td></tr> : data.events.length === 0 ? <tr><td colSpan={6} className="ops-empty">Nothing matches.</td></tr> : data.events.map((e) => (
+                {!data ? <tr><td colSpan={6} className="ops-empty"><Loader/></td></tr> : data.events.length === 0 ? <tr><td colSpan={6} className="ops-empty">Nothing matches.</td></tr> : data.events.map((e) => (
                   <tr key={e.id}>
                     <td className="date">{fmtAt(e.at)}</td>
                     <td>{KIND[e.kind] ?? e.kind}{e.status && e.status >= 400 ? <small className="pr-muted"> · {e.status}</small> : null}</td>

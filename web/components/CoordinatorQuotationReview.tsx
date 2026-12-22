@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from './BackStep.js';
 import {QuotationArchiveButton} from './ManagementQuotationArchives.js';
 import {ManagementQuotationCosting} from './ManagementQuotationCosting.js';
@@ -16,7 +17,7 @@ export function CoordinatorQuotationReview({session,record,onBack,onOpen,onAppro
  return <div className="pz-stack">
   <BackStep onBack={onBack}/>
   {error&&<p className="form-error" role="alert">{error}</p>}
-  {!quote&&!error&&<p role="status">Loading quotation…</p>}
+  {!quote&&!error&&<Loader>Loading quotation…</Loader>}
   {quote&&<>
    <section className="pz-panel"><h2>Quotation Summary</h2>
     <div className="pz-form-grid"><div><strong>{quote.number}</strong><p>{quote.snapshot.customer?.name} · {quote.snapshot.siteName}</p></div><div><p>Version {quote.version} · {quote.workflow_status??'Draft'}</p><p>{new Date(quote.created_at).toLocaleString('en-PK')}</p></div></div>

@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {FileUpload} from '../ui/FileUpload.js';
 import { jobLabel } from "../components/job-label.js";
@@ -327,7 +328,7 @@ export function InventoryWorkspace({
       <a href={"/api/inventory-reconciliation/files/" + f.id}>{f.filename}</a>
     </li>
   ));
-  if(initialJobKey&&!job)return <section><p role={error?'alert':'status'}>{error||'Opening the selected site reconciliation…'}</p></section>;
+  if(initialJobKey&&!job)return <section>{error?<p role="alert">{error}</p>:<Loader>Opening the selected site reconciliation…</Loader>}</section>;
   return (
     <section className="pz-inventory">
       <div className="pz-action-row">
@@ -366,7 +367,7 @@ export function InventoryWorkspace({
       )}
       {!job && !accounts && !ops && ['Admin','Management'].includes(session.user.role) && tab==='Receipts & Reconciliation' && <div className="pz-panel"><p>Verified bulk IRRs · Given in bulk by Abu Bakar — 11 October 2026. Original source preserved; received and draft report versions only.</p><Button variant="secondary" loading={busy} onClick={async()=>{setBusy(true);setErrorAction('bulk');setError('');try{const r=await api<any>('/inventory-reconciliation/bulk-received',{csrf:session.csrfToken,body:{}});setMessage(`${r.reports.length} IRRs received and reconciliation reports prepared. None sent to Accounts.`);await load();}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>Receive and prepare 22 verified IRRs</Button> <Button variant="secondary" loading={busy} onClick={async()=>{setBusy(true);setErrorAction('bulk');setError('');try{const r=await api<any>('/inventory-reconciliation/bulk-confirm-equipment',{csrf:session.csrfToken,body:{}});setMessage(`${r.reports.length} IRRs have Abu Bakar's confirmed panel, inverter, battery, BMS and genset quantities. None sent to Accounts.`);await load();}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>Record Abu Bakar’s equipment and panel confirmation</Button>{errorAction==='bulk'&&error&&<p role="alert" className="form-error">{error}</p>}</div>}
       {message && <p role="status">{message}</p>}
-      {!loaded && !error && <p role="status">Loading Inventory records…</p>}
+      {!loaded && !error && <Loader>Loading Inventory records…</Loader>}
       {job ? (
         <article className="detail-panel pz-irr-report">
           {job.source.bulkIrr && <div className="pz-panel"><strong>{job.source.bulkIrr.reference}</strong><p><a href={job.source.bulkIrr.sourceUrl} target="_blank" rel="noreferrer">Original bulk IRR source</a> · Supplied by Abu Bakar; not a site-team submission.</p><details><summary>Review flags and unconfirmed items</summary><ul>{job.source.bulkIrr.flags.map((f:string)=><li key={f}>{f}</li>)}</ul><p>{job.source.bulkIrr.panelDetailsConfirmed?`Panel details confirmed by Abu Bakar: ${job.source.bulkIrr.panelConfirmation?.count??entry.panelCount} panels × ${job.source.bulkIrr.panelConfirmation?.wattsPerPanel??entry.panelWattage} W.`:'Panel count and individual panel wattage await IRR evidence;'} total installed watts are recorded from the verified summary. No invoice adjustment has been posted.</p></details><details><summary>Original received quantities</summary><div className="pz-table-scroll"><table><thead><tr><th>Original item / unit</th><th className="numeric">Used quantity</th></tr></thead><tbody>{job.source.bulkIrr.originalRows.map((r:any[],i:number)=><tr key={i}><td>{r[1]}</td><td className="numeric">{decimalDisplay(String(r[2]))}</td></tr>)}</tbody></table></div><p>Corrections supplied later by Abu Bakar are recorded separately above; original source quantities remain in history.</p></details></div>}

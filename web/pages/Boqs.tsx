@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -790,7 +791,7 @@ export function Boqs({
   // Boqs loads /masters itself, so the Items database is always here (see AdditionalItemIdField).
   const catalogue: CatalogueEntry[] = masters?.catalogue ?? [];
   if (!masters)
-    return <p role="status">{error || "Loading project references…"}</p>;
+    return error ? <p role="status">{error}</p> : <Loader>Loading project references…</Loader>;
   if (boqFamily === "ci-bess")
     return (
       <CniProposals

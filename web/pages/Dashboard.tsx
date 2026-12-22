@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {BackButton} from '../components/BackButton.js';
 import {staffNavigationIcon} from '../components/staff-navigation-icons.js';
@@ -1075,9 +1076,7 @@ export function Dashboard({
           <WorkspaceBoundary key={workspaceVisit}>
             <Suspense
               fallback={
-                <p role="status" aria-live="polite">
-                  Opening workspace…
-                </p>
+                <Loader>Opening workspace…</Loader>
               }
             >
               <div className="page-heading">
@@ -1310,7 +1309,7 @@ export function Dashboard({
               {view === "dashboard" && session.user.role === "Operations" && (
                 <OperationsHome session={session} onGo={(target) => { if (target === "operations") setOperationsIpoId(undefined); navigate(target); }} onOpenSite={openSiteFromAnywhere} onOpenStage={(stage) => { setStageToOpen(stage); setSiteToOpen(undefined); navigate("sites"); }} />
               )}
-              {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<p role="status">Opening Control Centre…</p>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
+              {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<Loader>Opening Control Centre…</Loader>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
               {view==='project-tracking'&&session.user.role==='Management'&&<ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes"/>}
               {view==='receivables'&&session.user.role==='Management'&&<AccountsBilling mode="receivables"/>}
               {managementHome && <ManagementDashboard session={session} onOpenUps={()=>navigate("ubl-ups")} onOpenSolar={()=>navigate("ubl")} onOpen={(task)=>{

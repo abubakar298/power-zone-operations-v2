@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
@@ -62,7 +63,7 @@ export function CancelledSitesList({session,onOpenRecord,onOpen}:{session:Sessio
  useEffect(()=>{let alive=true;api<CancelledSites>('/project-workflow/cancelled-sites').then(r=>{if(alive)setData(r);}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Unable to load cancelled sites.');});return()=>{alive=false;};},[]);
  if(projectKey)return <ProjectWorkspace projectKey={projectKey} onBack={()=>setProjectKey(undefined)} onOpen={onOpen} session={session}/>;
  if(error)return <p className="form-error" role="alert">{error}</p>;
- if(!data)return <p role="status">Loading cancelled sites…</p>;
+ if(!data)return <Loader>Loading cancelled sites…</Loader>;
  return <div className="pz-stack">
   <FreeSlotsPanel programmes={data.programmes}/>
   <CancelledSitesTable sites={data.sites} onOpenRecord={onOpenRecord} onOpenProject={setProjectKey}/>

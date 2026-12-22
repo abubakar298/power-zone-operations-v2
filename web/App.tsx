@@ -1,3 +1,4 @@
+import {Loader,LoaderDots} from './ui/Loader.js';
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, resetApiPrincipal, ApiError, type Session } from "./api.js";
 import { AuthLayout } from "./components/AuthLayout.js";
@@ -113,18 +114,18 @@ export function App() {
   if (state.kind === "authenticated") {
     const props={session:state.session,onLogout:signedOut};
     const supportTarget=state.session.user.role==='IT Support'?savedDepartmentUser(state.session.user):undefined;
-    if(oiaEntry.startsWith('/inventory')&&supportTarget?.role==='Inventory')return <Suspense fallback={<p role="status">Opening Inventory…</p>}><InventoryRoleGate session={{...state.session,user:supportTarget}} onLogout={signedOut}/></Suspense>;
+    if(oiaEntry.startsWith('/inventory')&&supportTarget?.role==='Inventory')return <Suspense fallback={<Loader page>Opening Inventory…</Loader>}><InventoryRoleGate session={{...state.session,user:supportTarget}} onLogout={signedOut}/></Suspense>;
     if(["Coordinator","Design","Employee"].includes(state.session.user.role))return <Dashboard {...props}/>;
-    if(oiaEntry.startsWith('/operations')&&['Admin','Management','Operations'].includes(state.session.user.role))return <Suspense fallback={<p role="status">Opening Operations…</p>}><OperationsBoard {...props}/></Suspense>;
-    if((oiaEntry==='/inventory'||oiaEntry.startsWith('/inventory/'))&&['Admin','Management','Inventory'].includes(state.session.user.role))return <Suspense fallback={<p role="status">Opening Inventory…</p>}><InventoryRoleGate {...props}/></Suspense>;
-    if(state.session.user.role==='Inventory')return <Suspense fallback={<p role="status">Opening assigned Inventory…</p>}><InventoryRoleGate {...props}/></Suspense>;
+    if(oiaEntry.startsWith('/operations')&&['Admin','Management','Operations'].includes(state.session.user.role))return <Suspense fallback={<Loader page>Opening Operations…</Loader>}><OperationsBoard {...props}/></Suspense>;
+    if((oiaEntry==='/inventory'||oiaEntry.startsWith('/inventory/'))&&['Admin','Management','Inventory'].includes(state.session.user.role))return <Suspense fallback={<Loader page>Opening Inventory…</Loader>}><InventoryRoleGate {...props}/></Suspense>;
+    if(state.session.user.role==='Inventory')return <Suspense fallback={<Loader page>Opening assigned Inventory…</Loader>}><InventoryRoleGate {...props}/></Suspense>;
     return <Dashboard {...props}/>;
   }
   return (
     <AuthLayout>
       {state.kind === "loading" && (
         <section className="auth-card" role="status">
-          <span className="eyebrow">POWER ZONE OPERATIONS</span>
+          <LoaderDots/>
           <h1>Opening your workspace…</h1>
         </section>
       )}

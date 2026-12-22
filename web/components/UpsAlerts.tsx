@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {BackStep} from './BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -18,6 +19,6 @@ export function UpsAlerts(){
    <p className="pz-caption" role="status">{rows.length} flagged sites</p>
    <div className="pz-table-scroll"><table className="master-table"><thead><tr>{['S.No.','Site / order','IPO / configuration','Status / responsible department','Days since delivery','Reason','Next action','Follow-up'].map(h=><th key={h}>{h}</th>)}</tr></thead><PagedTableBody label="sites and documents">{rows.map((r:any,i:number)=><tr key={r.id}><td>{i+1}</td><td><strong>{r.siteName||'Name pending confirmation'}</strong><br/>{r.orderNumber}</td><td>{r.ipoNumber}<br/>{r.configuration==='6-10'?'6 kW + 10 kWh':'6 kW + 5 kWh'}</td><td><StatusBadge tone="warning">{r.status}</StatusBadge><br/>{r.responsibleDepartment||'Operations'}</td><td>{r.daysSinceDelivery===null||r.daysSinceDelivery===undefined?'Not confirmed':`${r.daysSinceDelivery} days`}{r.deliveryDate&&<p className="pz-caption" title={r.deliveryDateSource}>{r.deliveryDate}</p>}</td><td>{r.reason}</td><td>{r.nextAction}</td><td>{r.followUpDate||'Not scheduled'}</td></tr>)}{data&&!rows.length&&<tr><td colSpan={8}>{search?'No flagged sites match this search.':`No ${customer} UPS alerts.`}</td></tr>}</PagedTableBody></table></div>
   </>}
-  {loading&&!data&&<p role="status">Loading alerts…</p>}{error&&<p className="form-error" role="alert">{error}</p>}
+  {loading&&!data&&<Loader>Loading alerts…</Loader>}{error&&<p className="form-error" role="alert">{error}</p>}
  </section>;
 }

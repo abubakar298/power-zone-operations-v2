@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {FileUpload} from '../ui/FileUpload.js';
@@ -352,7 +353,7 @@ export function LegacyDesign({ session }: { session: Session }) {
           </Button>
         ))}
       </div>
-      {!references && <p role="status">Loading survey workspace…</p>}
+      {!references && <Loader>Loading survey workspace…</Loader>}
       <div className="pz-table-scroll">
         <table className="master-table">
           <thead>

@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {PagedTableBody} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -97,7 +98,7 @@ export function StockWatch({ session }: { session: Session }) {
             <table className="ops-table">
               <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Received POs</th><th className="num">Upcoming</th><th className="num">On order</th><th className="num">Keep</th><th className="num">Short</th><th>Order by</th><th>Status</th><th></th></tr></thead>
               <PagedTableBody label="records">
-                {!data ? <tr><td colSpan={10} className="ops-empty">Loading…</td></tr> : rows.length === 0 ? <tr><td colSpan={10} className="ops-empty">No inverters, batteries or BMS are needed or in stock.</td></tr> : rows.flatMap((r) => {
+                {!data ? <tr><td colSpan={10} className="ops-empty"><Loader/></td></tr> : rows.length === 0 ? <tr><td colSpan={10} className="ops-empty">No inverters, batteries or BMS are needed or in stock.</td></tr> : rows.flatMap((r) => {
                   const s = setting[r.itemKey] ?? { leadDays: String(r.leadDays), minStock: r.minStock };
                   const main = (
                     <tr key={r.itemKey}>
@@ -171,7 +172,7 @@ export function StockWatch({ session }: { session: Session }) {
 
         <section className="ops-card">
           <div className="ops-tc-h"><h3>Your orders</h3><span className="pr-muted">open orders, and those received in the last 30 days</span></div>
-          {!data ? <p className="ops-empty">Loading…</p> : data.orders.length === 0 ? <p className="ops-empty">No orders recorded yet.</p> : (
+          {!data ? <Loader/> : data.orders.length === 0 ? <p className="ops-empty">No orders recorded yet.</p> : (
             <div className="sto-receive">
               {data.orders.map((o) => (
                 <div key={o.id} className="sto-order">

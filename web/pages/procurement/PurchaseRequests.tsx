@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {BackStep} from '../../components/BackStep.js';
 import { downloadDepartmentFile } from "../../download-file.js";
 import {recentFirst} from '../../../shared/recent-records.js';
@@ -70,7 +71,7 @@ export function PurchaseRequests({ session, mode, openId, onNewRequest, onChange
           <table className="ops-table">
             <thead><tr><th>Request</th><th className="num">Items</th><th className="num">Total (PKR)</th><th>Chosen vendors</th><th>Status</th><th>Raised by</th><th>Updated</th></tr></thead>
             <PagedTableBody label="records">
-              {!rows ? <tr><td colSpan={7} className="ops-empty">Loading…</td></tr>
+              {!rows ? <tr><td colSpan={7} className="ops-empty"><Loader/></td></tr>
               : visible.length === 0 ? <tr><td colSpan={7} className="ops-empty">{mode === "approver" && tab === "pending" ? "Nothing is waiting for your approval." : "No requests here."}</td></tr>
               : recentFirst(visible).map((r) => (
                 <tr key={r.id} data-clickable onClick={() => setSelected(r.id)}>
@@ -145,7 +146,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
   };
 
   if (error && !d) return <div className="pr"><p className="ops-feedback" role="alert">{error}</p><BackStep onBack={onBack}/></div>;
-  if (!d) return <p className="pr-muted">Loading request…</p>;
+  if (!d) return <Loader>Loading request…</Loader>;
   const hasQuotes = d.lines.length > 0 && d.lines.every((l) => l.chosen);
   // Once ordered, each line shows what Store has received against it.
   const showReceived = d.status === "ordered" || d.status === "received";
