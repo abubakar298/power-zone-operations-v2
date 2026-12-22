@@ -15,13 +15,14 @@ import {
   confirmLeaveWorkspace,
   useUnsavedChanges,
 } from "../hooks/useUnsavedChanges.js";
+import { Decimal } from "decimal.js";
 import { useEffect, useRef, useState } from "react";
 import { showActionDone } from "../action-feedback.js";
 import { ActionDonePanel } from "../components/ActionDonePanel.js";
 import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
-import { priceCni, cniPolicy, CNI_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
+import { priceCni, cniPolicy, CNI_BELOW_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
 import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
 import { displayDate } from "../../server/display/dates.js";
 /** A version saved with the removed "Management-approved discount" tick box: tell the coordinator to type it in. */
@@ -233,6 +234,12 @@ export function CniProposals({
       setBusy(false);
     }
   }
+  const belowMinimum = current?.snapshot.pricing.belowMinimumPrice === true;
+  const belowMinimumNote = belowMinimum && action === "Approval requested" && (
+    <p role="status" className="pz-feedback pz-feedback--warning">
+      {CNI_BELOW_MINIMUM_MESSAGE} This price: PKR {money(new Decimal(current.snapshot.pricing.payable).div(current.snapshot.pricing.quantity).toFixed(2))} per cabinet.
+    </p>
+  );
   const revisionForm = (<form
           className="survey-form"
           onChange={() => setDirty(true)}
@@ -242,9 +249,9 @@ export function CniProposals({
             if (
               !confirmTransition(
                 "Send quotation for approval",
-                editing
+                (preview.belowMinimumPrice ? `${CNI_BELOW_MINIMUM_MESSAGE}\n\n` : "") + (editing
                   ? `This creates revision V${editing.version + 1} of the quotation. The current version stays in the history.`
-                  : "This proposal remains a draft until Management approves it.",
+                  : "This proposal remains a draft until Management approves it."),
               )
             )
               return;
@@ -273,7 +280,7 @@ export function CniProposals({
               // Close the form: pressing the button again must not quietly make another revision.
               setEditing(undefined);
               setEditingReview(false);
-              const message = `${saved.number} saved and sent to Management for approval.${fromSurvey ? " The survey has left Design Review." : ""}`;
+              const message = `${saved.number} saved and sent to Management for approval.${saved.snapshot?.pricing?.belowMinimumPrice ? " The price is below the minimum: only Management can approve it." : ""}${fromSurvey ? " The survey has left Design Review." : ""}`;
               setSaved({ number: saved.number, message });
               setNotice("");
               showActionDone(message);
@@ -424,8 +431,9 @@ export function CniProposals({
                   disabled={busy}
                 />
                 <small>
-                  Any discount needs Management approval. Minimum final price:
-                  PKR 15,500,000 per cabinet.
+                  Any discount needs Management approval. Minimum price: PKR
+                  15,500,000 per cabinet. A lower price can be sent, but only
+                  Management can approve it.
                 </small>
               </label>
               <label className="grid-checkbox">
@@ -537,6 +545,11 @@ export function CniProposals({
               {extras.length ? "Add another item" : "Add additional item"}
             </button>
           </fieldset>
+          {preview?.belowMinimumPrice && (
+            <p role="status" className="pz-feedback pz-feedback--warning">
+              {CNI_BELOW_MINIMUM_MESSAGE} This price: PKR {money(new Decimal(preview.payable).div(preview.quantity).toFixed(2))} per cabinet.
+            </p>
+          )}
           {preview ? (
             <div className="summary-grid">
               <div className="summary-card">
@@ -571,7 +584,7 @@ export function CniProposals({
             </div>
           ) : (
             <p role="alert">
-              {previewError === CNI_MINIMUM_MESSAGE ? previewError : "Enter valid quantity and discount. The minimum price cannot be breached."}
+              {/^The discount must/.test(previewError) ? previewError : "Enter valid quantity and discount."}
             </p>
           )}
           <div className="survey-actions">
@@ -606,12 +619,13 @@ export function CniProposals({
     {!current&&<p role="status">Loading quotation…</p>}
     {current&&<>
       <section className="pz-panel"><h2>Quotation Summary</h2><div className="pz-form-grid"><div><strong>{current.number}</strong><p>{current.snapshot.customer.name} · {current.snapshot.siteName}</p></div><div><p>{action??'Approval requested'} · Version {current.version}</p><p>{displayDate(current.created_at)}</p></div></div>
+      {belowMinimumNote}
       <details><summary>Quotation History</summary><div className="pz-table-scroll"><table><thead><tr><th>Document</th><th>Date</th></tr></thead><tbody>{detail.versions.map((v:any)=><tr key={v.id}><td>{v.number}</td><td>{displayDate(v.created_at)}</td></tr>)}</tbody></table></div>{detail.actions.map((a:any)=><p key={a.id}>{a.action} · {displayDate(a.created_at)}{a.remarks?` · ${a.remarks}`:''}</p>)}</details></section>
       {management&&<CniFinancialReview id={detail.id} versionId={current.id} session={session} pending={action==='Approval requested'} onChanged={async()=>{await load();setDetail(await api(`/cni/${detail.id}`));}}/>}
       <section className="pz-panel"><DocumentPreview title={action==='Approved'?'Approved Quotation Preview':'Submitted Quotation Preview'} url={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}/>
-      <div className="pz-action-row">{!followupPreview&&action==='Approval requested'&&<Button variant="success" onClick={()=>setRecordingApproval(v=>!v)} aria-expanded={recordingApproval}>Record Approval</Button>}<a className="button" href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} download>Download PDF for Sharing</a>{!followupPreview&&<button disabled={busy} aria-expanded={editingReview} onClick={()=>editReview(detail)}>Revise Quotation</button>}</div></section>
+      <div className="pz-action-row">{!followupPreview&&!belowMinimum&&action==='Approval requested'&&<Button variant="success" onClick={()=>setRecordingApproval(v=>!v)} aria-expanded={recordingApproval}>Record Approval</Button>}<a className="button" href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} download>Download PDF for Sharing</a>{!followupPreview&&<button disabled={busy} aria-expanded={editingReview} onClick={()=>editReview(detail)}>Revise Quotation</button>}</div></section>
       {!followupPreview&&action==='Approved'&&<QuotationDispatch key={current.id} session={session} cniVersionId={current.id}/>}
-      {!followupPreview&&recordingApproval&&action==='Approval requested'&&<QuotationApproval session={session} cniId={detail.id} onApproved={async()=>{window.dispatchEvent(new CustomEvent('pz:workflow-completed',{detail:{message:'Approval recorded — moved to Ready to Send.'}}));onBack();}}/>}
+      {!followupPreview&&recordingApproval&&!belowMinimum&&action==='Approval requested'&&<QuotationApproval session={session} cniId={detail.id} onApproved={async()=>{window.dispatchEvent(new CustomEvent('pz:workflow-completed',{detail:{message:'Approval recorded — moved to Ready to Send.'}}));onBack();}}/>}
       {(!followupPreview||startRevision)&&editingReview&&<section className="pz-panel"><h2>Revision Settings</h2>{notice&&<p role="status">{notice}</p>}{revisionForm}</section>}
     </>}
   </section>;
@@ -712,6 +726,7 @@ export function CniProposals({
           <p>
             {current.snapshot.customer.name} · {current.snapshot.siteName}
           </p>
+          {belowMinimumNote}
           <a
             href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}
             target="_blank"
@@ -719,7 +734,7 @@ export function CniProposals({
           >
             Open proposal PDF{action !== "Approved" ? " (draft)" : ""}
           </a>
-          {action === "Approval requested" &&
+          {action === "Approval requested" && !belowMinimum &&
             session.user.role === "Coordinator" && (
               <ExternalApproval
                 key={current.id}

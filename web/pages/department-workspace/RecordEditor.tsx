@@ -182,7 +182,7 @@ export function RecordEditor({
         </div>
         <section className="pz-panel">
           <h2>
-            {r.customerCode} · {r.site} ({r.siteCode})
+            {design ? r.customerCode : r.customer || r.customerCode} · {r.site} ({r.siteCode})
           </h2>
           <p>
             Submitted to{" "}
@@ -227,7 +227,7 @@ export function RecordEditor({
       {!requestReview && (
         <section className="pz-panel">
           <h2>
-            {r.customerCode} · {r.site} ({r.siteCode})
+            {design ? r.customerCode : r.customer || r.customerCode} · {r.site} ({r.siteCode})
           </h2>
           <p>
             {r.routeLabel} · {label(r.stage)} · v{r.version}

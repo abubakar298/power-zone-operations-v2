@@ -14,11 +14,15 @@ test("C&I quantity pricing preserves inclusive total in both presentations", () 
     assert.equal(a.requiresDiscountApproval,false);
   }
 });
-test("C&I discounts require approval and enforce per-cabinet floor", () => {
+test("C&I discounts require approval; a price below the per-cabinet minimum is marked for Management", () => {
   const atFloor=priceCni({quantity:2,discount:"2000000",taxRate:"18",presentation:"Separate"});
   assert.equal(atFloor.payable,"31000000.00");
   assert.equal(atFloor.requiresDiscountApproval,true);
-  assert.throws(()=>priceCni({quantity:2,discount:"2000000.01",taxRate:"18",presentation:"Inclusive"}));
+  assert.equal("belowMinimumPrice" in atFloor,false);
+  // Owner request, 22 December 2026: below the minimum is allowed, but marked so only Management can approve it.
+  const below=priceCni({quantity:2,discount:"2000000.01",taxRate:"18",presentation:"Inclusive"});
+  assert.deepEqual([below.payable,below.belowMinimumPrice,below.requiresDiscountApproval],["30999999.99",true,true]);
+  for(const discount of ["33000000","33000000.01"])assert.throws(()=>priceCni({quantity:2,discount,taxRate:"18",presentation:"Inclusive"}),/less than the cabinet price/);
   for (const quantity of [0,-1,1.5,1001]) assert.throws(()=>priceCni({quantity,taxRate:"18",presentation:"Inclusive"}));
   assert.throws(()=>priceCni({quantity:1,discount:"-1",taxRate:"18",presentation:"Inclusive"}));
   assert.throws(()=>priceCni({quantity:1,unitPayable:"1",taxRate:"18",presentation:"Inclusive"}));
@@ -34,13 +38,13 @@ test("A proposal saved at the old price keeps it when re-priced with a new disco
   assert.equal(p.payable,"34000000.00");
   // Same minimum price (GST included) applies to old and new proposals.
   assert.equal(priceCni({quantity:2,discount:"3500000",taxRate:"18",presentation:"Inclusive"},savedAt1725).payable,"31000000.00");
-  assert.throws(()=>priceCni({quantity:2,discount:"3500000.01",taxRate:"18",presentation:"Inclusive"},savedAt1725));
+  assert.equal(priceCni({quantity:2,discount:"3500000.01",taxRate:"18",presentation:"Inclusive"},savedAt1725).belowMinimumPrice,true);
   // A new proposal (or a revision Coordination saves) uses the new standard price.
   const fresh=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"});
   assert.equal(fresh.unitPayable,"16500000.00");
   assert.notEqual(fresh.policyVersion,"CNI-2-STANDARD-DISCOUNT");
   assert.equal(priceCni({quantity:1,discount:"1000000",taxRate:"18",presentation:"Inclusive"}).payable,"15500000.00");
-  assert.throws(()=>priceCni({quantity:1,discount:"1000000.01",taxRate:"18",presentation:"Inclusive"}));
+  assert.equal(priceCni({quantity:1,discount:"1000000.01",taxRate:"18",presentation:"Inclusive"}).belowMinimumPrice,true);
 });
 test("Management review of an old-price proposal keeps the saved price",()=>{
   const p=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive"},savedAt1725);
@@ -54,7 +58,8 @@ test("C&I internal pre-GST cost and cost-based target markup reconcile",()=>{
  assert.equal(r.original.cost,"11000000.00");assert.equal(r.original.profit,"3618644.07");
  assert.equal(r.proposed.profit,"3300000.00");assert.equal(r.proposed.markup,"30.00");
  assert.equal(r.proposed.payable,"16874000.00");assert.equal(r.recommendedDiscount,"376000.00");
- assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"15"}));
+ // Management may go below the minimum price (22 December 2026).
+ assert.equal(reviewCni(p,snapshotCniCost(1),{targetMarkup:"15"}).proposed.payable,"14927000.00");
  assert.throws(()=>reviewCni(p,snapshotCniCost(1),{targetMarkup:"99"}));
 });
 test("Target markup on a new 16.5M proposal",()=>{
@@ -75,7 +80,7 @@ test("CNI-4: no 5% gross-up, optional 600,000 per cabinet Management-approved di
  assert.equal(ticked.requiresDiscountApproval,true);
  assert.equal(priceCni({quantity:1,taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}).requiresDiscountApproval,false);
  assert.equal(priceCni({quantity:1,discount:"400000",taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}).payable,"15500000.00");
- assert.throws(()=>priceCni({quantity:1,discount:"400000.01",taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}),/Minimum price level reached/);
+ assert.equal(priceCni({quantity:1,discount:"400000.01",taxRate:"18",presentation:"Inclusive",addManagementDiscount:true}).belowMinimumPrice,true);
  // A proposal saved under CNI-3 keeps its gross-up, and the tick box adds nothing to it.
  const old=priceCni({quantity:1,taxRate:"18",presentation:"Inclusive",addManagementDiscount:true},{unitPayable:"16500000.00",policyVersion:"CNI-3-STANDARD-16.5M"});
  assert.deepEqual([old.standardDiscount,old.displayedOffer,old.payable],["825000.00","17325000.00","16500000.00"]);

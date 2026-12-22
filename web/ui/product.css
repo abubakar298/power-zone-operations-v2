@@ -66,6 +66,7 @@ button:disabled{cursor:not-allowed}
 .pz-status--danger{background:var(--pz-danger-bg);color:var(--pz-danger)}
 .pz-feedback{padding:var(--pz-space-4);border-radius:var(--pz-radius-control);font-size:var(--pz-text-sm)}
 .pz-feedback--success,.success{background:var(--pz-success-bg);color:var(--pz-success)}
+.pz-feedback--warning{background:var(--pz-warning-bg);color:var(--pz-warning)}
 .pz-feedback--danger,.form-error{background:var(--pz-danger-bg);color:var(--pz-danger)}
 .pz-stack{display:grid;gap:var(--pz-space-5)}
 .pz-panel{background:var(--pz-surface);border:1px solid var(--pz-border);border-radius:var(--pz-radius-card);padding:var(--pz-space-5)}

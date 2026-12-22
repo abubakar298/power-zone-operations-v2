@@ -52,7 +52,7 @@ export function IposSharedList({ records, onPreview }: { records: any[]; onPrevi
       <thead><tr><th scope="col">SR#</th><th>Customer</th><th>Site / Branch code</th><th>IPO reference</th><th>PO reference / Date</th><th className="pz-ipo-actions-heading">Next actions</th></tr></thead>
       <PagedTableBody label="sites and documents">{sortSharedIpos(records).map((record, index) => <tr key={record.id}>
         <td>{index + 1}</td>
-        <td>{record.customerCode || record.customer}</td>
+        <td>{record.customer || record.customerCode}</td>
         <td>{record.site}<br/><span className="pz-caption">{record.siteCode || "Not entered"}</span></td>
         <td>{record.data.ipoNumber || "Not available"}{record.data.sharedOrderNumber&&<div className="pz-caption">{sharedOrderLabel(record.data.sharedOrderNumber)}</div>}{record.data.ipoSalesPerson&&<div className="pz-caption">Salesperson: {record.data.ipoSalesPerson}</div>}<DocumentListDetails record={record}/>{record.data.historicalDelivered&&<small className="pz-caption" style={{display:"block"}}>Historical · already delivered</small>}</td>
         <td><SharedPoCell data={record.data}/></td>
@@ -71,7 +71,7 @@ export function IpoSharedPreview({ record, onBack, session, onOpen }: { record: 
   return <div className="pz-stack">
     <div><Button variant="neutral" onClick={onBack}>Back to IPOs Shared</Button></div>
     <section className="pz-panel pz-stack">
-      <h2>{number || "IPO"} · {record.customerCode} · {record.site} ({record.siteCode})</h2>
+      <h2>{number || "IPO"} · {record.customer || record.customerCode} · {record.site} ({record.siteCode})</h2>
       {orderNumber && <p>{sharedOrderLabel(orderNumber)}</p>}
       {record.data.ipoSalesPerson && <p>Salesperson: {record.data.ipoSalesPerson}</p>}
       <p>PO reference: {po.reference || "Not entered"} · PO date: {po.date || "Not entered"}</p>

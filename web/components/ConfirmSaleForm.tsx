@@ -460,7 +460,7 @@ export function ConfirmSaleForm({ session, detail, action, onBack, initialDirect
                 readOnly
                 value={
                   (directUps?basis?.source.key?.replace("-UPS-"," (")+")":basis?.source.key) ??
-                  `${r.customerCode} · ${r.site} (${r.siteCode})`
+                  `${r.customer || r.customerCode} · ${r.site} (${r.siteCode})`
                 }
               />
               <small>

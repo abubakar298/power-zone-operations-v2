@@ -57,10 +57,10 @@ test("C&I standard/revision/discount workflow, immutable history and departmenta
  assert.equal(finances.original.cost,"33000000.00");assert.equal(finances.unitCostBeforeTax,"11000000.00");
  const target=(await post(`/${saved.id}/financial-preview`,{targetMarkup:"25"},"Management").expect(200)).body;
  assert.equal(target.proposed.markup,"25.00");assert.equal(target.proposed.payable,"48675000.00");
- await post(`/${saved.id}/financial-preview`,{targetMarkup:"15"},"Management").expect(400);
+ await post(`/${saved.id}/financial-preview`,{targetMarkup:"15"},"Management").expect(200);
  await post(`/${saved.id}/review`,{versionId:saved.versionId,action:"Approved",remarks:"Standard quotation approved"},"Management").expect(200);
  assert.equal((await cniTasks())[0].stage,"Approved quotations awaiting send");
- await post("/",{...base,discount:"3000000.01"}).expect(400);
+ await post("/",{...base,discount:"49500000"}).expect(400);
  await post("/",{...base,unitPayable:"1"}).expect(400);
  const revised=(await post("/",{...base,presentation:"Separate",discount:"1000000",proposalId:saved.id,expectedVersion:1}).expect(201)).body;
  assert.equal((await cniTasks()).length,1);assert.equal((await cniTasks())[0].stage,"Quotation approval");assert.equal((await cniTasks())[0].reference,revised.number);

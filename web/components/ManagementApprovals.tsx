@@ -38,7 +38,8 @@ export function ManagementApprovals({session,onOpen,additionalBuckets,children,i
    if(!document||!cni&&detail.workflow_latest===false||document.number!==task.reference||!pending||amount===null||task.documentAmount==null||!new Decimal(amount).eq(task.documentAmount))throw Error('This quotation changed or is no longer awaiting approval. Refresh the list and review its saved version.');
    const comparison=document.snapshot?.revision?.comparison;
    const changed=Boolean(comparison?.previousPayable&&comparison?.proposedPayable&&!new Decimal(comparison.previousPayable).eq(comparison.proposedPayable));
-   const message=`${task.customer} · ${task.site}\n${document.number}\nFinal payable: PKR ${money(amount)}${changed?`\nRevision payable changed from PKR ${money(comparison.previousPayable)} to PKR ${money(comparison.proposedPayable)}. Approving acknowledges this change.`:''}\n\nApprove this saved quotation and move it to Ready to Send?`;
+   const belowMinimum=cni&&document.snapshot?.pricing?.belowMinimumPrice===true;
+   const message=`${task.customer} · ${task.site}\n${document.number}\nFinal payable: PKR ${money(amount)}${belowMinimum?'\nBELOW MINIMUM PRICE: the cabinet price is under PKR 15,500,000 per cabinet. Approving accepts this price.':''}${changed?`\nRevision payable changed from PKR ${money(comparison.previousPayable)} to PKR ${money(comparison.proposedPayable)}. Approving acknowledges this change.`:''}\n\nApprove this saved quotation and move it to Ready to Send?`;
    if(!await confirmRevision('Approve quotation',message,'Approve'))return;
    if(cni)await api(`/cni/${task.id}/review`,{csrf:session.csrfToken,body:{versionId:document.id,action:'Approved',remarks:'Approved by Management from the quotation approval list.'}});
    else await api('/coordinator/events',{csrf:session.csrfToken,body:{quotationId:task.id,kind:'Approved',notes:'Approved by Management from the quotation approval list.',acknowledgePriceChange:changed}});

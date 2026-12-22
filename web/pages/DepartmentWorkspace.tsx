@@ -428,7 +428,7 @@ export function DepartmentWorkspace({
                           ? `${Math.max(0, Math.floor((Date.now() - +new Date(t.started_at)) / 86400000))} days`
                           : "Not recorded"}</td>
                         <td>{t.blocker || "No recorded blocker"}</td>
-                        <td><Button variant="secondary" onClick={() => page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?onOpen?.(t):void openRevision({...t,sourceQuotationId:t.id})) : t.kind === "Sale confirmation" ? setQuotationReview({...t,sourceQuotationId:t.id}) : onOpen?.(t)}>{page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?"Continue Revision":"Create Revision") : "Review"}</Button>{page === coordinationBuckets[3] && t.kind==="Quotation revision" && <Button variant="neutral" onClick={() => { setNotice(""); setCloseRevision(t); }}>Close revision</Button>}{page === coordinationBuckets[1] && t.kind==="Commercial pricing" && <Button variant="neutral" onClick={() => { setNotice(""); setRetireBoq(t); }}>Not needed</Button>}{page === coordinationBuckets[2] && ["Sale confirmation","C&I proposal"].includes(t.kind)&&<Button variant="success" onClick={()=>setApprovalTarget({quotationId:t.kind==="Sale confirmation"?t.id:undefined,cniId:t.kind==="C&I proposal"?t.id:undefined,number:t.number})}>Record Approval</Button>}</td>
+                        <td><Button variant="secondary" onClick={() => page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?onOpen?.(t):void openRevision({...t,sourceQuotationId:t.id})) : t.kind === "Sale confirmation" ? setQuotationReview({...t,sourceQuotationId:t.id}) : onOpen?.(t)}>{page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?"Continue Revision":"Create Revision") : "Review"}</Button>{page === coordinationBuckets[3] && t.kind==="Quotation revision" && <Button variant="neutral" onClick={() => { setNotice(""); setCloseRevision(t); }}>Close revision</Button>}{page === coordinationBuckets[1] && t.kind==="Commercial pricing" && <Button variant="neutral" onClick={() => { setNotice(""); setRetireBoq(t); }}>Not needed</Button>}{page === coordinationBuckets[2] && ["Sale confirmation","C&I proposal"].includes(t.kind)&&!t.belowMinimumPrice&&<Button variant="success" onClick={()=>setApprovalTarget({quotationId:t.kind==="Sale confirmation"?t.id:undefined,cniId:t.kind==="C&I proposal"?t.id:undefined,number:t.number})}>Record Approval</Button>}</td>
                       </tr>
   );
   async function schedulingSaved() {
@@ -801,7 +801,7 @@ export function DepartmentWorkspace({
                         <tr key={r.id}>
                           <td>
                             <strong>
-                              {r.customerCode} · {r.site}
+                              {department === "coordination" ? r.customer || r.customerCode : r.customerCode} · {r.site}
                             </strong>
                             {r.data.headsupReceived && (
                               <p className="pz-caption">
@@ -925,7 +925,7 @@ export function DepartmentWorkspace({
                 <thead><tr><th>Customer / Site</th><th>Document</th><th>Status</th><th>Next action</th></tr></thead>
                 <PagedTableBody label="sites and documents">
                   {recentFirst(readyIndividuals).map(r=><tr key={r.id}>
-                    <td><strong>{r.customerCode} · {r.site}</strong><br/>{r.siteCode}</td>
+                    <td><strong>{r.customer || r.customerCode} · {r.site}</strong><br/>{r.siteCode}</td>
                     <td>{r.quotation?.number ?? r.references?.join(" · ") ?? r.routeLabel}<DocumentListDetails record={r}/></td>
                     <td>Approved · Awaiting dispatch</td>
                     <td style={{verticalAlign:"top"}}><div className="pz-action-row pz-quotation-revision-actions"><Button variant="secondary" onClick={()=>void open(r.id).catch(e=>setError(e.message))}>Review</Button><Button variant="secondary" onClick={()=>void openRevision(r)}>Create Revision</Button></div></td>

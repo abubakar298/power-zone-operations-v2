@@ -19,7 +19,7 @@ import { z } from "zod";
 import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
-import { priceCni, cniPolicy, savedCniPrice, cniBreakups } from "./cni-policy.js";
+import { priceCni, cniPolicy, savedCniPrice, cniBreakups, CNI_BELOW_MINIMUM_MESSAGE } from "./cni-policy.js";
 import { buildCniPdf } from "./cni-report.js";
 import { CNI_CONSOLIDATED_OFFER } from "./cni-offer-consolidated.js";
 import { cniAdditionalSchema, priceCniAdditional } from "./cni-additional.js";
@@ -337,6 +337,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
       ).rows[0];
       if (v?.id !== versionId)
         throw new HttpError(409, "Approve only the latest saved version.");
+      if (v.snapshot.pricing?.belowMinimumPrice) throw new HttpError(422, CNI_BELOW_MINIMUM_MESSAGE);
       await validateExternal(
         c,
         req.authSession!.user.id,

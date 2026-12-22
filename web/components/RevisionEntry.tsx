@@ -24,7 +24,7 @@ export function RevisionEntry({session,record,onBack,onOpen,children,embedded=fa
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  return <section className="pz-panel pz-stack">{!embedded&&<div className="pz-action-row"><Button variant="neutral" onClick={onBack}>Back to Revisions</Button></div>}<h2>{intent==='return'?'Return to Atif for Revision':'Create Revision'}</h2>
-  <p>{record.customerCode??''} · {record.site??record.number??''}{record.siteCode?` (${record.siteCode})`:''}</p>
+  <p>{record.customer||record.customerCode||''} · {record.site??record.number??''}{record.siteCode?` (${record.siteCode})`:''}</p>
   {children}
   <RevisionPricingSummary session={session} source={source}/>
   <form onSubmit={submit} className="pz-stack pz-revision-entry-form">

@@ -15,7 +15,9 @@ export const cniPolicy = Object.freeze({
  * the 5% gross-up and their old commercial page. */
 export const isGrossUpPolicy = (version: string) => !(Number(/^CNI-(\d+)/.exec(version)?.[1]) >= 4);
 export const cniBreakups = ["No Breakup", "Full Breakup"] as const;
-export const CNI_MINIMUM_MESSAGE = "Minimum price level reached: the price cannot go below PKR 15,500,000 per cabinet.";
+/** A lower price can be saved and sent, but only Management can approve it, in the portal (owner request, 22 December 2026).
+ * Until then such a price was refused. The saved pricing carries `belowMinimumPrice`. */
+export const CNI_BELOW_MINIMUM_MESSAGE = "Below the minimum price of PKR 15,500,000 per cabinet. Only Management can approve this quotation, in the portal.";
 /** The price a saved proposal was made at. Re-pricing it (Management discount) keeps that price;
  * only a new proposal or a Coordination revision uses the current standard price. */
 export type CniSavedPrice = { unitPayable: string; policyVersion: string };
@@ -58,7 +60,8 @@ export function priceCni(raw: unknown, saved?: CniSavedPrice) {
   const managementDiscount = !grossUp && value.addManagementDiscount ? new Decimal(cniPolicy.managementDiscountPerUnit).mul(value.quantity) : new Decimal(0);
   const payable = standard.minus(discount).minus(managementDiscount);
   const floor = new Decimal(cniPolicy.minimumUnitPayable).mul(value.quantity);
-  if (payable.lessThan(floor)) throw new Error(CNI_MINIMUM_MESSAGE);
+  if (!payable.greaterThan(0)) throw new Error("The discount must be less than the cabinet price.");
+  const belowMinimum = payable.lessThan(floor);
   const beforeTax = cashDeal(value)?payable:payable.div(rate.div(100).plus(1)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const tax = payable.minus(beforeTax);
   // CNI-4: no gross-up. The special discount is the typed discount plus the optional Management-approved one.
@@ -74,7 +77,8 @@ export function priceCni(raw: unknown, saved?: CniSavedPrice) {
     discount: discount.toFixed(2), payable: payable.toFixed(2),
     beforeTax: beforeTax.toFixed(2), tax: tax.toFixed(2), taxRate: rate.toString(),
     saleType:value.saleType,cashGstTreatment:value.cashGstTreatment,profitNote:retainedGst(value)?CASH_PROFIT_NOTE:undefined,
-    presentation: cashDeal(value)?"Inclusive":value.presentation, requiresDiscountApproval: discount.greaterThan(0),
+    presentation: cashDeal(value)?"Inclusive":value.presentation, requiresDiscountApproval: discount.greaterThan(0) || belowMinimum,
+    ...(belowMinimum ? { belowMinimumPrice: true as const } : {}),
     ...(value.includeDiscountInSellingPrice ? { includeDiscountInSellingPrice: true as const } : {}),
   });
 }
