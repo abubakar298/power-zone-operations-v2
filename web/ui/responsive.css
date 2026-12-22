@@ -35,8 +35,56 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
  .workspace.fixed-header-layout:not(.operations-layout):has(.topbar .gs){--coordination-header-height:128px}
  .workspace.fixed-header-layout.accounts-ui:has(.topbar .gs){margin-top:128px}
 }
+/* The phone menu opens under the top bar wherever the page is scrolled to, and scrolls
+   by itself when it is taller than the screen (small phones, phone held sideways). */
+@media (max-width:700px){
+ .workspace.fixed-header-layout > .sidebar.sidebar-open{position:fixed;inset:var(--coordination-header-height) 0 auto;width:100%;height:auto;max-height:calc(100dvh - var(--coordination-header-height));margin:0;overflow-y:auto;overscroll-behavior:contain;z-index:90;box-shadow:0 12px 24px #1924471f}
+ .approved-live-inventory .approved-inventory-sidebar.is-open{position:fixed;inset:117px 0 auto;width:auto;max-height:calc(100dvh - 117px);overscroll-behavior:contain;z-index:29;box-shadow:0 12px 24px #1924471f}
+}
+@media (max-width:760px){
+ .procurement-workspace .procurement-sidebar.menu-open{position:fixed;inset:var(--procurement-header-height) 0 auto;height:auto;max-height:calc(100dvh - var(--procurement-header-height));overscroll-behavior:contain;z-index:19;box-shadow:0 12px 24px #1924471f}
+}
+/* Lists on phones and tablets: the last column holds the row's button (Open, View, Edit). It stays in view at the
+   right edge while the other columns scroll under it, so nobody has to find it by swiping. Tables that are
+   filled in (inputs) and printed sheets keep their normal layout. */
+@media screen and (max-width:1100px){
+ :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child){position:sticky;right:0;z-index:1}
+ :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child)::before{content:"";position:absolute;inset:0 100% 0 auto;width:10px;background:linear-gradient(to left,#1924471f,transparent);pointer-events:none}
+ :where(.pz-table-scroll,.table-scroll,.pz-scroll-x)>:where(table)>:where(thead,tbody)>:where(tr)>:where(:last-child){background-color:var(--pz-surface,#fff)}
+}
+@media screen and (max-width:700px){
+ :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child){width:auto;min-width:0;max-width:132px;white-space:normal}
+ :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table>tbody>tr>td:last-child .pz-button{white-space:normal;max-width:100%}
+}
+/* Stock position totals: number under its label when there is no room beside it. */
+@media screen and (max-width:1100px){
+ .reconciled-stock.reconciled-stock .reconciled-summary>.reconciled-stat{grid-template-columns:minmax(0,1fr)}
+ .reconciled-stock.reconciled-stock .reconciled-summary>.reconciled-stat>:is(span,strong,small){padding-top:0;grid-column:1;grid-row:auto}
+}
+@media screen and (max-width:700px){.accounts-invoicing-table th{white-space:normal;overflow-wrap:anywhere}}
+@media (min-width:701px) and (max-width:900px){.approved-inventory-topbar .ob-account-name{display:none}}
+/* A long press or right-click is not something people find on a phone: show the same action as a button. */
+.approved-inventory .issue-change-item{display:none}
+@media screen and (pointer:coarse){
+ .approved-inventory .issue-change-item{display:inline-flex;align-items:center;min-height:44px;margin-top:4px;padding:8px 12px;border:1px solid var(--pz-border);border-radius:8px;background:var(--pz-surface);color:var(--pz-primary);font:inherit;font-size:13px;font-weight:600}
+ .approved-inventory .issue-form-id-picker .issue-remove-line.issue-remove-line{width:40px;height:40px;min-width:40px}
+}
+/* The DO item search opens at the top of the screen on phones and tablets: the table keeps its own sideways
+   scrolling, the choices are never cut off, and the on-screen keyboard cannot cover them. */
+@media screen and (pointer:coarse) and (max-width:1100px){
+ .approved-inventory .pz-table-scroll:has(.issue-form-id-menu){overflow:auto!important}
+ .approved-inventory .issue-form-id-menu.issue-form-id-menu{position:fixed;inset:8px 8px auto;z-index:120;min-width:0;width:auto;max-width:none;flex-wrap:wrap}
+ .approved-inventory .issue-form-id-menu>input[type=search]{flex:1 1 100%;width:100%;max-width:none;font-size:16px}
+ .approved-inventory .issue-form-id-menu>select{flex:1 1 100%;max-width:100%}
+ .approved-inventory .issue-form-id-menu .issue-id-search-results>[role=listbox]{max-height:min(240px,40dvh)}
+ .approved-inventory .issue-form-id-menu .issue-id-search-results [role=option]{min-height:44px;font-size:13px}
+}
 /* Touch screens: comfortable tap targets for buttons and form fields. */
 @media (pointer:coarse){
+ summary{min-height:44px;padding-block:10px}
+ a.pz-button{min-height:44px}
+ .pz-brand-chip.pz-brand-chip>button.pz-button.pz-button--neutral{flex-basis:32px;width:32px;min-width:32px;height:32px;min-height:32px;font-size:15px;line-height:32px}
+ .site-ledger-results td a{display:inline-flex;align-items:center;min-height:36px}
  .pz-button,select,input[type=text],input[type=search],input[type=date],input[type=number],input[type=email],input[type=password],input:not([type]){min-height:44px}
 }
 @media print{.pz-scroll-x{overflow:visible}}

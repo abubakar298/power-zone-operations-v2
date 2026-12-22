@@ -58,13 +58,20 @@ export function api<T>(
   inFlight.set(key, request);
   return request;
 }
+/** How long a request may take. A phone photo on slow mobile data needs longer than 30 seconds just to
+ * leave the phone, so a large upload also gets the time to send it at 40 KB a second, up to the
+ * server's own 5-minute limit. Ordinary requests keep the 30 seconds. */
+export function requestTimeLimit(bodyLength: number) {
+  return bodyLength <= 256 * 1024 ? 30_000 : Math.min(300_000, 30_000 + Math.ceil(bodyLength / 40));
+}
 async function send<T>(
   path: string,
   options?: { body: unknown; csrf?: string },
 ): Promise<T> {
   let response: Response;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const body = options ? JSON.stringify(options.body) : undefined;
+  const timeout = setTimeout(() => controller.abort(), requestTimeLimit(body?.length ?? 0));
   try {
     response = await fetch(`/api${path}`, {
       method: options ? "POST" : "GET",
@@ -77,7 +84,7 @@ async function send<T>(
             ...(options.csrf ? { "X-CSRF-Token": options.csrf } : {}),
           }
         : {})},
-      ...(options ? { body: JSON.stringify(options.body) } : {}),
+      ...(body === undefined ? {} : { body }),
     });
   } catch {
     clearTimeout(timeout);
@@ -90,9 +97,9 @@ async function send<T>(
   }
   try {
     if (response.status === 204) { if(options)workflowFeedback(path,options.body); return undefined as T; }
-    let body: { message?: string; requestId?: string; code?:string; user?:User };
+    let reply: { message?: string; requestId?: string; code?:string; user?:User };
     try {
-      body = await response.json();
+      reply = await response.json();
     } catch {
       if (controller.signal.aborted)
         throw new ApiError(
@@ -106,19 +113,19 @@ async function send<T>(
     }
     // An ended session (signed out or past its 12-hour limit) takes the app back to the sign-in page, which says why.
     if (response.status === 401 && path !== "/auth/login" && typeof window !== "undefined")
-      window.dispatchEvent(new CustomEvent("pz:session-ended", { detail: body.message ?? "" }));
-    if(response.status===409&&body.code==='SESSION_CHANGED')accountChanged();
-    if(response.ok&&['/auth/session','/auth/login'].includes(path)&&body.user){
-      if(path==='/auth/session'&&principalId&&principalId!==body.user.id){accountChanged();throw new ApiError(409,'The signed-in account changed. Reloading its workspace.');}
-      principalId=body.user.id;
+      window.dispatchEvent(new CustomEvent("pz:session-ended", { detail: reply.message ?? "" }));
+    if(response.status===409&&reply.code==='SESSION_CHANGED')accountChanged();
+    if(response.ok&&['/auth/session','/auth/login'].includes(path)&&reply.user){
+      if(path==='/auth/session'&&principalId&&principalId!==reply.user.id){accountChanged();throw new ApiError(409,'The signed-in account changed. Reloading its workspace.');}
+      principalId=reply.user.id;
     }
     if (!response.ok)
       throw new ApiError(
         response.status,
-        `${body.message ?? "The request could not be completed."}${body.requestId ? ` Reference: ${body.requestId}` : ""}`,
+        `${reply.message ?? "The request could not be completed."}${reply.requestId ? ` Reference: ${reply.requestId}` : ""}`,
       );
     if(options)workflowFeedback(path,options.body);
-    return body as T;
+    return reply as T;
   } finally {
     clearTimeout(timeout);
   }
