@@ -52,7 +52,7 @@ export function IposSharedList({ records, onPreview }: { records: any[]; onPrevi
       <thead><tr><th scope="col">SR#</th><th>Customer</th><th>Site / Branch code</th><th>IPO reference</th><th>PO reference / Date</th><th className="pz-ipo-actions-heading">Next actions</th></tr></thead>
       <PagedTableBody label="sites and documents">{sortSharedIpos(records).map((record, index) => <tr key={record.id}>
         <td>{index + 1}</td>
-        <td>{record.customer || record.customerCode}</td>
+        <td>{record.customer || record.customerCode}{record.customer && record.customerCode && <span className="pz-followup-secondary">{record.customerCode}</span>}</td>
         <td>{record.site}<br/><span className="pz-caption">{record.siteCode || "Not entered"}</span></td>
         <td>{record.data.ipoNumber || "Not available"}{record.data.sharedOrderNumber&&<div className="pz-caption">{sharedOrderLabel(record.data.sharedOrderNumber)}</div>}{record.data.ipoSalesPerson&&<div className="pz-caption">Salesperson: {record.data.ipoSalesPerson}</div>}<DocumentListDetails record={record}/>{record.data.historicalDelivered&&<small className="pz-caption" style={{display:"block"}}>Historical · already delivered</small>}</td>
         <td><SharedPoCell data={record.data}/></td>
