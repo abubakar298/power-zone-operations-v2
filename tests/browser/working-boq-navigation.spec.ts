@@ -6,9 +6,9 @@ for(const role of ['Coordinator','Management','Admin'])test(`${role} returns to 
  const post=async(path:string,data:any)=>{const r=await page.request.post('/api'+path,{headers,data});expect(r.ok(),await r.text()).toBe(true);return r.json();};
  const inputs=await survey(page.request,'WORK-'+role),draft=await post('/boqs/drafts',{version:0,inputs}),bp=await post('/boqs/preview',inputs),boq=await post('/boqs/prepare',{draftId:draft.id,version:draft.version,fingerprint:bp.fingerprint});
  await page.goto('/dashboard#workspace=pricing');await page.getByLabel('BOQ revision',{exact:true}).selectOption(boq.id);
- await expect(page.getByRole('button',{name:'Back to BOQ Settings',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Edit BOQ',exact:true})).toBeVisible();
  for(const qty of ['22','24']){
-  await page.getByRole('button',{name:'Back to BOQ Settings',exact:true}).click();await expect(page.getByRole('heading',{name:'Edit BOQ',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Edit BOQ',exact:true}).click();await expect(page.getByRole('heading',{name:'Edit BOQ',exact:true})).toBeVisible();
   await openBoqSection(page,2);await page.getByLabel('Panel quantity',{exact:true}).fill(qty);
   const response=page.waitForResponse(r=>r.url().endsWith('/api/boqs/prepare')&&r.request().method()==='POST');await page.getByRole('button',{name:'Save & Continue to Quotation Settings',exact:true}).click();const result=await response;expect(result.ok(),await result.text()).toBe(true);const saved=await result.json();expect(saved.id).toBe(boq.id);expect(saved.number).toBe(boq.number);
   await expect(page.getByLabel('BOQ revision',{exact:true})).toHaveValue(boq.id);await page.reload();await expect(page.getByLabel('BOQ revision',{exact:true})).toHaveValue(boq.id);
@@ -27,7 +27,7 @@ test('commercial revision switches to technical BOQ editing and exposes direct S
  const r=await post('/commercial/revision-requests',{sourceQuotationId:source.quote.id,origin:'Customer',costingChange:false,reason:'Change equipment quantities',requestedBy:'Customer',requestKey:crypto.randomUUID()});
  // Open the normal persisted task from the shared Revisions bucket.
  await page.goto('/dashboard#workspace=coordination');await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Revisions/}).click();await page.getByRole('row').filter({hasText:source.quote.number}).getByRole('button',{name:'Continue Revision',exact:true}).click();
- await expect(page.getByRole('button',{name:'Back to BOQ Settings',exact:true})).toBeVisible();await page.getByRole('button',{name:'Back to BOQ Settings',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Switch to technical revision',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Edit BOQ',exact:true})).toBeVisible();await page.getByRole('button',{name:'Edit BOQ',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Switch to technical revision',exact:true}).click();
  await expect(page.getByLabel('Panel quantity',{exact:true})).toHaveValue(String(source.inputs.panelQty));
  const saved=page.waitForResponse(x=>x.url().endsWith('/api/boqs/prepare')&&x.request().method()==='POST');await page.getByRole('button',{name:'Save & Continue to Quotation Settings',exact:true}).click();expect((await saved).ok()).toBe(true);
  await page.getByRole('button',{name:'Preview Quotation',exact:true}).click();await expect(page.getByRole('button',{name:'Save Revision',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Send to Management',exact:true})).toBeVisible();

@@ -19,6 +19,6 @@ export function AccountsCustomerPoAction({po,ipoNumber}:{po?:AccountsCustomerPo|
 
 /** Full preview under the IPO on the IPO Review page. */
 export function AccountsCustomerPoPreview({po,ipoNumber}:{po?:AccountsCustomerPo|null;ipoNumber:string}){
- if(po?.available&&po.url)return <DocumentPreview compactControls title={title(po,ipoNumber)} url={po.url} downloadFilename={po.filename??undefined}/>;
+ if(po?.available&&po.url)return <DocumentPreview title={title(po,ipoNumber)} url={po.url} downloadFilename={po.filename??undefined}/>;
  return <section className="ipo-document-preview accounts-customer-po-missing" aria-label={customerDocumentLabel(po)}><div className="ipo-preview-heading"><h4>{customerDocumentLabel(po)}</h4></div><p role="status">{customerPoDescription(po)}</p></section>;
 }

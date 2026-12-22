@@ -108,8 +108,8 @@ export function StockWatch({ session }: { session: Session }) {
                       <td>{r.orderBy ? (r.level === "urgent" || r.late ? <b>Now</b> : fmtDay(r.orderBy)) : "—"}</td>
                       <td><span className={CHIP[r.level].cls}>{CHIP[r.level].text}</span></td>
                       <td><span className="pr-actions">
-                        <button type="button" className="sw-link" onClick={() => setOpen(open === r.itemKey ? null : r.itemKey)}>{open === r.itemKey ? "Hide" : "Sites"}</button>
-                        {data.can.change && Number(r.short) > 0 && <button type="button" className="sw-link" onClick={() => orderFor(r)}>Order</button>}
+                        <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => setOpen(open === r.itemKey ? null : r.itemKey)}>{open === r.itemKey ? "Hide" : "Sites"}</button>
+                        {data.can.change && Number(r.short) > 0 && <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => orderFor(r)}>Order</button>}
                       </span></td>
                     </tr>
                   );
@@ -153,7 +153,7 @@ export function StockWatch({ session }: { session: Session }) {
                       <td className="site"><b>{name(l.itemKey)}</b><small>{unit(l.itemKey)}</small></td>
                       <td className="num"><input aria-label={`${name(l.itemKey)} quantity`} inputMode="decimal" value={l.quantity} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, quantity: e.target.value } : x)))} /></td>
                       <td className="num"><input aria-label={`${name(l.itemKey)} rate`} inputMode="decimal" placeholder="PKR" value={l.rate} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, rate: e.target.value } : x)))} /></td>
-                      <td><button type="button" className="sw-link" onClick={() => setLines(lines.filter((_, n) => n !== i))}>Remove</button></td>
+                      <td><button type="button" className="sw-link pz-button pz-button--danger" onClick={() => setLines(lines.filter((_, n) => n !== i))}>Remove</button></td>
                     </tr>
                   ))}</tbody>
                 </table></div>

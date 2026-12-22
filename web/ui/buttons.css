@@ -1,0 +1,24 @@
+/* From Uiverse.io by Mhyar-nsi - https://uiverse.io/Mhyar-nsi/tiny-wasp-99
+   MIT License, Copyright (c) Mhyar-nsi (Mahyar) */
+/* The one button look for the whole portal, in Power Zone colours: soft tint with coloured text; solid colour,
+ * white text and a soft ring on hover. Red is kept for delete and cancel actions only.
+ * Menu entries, dashboard cards, logos and list rows are buttons in code but not in looks, so they are left out. */
+:root .pz-button.pz-button:not([data-staff-sidebar] *,.sidebar *,.ob-sidebar *,.inventory-sidebar *,.procurement-sidebar *,[role=menu] *,.stage-card,.accounts-bucket,.programme-bucket,.programme-milestone-card,.ob-bucket,.inventory-dashboard-buckets>*,.approved-brand,.ob-brand,.procurement-brand,.pz-header-brand,.procurement-row-link,.accounts-customer-choice,.accounts-queue-switch *,.accounts-ageing *,.pz-ups-ageing-legend *,.accounts-coverage-bar *,.accounts-balances td:first-child *,.pz-brand-chip *,.pz-workflow-toast *){
+ --button-colour:var(--pz-primary);--button-tint:var(--pz-button-tint);
+ background:var(--button-tint);color:var(--button-colour);border:0;border-radius:var(--pz-radius-control);box-shadow:none;cursor:pointer;transition:background-color .3s,color .3s,box-shadow .3s;
+ &.pz-button--danger{--button-colour:var(--pz-danger);--button-tint:var(--pz-danger-bg)}
+ &:is([aria-pressed=true],[aria-current=page],.selected){background:var(--button-colour);color:#fff}
+ &:focus-visible{outline:3px solid var(--pz-focus);outline-offset:3px}
+ @media(hover:hover){&:hover:not(:disabled){background:var(--button-colour);color:#fff;box-shadow:0 0 0 5px color-mix(in srgb,var(--button-colour) 37%,transparent)}}
+ &:active:not(:disabled){background:var(--button-colour);color:#fff}
+ &:disabled{background:var(--pz-disabled-bg);color:var(--pz-disabled-text);cursor:not-allowed}
+ &[aria-busy=true]{cursor:progress}
+ @media(prefers-reduced-motion:reduce){transition:none}
+}
+.pz-action-row>.pz-button:not([aria-label]){min-width:100px}
+.sw-link.pz-button.pz-button{min-height:36px;padding:6px 12px}
+@media(pointer:coarse){.sw-link.pz-button.pz-button{min-height:44px}}
+.pz-zoom{display:flex;align-items:center;gap:var(--pz-space-2);margin-block:var(--pz-space-2) 12px}
+.ipo-document-preview+.pz-action-row{margin-top:16px}
+.pz-zoom .pz-button.pz-button{width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:0;font-size:20px;line-height:1}
+.pz-zoom>span{min-width:52px;text-align:center;font-size:var(--pz-text-sm);font-variant-numeric:tabular-nums}

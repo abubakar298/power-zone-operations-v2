@@ -171,7 +171,7 @@ export function Backups({ session }: { session: Session }) {
               : "must match the backup passphrase"}
           </small>
         </label>
-        <button type="submit" disabled={busy}>
+        <button className="pz-button pz-button--neutral" type="submit" disabled={busy}>
           {busy ? "Preparing encrypted backup…" : "Download encrypted backup"}
         </button>
       </form>
@@ -191,7 +191,7 @@ export function Backups({ session }: { session: Session }) {
             {d.last_used_at
               ? new Date(d.last_used_at).toLocaleString()
               : "Not yet"}
-            <button
+            <button className="pz-button pz-button--danger"
               type="button"
               onClick={async () => {
                 if (

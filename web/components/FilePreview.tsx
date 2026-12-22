@@ -22,7 +22,7 @@ export function canPreview(name:string,type=''){
 export function ChosenFilePreview({file,label='Preview'}:{file:File;label?:string}){
  const [open,setOpen]=useState(false);
  if(!canPreview(file.name,file.type))return <small className="pz-file-actions__note">No preview for this file type</small>;
- return <><Button variant="neutral" aria-label={`${label}: ${file.name}`} onClick={()=>setOpen(true)}>{label}</Button>{open&&<AccountsRecordDialog title={file.name} subtitle="Chosen file · not uploaded yet" onClose={()=>setOpen(false)}><DocumentPreview url={'chosen-file:'+file.name} title={file.name} data={file} showDownload={false} compactControls/></AccountsRecordDialog>}</>;
+ return <><Button variant="neutral" aria-label={`${label}: ${file.name}`} onClick={()=>setOpen(true)}>{label}</Button>{open&&<AccountsRecordDialog title={file.name} subtitle="Chosen file · not uploaded yet" onClose={()=>setOpen(false)}><DocumentPreview url={'chosen-file:'+file.name} title={file.name} data={file} showDownload={false}/></AccountsRecordDialog>}</>;
 }
 
 /** Preview of a saved file inside the page, next to its own Download button.
@@ -30,5 +30,5 @@ export function ChosenFilePreview({file,label='Preview'}:{file:File;label?:strin
 export function StoredFileActions({url,title,filename,mediaType,previewLabel='Preview',downloadLabel='Download'}:{url:string;title:string;filename?:string;mediaType?:string;previewLabel?:string;downloadLabel?:string}){
  const [open,setOpen]=useState(false);
  const previewable=!mediaType&&!filename||canPreview(filename??title,mediaType);
- return <div className="pz-file-actions">{previewable?<Button variant="secondary" aria-label={`${previewLabel}: ${title}`} onClick={()=>setOpen(true)}>{previewLabel}</Button>:<small className="pz-file-actions__note">No preview for this file type · use Download</small>}<DocumentDownload url={url} title={title} label={downloadLabel} downloadFilename={filename}/>{open&&<AccountsRecordDialog title={title} onClose={()=>setOpen(false)}><DocumentPreview url={url} title={title} downloadFilename={filename} compactControls/></AccountsRecordDialog>}</div>;
+ return <div className="pz-file-actions">{previewable?<Button variant="secondary" aria-label={`${previewLabel}: ${title}`} onClick={()=>setOpen(true)}>{previewLabel}</Button>:<small className="pz-file-actions__note">No preview for this file type · use Download</small>}<DocumentDownload url={url} title={title} label={downloadLabel} downloadFilename={filename}/>{open&&<AccountsRecordDialog title={title} onClose={()=>setOpen(false)}><DocumentPreview url={url} title={title} downloadFilename={filename}/></AccountsRecordDialog>}</div>;
 }

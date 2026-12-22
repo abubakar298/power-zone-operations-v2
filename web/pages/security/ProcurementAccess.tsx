@@ -49,7 +49,7 @@ export function ProcurementAccess({ session }: { session: Session }) {
                     <td>{SHORT[g.capability]}</td>
                     <td className="date">{fmtAt(g.since)}</td>
                     <td>{g.reason}</td>
-                    <td><button type="button" className="sw-link" disabled={busy} onClick={() => {
+                    <td><button type="button" className="sw-link pz-button pz-button--danger" disabled={busy} onClick={() => {
                       const reason = window.prompt(`Why remove ${g.capability} access from ${g.email}?`);
                       if (reason && reason.trim().length >= 3) void change({ email: g.email, capability: g.capability, action: "remove", reason: reason.trim() }, `${g.email}: ${g.capability} access removed.`);
                     }}>Remove</button></td>

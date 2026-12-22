@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {FileUpload} from '../ui/FileUpload.js';
@@ -834,10 +835,10 @@ export function Boqs({
         <>
           <div className="panel-heading">
             <h2>BOQ workspace</h2>
-            <button className="primary" onClick={() => fresh()}>
+            <button className="primary pz-button pz-button--primary" onClick={() => fresh()}>
               New BOQ
             </button>
-            <button onClick={() => fresh("General quotation")}>
+            <button className="pz-button pz-button--neutral" onClick={() => fresh("General quotation")}>
               Quick BOQ · no survey
             </button>
           </div>
@@ -880,7 +881,7 @@ export function Boqs({
                         </td>
                         <td className="numeric">{money(r.total)}</td>
                         <td>
-                          <button
+                          <button className="pz-button pz-button--neutral"
                             disabled={busy}
                             onClick={() => void openReview(r.id)}
                           >
@@ -962,7 +963,7 @@ export function Boqs({
             <h2>
               Costing review · Draft version {currentReview.draft_version}
             </h2>
-            <button onClick={() => setView("list")}>Back to BOQs</button>
+            <BackStep onBack={() => setView("list")}/>
           </div>
           <section className="detail-panel">
             <p>
@@ -1031,14 +1032,14 @@ export function Boqs({
                     />
                   </label>
                   <div className="survey-actions">
-                    <button
+                    <button className="pz-button pz-button--neutral"
                       disabled={busy || !reviewComments.trim()}
                       onClick={() => void decide("Changes requested")}
                     >
                       Request revision
                     </button>
                     <button
-                      className="primary"
+                      className="primary pz-button pz-button--primary"
                       disabled={busy}
                       onClick={() => void decide("Approved")}
                     >
@@ -1046,7 +1047,7 @@ export function Boqs({
                     </button>
                     {onPricing && (
                       <button
-                        className="primary"
+                        className="primary pz-button pz-button--primary"
                         disabled={busy}
                         onClick={() => void decide("Approved", true)}
                       >
@@ -1140,7 +1141,7 @@ export function Boqs({
                     the quotation instructions entered above.
                   </label>
                   <button
-                    className="primary"
+                    className="primary pz-button pz-button--primary"
                     disabled={
                       busy ||
                       !externalConfirmed ||
@@ -1182,7 +1183,7 @@ export function Boqs({
                   d.review_id === currentReview.id &&
                   d.review_status === "Changes requested",
               ) && (
-                <button
+                <button className="pz-button pz-button--neutral"
                   disabled={busy}
                   onClick={() => {
                     const d = drafts.find(
@@ -1195,7 +1196,7 @@ export function Boqs({
                 </button>
               )}
             {currentReview.revision_id && (
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy}
                 onClick={() => void openSaved(currentReview.revision_id)}
               >
@@ -1210,14 +1211,10 @@ export function Boqs({
         </>
       ) : view === "saved" ? (
         <>
-          <button
-            onClick={() => {
+          <BackStep onBack={() => {
               setView("list");
               setNotice("");
-            }}
-          >
-            Back to BOQs
-          </button>
+            }}/>
           {!baseRevisionId && <section className="detail-panel">
             <h3>Revision / History</h3>
             {onPricing &&
@@ -1225,7 +1222,7 @@ export function Boqs({
                 session.user.role,
               ) && (
                 <button
-                  className="primary"
+                  className="primary pz-button pz-button--primary"
                   disabled={busy}
                   onClick={() => onPricing(saved.id)}
                 >
@@ -1236,7 +1233,7 @@ export function Boqs({
               {saved.revision_origin ?? "Initial / legacy"} ·{" "}
               {saved.revision_reason} · Current view: {saved.number}
             </p>
-            <button
+            <button className="pz-button pz-button--neutral"
               disabled={
                 busy || (history.length > 0 && history[0].id !== saved.id)
               }
@@ -1274,17 +1271,12 @@ export function Boqs({
             </h2>
             {/* Retain BOQ-list navigation for other roles; archived from Atif’s quotation entry. */}
             {session.user.role !== "Coordinator" && (
-            <button
-              onClick={() => {
+            <BackStep disabled={busy} onBack={() => {
                 if (confirmLeaveWorkspace()) {
                   setDirty(false);
                   setView("list");
                 }
-              }}
-              disabled={busy}
-            >
-              Back to BOQs
-            </button>
+              }}/>
             )}
           </div>
           <p>
@@ -1544,7 +1536,7 @@ export function Boqs({
                                 )
                                 .join(" · ")}
                             </p>
-                            <button
+                            <button className="pz-button pz-button--neutral"
                               type="button"
                               disabled={busy}
                               onClick={applySuggestions}
@@ -1626,7 +1618,7 @@ export function Boqs({
                     <div key={index} className="cni-extra-item">
                       <div className="cni-extra-head">
                         <strong>Additional item {index + 1}</strong>
-                        <button
+                        <button className="pz-button pz-button--danger"
                           type="button"
                           aria-label={`Remove item ${index + 1}`}
                           onClick={() => {
@@ -1730,7 +1722,7 @@ export function Boqs({
                       </div>
                     </div>
                   ))}
-                  <button
+                  <button className="pz-button pz-button--neutral"
                     type="button"
                     disabled={additionalItems.length >= 20}
                     onClick={() => {
@@ -1789,7 +1781,7 @@ export function Boqs({
                 </details>
               )}
               <div className="survey-actions">
-                {session.user.role!=="Coordinator"&&<button
+                {session.user.role!=="Coordinator"&&<button className="pz-button pz-button--neutral"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -1808,8 +1800,8 @@ export function Boqs({
                 >
                   Save BOQ Draft
                 </button>}
-                {onPricing&&["Admin","Management"].includes(session.user.role)&&<button type="button" disabled={busy||revisionMode} onClick={event=>{const formElement=event.currentTarget.form;if(formElement?.reportValidity())void calculate(event,true);}}>Calculate &amp; review BOQ</button>}
-                <button className="primary" disabled={busy || revisionMode} type="submit">
+                {onPricing&&["Admin","Management"].includes(session.user.role)&&<button className="pz-button pz-button--neutral" type="button" disabled={busy||revisionMode} onClick={event=>{const formElement=event.currentTarget.form;if(formElement?.reportValidity())void calculate(event,true);}}>Calculate &amp; review BOQ</button>}
+                <button className="primary pz-button pz-button--primary" disabled={busy || revisionMode} type="submit">
                   {busy ? "Processing…" : onPricing&&["Admin","Management","Coordinator"].includes(session.user.role)?"Save & Continue to Quotation Settings":"Calculate & review BOQ"}
                 </button>
               </div>
@@ -1831,7 +1823,7 @@ export function Boqs({
                     : "Check this costing, then create the quotation at standard policy prices. Management reviews the quotation."}
                 </p>
                 <button
-                  className="primary"
+                  className="primary pz-button pz-button--primary"
                   disabled={busy || (uploads.length > 0 && !reviewed)}
                   onClick={() => {
                     void submitReview();

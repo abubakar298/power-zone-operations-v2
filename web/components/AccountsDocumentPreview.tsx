@@ -1,3 +1,4 @@
+import {ZoomControls} from '../ui/ZoomControls.js';
 import {departmentFetch} from '../department-view.js';
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button.js";
@@ -14,7 +15,6 @@ export function DocumentPreview({
   data,
   onReady,
   downloadFilename,
-  compactControls = false,
   showDownload = true,
 }: {
   url: string;
@@ -23,7 +23,6 @@ export function DocumentPreview({
   data?: Blob;
   onReady?: () => void;
   downloadFilename?:string;
-  compactControls?:boolean;
   /** Off for a file that is only on the user's computer (chosen, not uploaded yet). */
   showDownload?:boolean;
 }) {
@@ -110,35 +109,7 @@ export function DocumentPreview({
         <h4>{title}</h4>
         {showDownload && <DocumentDownload url={url} title={title} data={data ?? loaded?.blob} downloadFilename={loaded?.filename ?? downloadFilename}/>}
       </div>
-      {compactControls ? <div className="ipo-preview-toolbar" role="group" aria-label={title + " zoom controls"}>
-        <div className="ipo-preview-zoom-group">
-          <Button variant="neutral" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 50} onClick={() => setZoom(v => v - 25)}>−</Button>
-          <span className="ipo-preview-zoom-value" aria-live="polite" aria-atomic="true">{zoom}%</span>
-          <Button variant="neutral" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(v => v + 25)}>+</Button>
-        </div>
-        <Button variant="neutral" onClick={() => setZoom(100)}>Fit width</Button>
-      </div> : (
-      <div className="pz-action-row" aria-label={title + " zoom controls"}>
-        <Button
-          variant="neutral"
-          disabled={zoom <= 50}
-          onClick={() => setZoom((v) => v - 25)}
-        >
-          Zoom out
-        </Button>
-        <span aria-live="polite">{zoom}%</span>
-        <Button
-          variant="neutral"
-          disabled={zoom >= 250}
-          onClick={() => setZoom((v) => v + 25)}
-        >
-          Zoom in
-        </Button>
-        <Button variant="neutral" onClick={() => setZoom(100)}>
-          Fit width
-        </Button>
-      </div>
-      )}
+      <ZoomControls title={title} zoom={zoom} onZoom={setZoom}/>
       {status && <p role="status">{status}</p>}
       {status && status !== "Loading document…" && (
         <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>

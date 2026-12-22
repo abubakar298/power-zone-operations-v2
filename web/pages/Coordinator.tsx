@@ -295,10 +295,10 @@ export function LegacyCoordinator({
               onChange={(e) => setFeedback(e.target.value)}
             />
           </label>
-          <button type="submit" disabled={busy || !feedback.trim()}>
+          <button className="pz-button pz-button--neutral" type="submit" disabled={busy || !feedback.trim()}>
             Confirm revision request
           </button>
-          <button
+          <button className="pz-button pz-button--neutral"
             type="button"
             disabled={busy}
             onClick={() => setFeedbackTask(undefined)}
@@ -714,7 +714,7 @@ export function LegacyCoordinator({
                         <div className="bucket-actions">
                           {t.status ===
                             "Quotation ready: submit for approval" && (
-                            <button
+                            <button className="pz-button pz-button--neutral"
                               disabled={busy}
                               onClick={() => void action(t, "Submitted")}
                             >
@@ -724,13 +724,13 @@ export function LegacyCoordinator({
                           {t.status === "Awaiting quotation approval" &&
                             manager && (
                               <>
-                                <button
+                                <button className="pz-button pz-button--neutral"
                                   disabled={busy}
                                   onClick={() => void action(t, "Approved")}
                                 >
                                   Approve quotation
                                 </button>
-                                <button
+                                <button className="pz-button pz-button--neutral"
                                   disabled={busy}
                                   onClick={() =>
                                     void action(t, "Changes requested")
@@ -741,7 +741,7 @@ export function LegacyCoordinator({
                               </>
                             )}
                           {t.status === "Awaiting PO / sale confirmation" && (
-                            <button
+                            <button className="pz-button pz-button--neutral"
                               disabled={busy}
                               onClick={() => void action(t, "PO received")}
                             >

@@ -535,7 +535,7 @@ export function QuotationWorkflow({
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </label>
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy || !notes.trim()}
                 onClick={() => void transition("Changes requested")}
               >
@@ -623,7 +623,7 @@ export function QuotationWorkflow({
         {q.workflow_latest !== false &&
           !q.workflow_status &&
           (manager || author) && (
-            <div className="pz-send-action"><button
+            <div className="pz-send-action"><button className="pz-button pz-button--neutral"
               disabled={busy}
               onClick={() => void transition("Submitted")}
             >
@@ -669,19 +669,19 @@ export function QuotationWorkflow({
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </label>
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy}
                 onClick={() => void transition("Approved")}
               >
                 Final approve quotation
               </button>
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy || lump.pending || target.pending}
                 onClick={() => void createFinalQuotation()}
               >
                 Send selected adjustments to Atif
               </button>
-              <button disabled={busy} onClick={() => setRevision(true)}>
+              <button className="pz-button pz-button--neutral" disabled={busy} onClick={() => setRevision(true)}>
                 Request revision
               </button>
               {revision && (
@@ -696,7 +696,7 @@ export function QuotationWorkflow({
                     Enter the requested changes in Review comments. A proposed
                     discount will be included in the revision feedback.
                   </p>
-                  <button
+                  <button className="pz-button pz-button--neutral"
                     disabled={
                       busy ||
                       !notes.trim() ||
@@ -707,7 +707,7 @@ export function QuotationWorkflow({
                   >
                     Confirm revision request
                   </button>
-                  <button
+                  <button className="pz-button pz-button--neutral"
                     type="button"
                     disabled={busy}
                     onClick={() => setRevision(false)}

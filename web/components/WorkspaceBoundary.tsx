@@ -18,7 +18,7 @@ export class WorkspaceBoundary extends Component<
             Reload the page to reconnect. Previously saved documents are
             retained.
           </p>
-          <button onClick={() => window.location.reload()}>Reload page</button>
+          <button className="pz-button pz-button--neutral" onClick={() => window.location.reload()}>Reload page</button>
         </section>
       );
     return this.props.children;

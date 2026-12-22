@@ -511,7 +511,7 @@ export function Operations({
                 />
               </label>
               <button
-                className="dark-button"
+                className="pz-button pz-button--primary"
                 disabled={busy || !ipoId || !source || sourceLoading}
               >
                 {busy ? "Sending…" : "Send BOQ to Operations"}
@@ -605,7 +605,7 @@ export function Operations({
                   <td>{r.snapshot.issuedBy}</td>
                   <td>
                     <button
-                      className="workflow-button"
+                      className="pz-button pz-button--neutral"
                       disabled={busy}
                       onClick={() => setSelected(r)}
                     >
@@ -700,7 +700,7 @@ export function Operations({
                     ))}
                   </fieldset>
                   <button
-                    className="dark-button"
+                    className="pz-button pz-button--primary"
                     disabled={
                       busy || !!selected.store_issuance_id || !isOperations
                     }
@@ -729,7 +729,7 @@ export function Operations({
               ) : (
                 isOperations && (
                   <button
-                    className="dark-button"
+                    className="pz-button pz-button--primary"
                     disabled={
                       busy ||
                       !planReady ||

@@ -139,7 +139,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
                           {edit ? <input className="pz-misc-qty" aria-label={`${item?.name ?? l.itemKey} quantity`} inputMode="decimal" value={l.quantity}
                             onChange={(e) => change(lines.map((x, i) => (i === n ? { ...x, quantity: e.target.value } : x)))} /> : qty(l.quantity)}
                         </td>
-                        {edit && <td><button type="button" className="pz-misc-remove" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}>Remove</button></td>}
+                        {edit && <td><button type="button" className="pz-misc-remove pz-button pz-button--danger" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}>Remove</button></td>}
                       </tr>
                     );
                   })}

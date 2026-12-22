@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {actors,login,seedQuote} from './release-fixtures.js';
 
@@ -10,7 +11,7 @@ for(const stage of ['ready','followup'] as const)test(`Coordinator starts a ${st
  await page.route('**/api/project-workflow/'+record.id,r=>r.fulfill({json:{record,files:[]}}));
  await page.goto('/dashboard#workspace=coordination');
  await page.getByRole('button',{name:stage==='ready'?/^Ready to Send/:/^Customer Follow-up/}).click();
- const revisionButton=stage==='ready'?'Create Revision':'Revise';
+ const revisionButton=stage==='ready'?'Revise Quotation':'Revise';
  const row=page.getByRole('row').filter({hasText:inputs.siteName});
  await expect(row.getByRole('button',{name:revisionButton,exact:true})).toBeVisible();
  // Review and revision remain parallel actions; descriptions cannot stretch or recenter them.
@@ -21,10 +22,10 @@ for(const stage of ['ready','followup'] as const)test(`Coordinator starts a ${st
   await expect(page.getByRole('button',{name:/^PO Receipt/})).toHaveCount(0);
   await page.getByRole('button',{name:'Record Heads-up',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Record Heads-up',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Back to Customer Follow-up',exact:true}).click();
+  await topBack(page);
   await row.getByRole('button',{name:'Review',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Create Revision',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Back to Customer Follow-up',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Revise Quotation',exact:true})).toBeVisible();
+  await topBack(page);
  }
  await row.getByRole('button',{name:revisionButton,exact:true}).click();
  await page.getByLabel('Revision reason',{exact:true}).fill('Customer requested an isolated '+stage+' revision');

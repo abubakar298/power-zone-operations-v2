@@ -124,7 +124,7 @@ export function RfqPanel({ session, d, post }: { session: Session; d: RequestDet
                   <td className="site"><b>{v.vendor}</b>{v.contact && <small>{v.contact}</small>}</td>
                   <td><a href={`/api/procurement/rfqs/${f.id}/vendors/${v.id}/pdf`} download>PDF</a> · <a href={`/api/procurement/rfqs/${f.id}/vendors/${v.id}/xlsx`} download>Excel</a></td>
                   <td>{v.repliedAt ? <span className="sw-chip sw-chip--ok">Quoted {quotedBy(v.vendor)} of {d.lines.length}</span> : <span className="sw-chip">Waiting</span>}</td>
-                  <td>{edit && <button type="button" className="sw-link" onClick={() => pickVendor(v.vendor)}>Enter quotation</button>}</td>
+                  <td>{edit && <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => pickVendor(v.vendor)}>Enter quotation</button>}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -140,10 +140,10 @@ export function RfqPanel({ session, d, post }: { session: Session; d: RequestDet
               <div className="pr-addrow" key={i}>
                 <input aria-label={`Vendor ${i + 1}`} list={`rfq-vendors-${d.id}`} placeholder="Vendor name" value={v.name} maxLength={200} onChange={(e) => setVendors(vendors.map((x, n) => (n === i ? { ...x, name: e.target.value } : x)))} />
                 <input aria-label={`Vendor ${i + 1} contact`} placeholder="Contact (optional): person, phone, email" value={v.contact} maxLength={300} onChange={(e) => setVendors(vendors.map((x, n) => (n === i ? { ...x, contact: e.target.value } : x)))} />
-                {vendors.length > 1 && <button type="button" className="sw-link" onClick={() => setVendors(vendors.filter((_, n) => n !== i))}>Remove</button>}
+                {vendors.length > 1 && <button type="button" className="sw-link pz-button pz-button--danger" onClick={() => setVendors(vendors.filter((_, n) => n !== i))}>Remove</button>}
               </div>
             ))}
-            <div className="pr-actions"><button type="button" className="sw-link" onClick={() => setVendors([...vendors, { name: "", contact: "" }])}>+ Add another vendor</button></div>
+            <div className="pr-actions"><button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => setVendors([...vendors, { name: "", contact: "" }])}>+ Add another vendor</button></div>
             <label className="pr-muted">Quotations due by <input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
             <label className="pr-muted">Terms (one per line)<textarea className="pr-note" rows={6} value={terms} maxLength={6000} onChange={(e) => setTerms(e.target.value)} /></label>
             <div className="pr-actions">

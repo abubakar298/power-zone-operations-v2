@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {WorkspaceAccountMenu} from '../components/WorkspaceAccountMenu.js';
 import {ManagementHeaderSwitcher} from '../components/ManagementHeaderSwitcher.js';
@@ -92,7 +93,7 @@ function ReviewDetail({detail,access,session,onBack,onSaved,closingOnly=false}:{
  }
 
  return <>
-  <Button className="ob-back" onClick={onBack}>Back to reconciliations</Button>
+  <BackStep address onBack={onBack}/>
   <section className="pz-panel pz-stack"><div><h2>{row.item??'Final item ID needs review'}</h2><p>{row.description}</p></div><div className="ob-facts"><div><span>{closingOnly?'Source reference':'Batch'}</span>{standalone?<a href={String(row.sourceRow.sourceUrl??'')} target="_blank" rel="noreferrer">View source sheet</a>:closingOnly?<a href={'/inventory/parent-dos/review?group='+encodeURIComponent(row.groupId)}>View source Parent DO</a>:<strong>{row.groupTitle}</strong>}</div><div><span>Warehouse</span><strong>{row.warehouse}</strong></div><div><span>Origin</span><strong>{row.origin==='warehouse_stock'?'Warehouse stock':row.origin==='LP'?'Local purchase':row.origin}</strong></div><div><span>Decision</span><strong>{labels[detail.state]}</strong></div></div>
    {!standalone&&<div className="pz-table-scroll"><table className="ob-table"><thead><tr><th>Quantity</th><th>Value</th><th>Unit</th></tr></thead><tbody>{(closingOnly?['credited','warehouseReturn','creditDifference'] as (keyof Source['quantities'])[]:Object.keys(quantityLabels) as (keyof Source['quantities'])[]).map(key=><tr key={key}><td>{quantityLabels[key as keyof Source['quantities']]}</td><td>{row.quantities[key]??'Unknown'}</td><td>{row.unit}</td></tr>)}</tbody></table></div>}
    <p>Source conclusion: {row.sourceStatus}</p>{row.calculationHolds?.map(hold=><p key={hold}>{hold}</p>)}{row.stockPosting==='already-recorded-in-source'&&<p>Earlier stock correction retained. It will not be posted again.</p>}

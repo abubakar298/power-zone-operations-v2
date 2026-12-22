@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import { SurveyDispatchPlan, SurveySchedulePlan } from "./SurveyDispatch.js";
 import { CreateRecord } from "./CreateRecord.js";
 import { UblSurveyPackageActions, SurveyReportAttachments } from "./SurveyAttachments.js";
@@ -145,11 +146,7 @@ export function RecordEditor({
   if (design && r.designBucket === designBuckets[3])
     return (
       <div className="pz-stack">
-        <div className="pz-action-row">
-          <Button variant="neutral" onClick={onBack}>
-            Back to Sent to Coordination
-          </Button>
-        </div>
+        <BackStep onBack={onBack}/>
         <section className="pz-panel">
           <h2>
             {r.customerCode} · {r.site} ({r.siteCode})
@@ -175,11 +172,7 @@ export function RecordEditor({
   )
     return (
       <div className="pz-stack">
-        <div className="pz-action-row">
-          <Button variant="neutral" onClick={onBack}>
-            Back to workspace
-          </Button>
-        </div>
+        <BackStep onBack={onBack}/>
         <section className="pz-panel">
           <h2>
             {design ? r.customerCode : r.customer || r.customerCode} · {r.site} ({r.siteCode})
@@ -221,9 +214,7 @@ export function RecordEditor({
     );
   return (
     <div className="pz-stack">
-      <div className="pz-action-row">
-        <Button onClick={onBack}>Back to workspace</Button>
-      </div>
+      <BackStep onBack={onBack}/>
       {!requestReview && (
         <section className="pz-panel">
           <h2>

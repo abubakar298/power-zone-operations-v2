@@ -171,16 +171,16 @@ function MiscItemsList({ session, cat, onChanged }: { session: Session; cat: Mis
                     <td>{i.itemKey}</td>
                     <td>{e ? <input aria-label={`${i.itemKey} name`} value={e.name} maxLength={200} onChange={(x) => setEdit({ ...edit, [i.itemKey]: { ...e, name: x.target.value } })} /> : i.name}</td>
                     <td>{e ? <input className="pz-misc-unit" aria-label={`${i.itemKey} unit`} value={e.unit} maxLength={30} onChange={(x) => setEdit({ ...edit, [i.itemKey]: { ...e, unit: x.target.value } })} /> : i.unit}</td>
-                    <td><button type="button" className="sw-link" disabled={busy} onClick={() => void post(`/procurement/misc/items/${i.itemKey}/update`, { active: !i.active })}>{i.active ? "Yes · take off" : "No · put back"}</button></td>
+                    <td><button type="button" className="sw-link pz-button pz-button--neutral" disabled={busy} onClick={() => void post(`/procurement/misc/items/${i.itemKey}/update`, { active: !i.active })}>{i.active ? "Yes · take off" : "No · put back"}</button></td>
                     <td>
                       {e ? (
                         <span className="pr-actions">
                           <Button variant="secondary" loading={busy} disabled={!e.name.trim() || !e.unit.trim()} onClick={async () => {
                             if (await post(`/procurement/misc/items/${i.itemKey}/update`, { name: e.name.trim(), unit: e.unit.trim() })) { const n = { ...edit }; delete n[i.itemKey]; setEdit(n); }
                           }}>Save</Button>
-                          <button type="button" className="sw-link" onClick={() => { const n = { ...edit }; delete n[i.itemKey]; setEdit(n); }}>Cancel</button>
+                          <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => { const n = { ...edit }; delete n[i.itemKey]; setEdit(n); }}>Cancel</button>
                         </span>
-                      ) : <button type="button" className="sw-link" onClick={() => setEdit({ ...edit, [i.itemKey]: { name: i.name, unit: i.unit } })}>Edit</button>}
+                      ) : <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => setEdit({ ...edit, [i.itemKey]: { name: i.name, unit: i.unit } })}>Edit</button>}
                     </td>
                   </tr>
                 );

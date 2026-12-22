@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {actors,login} from './release-fixtures.js';
 test('completed jobs show ten latest actual completions and search includes older sites',async({page})=>{
@@ -52,7 +53,7 @@ test('QC completion queue pulses while usage is due and clears after the saved r
  await page.getByRole('button',{name:'Verify & Save Material Usage'}).click();
  await expect(page.getByText(/Material usage saved for Inventory reconciliation/)).toBeVisible();
  await expect(page.getByLabel('Verification note')).toHaveValue('');
- await page.getByRole('button',{name:/Back to sites/}).click();
+ await topBack(page);
  await expect(queue.locator('strong')).toHaveText('0');
  await expect(queue).toHaveCSS('animation-name','none');
  await expect(page.locator('.ob-table tbody tr')).toHaveCount(0);

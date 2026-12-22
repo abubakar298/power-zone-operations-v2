@@ -458,7 +458,7 @@ export function Orders({
               Sale has been confirmed against this exact quotation using the
               evidence recorded above.
             </label>
-            <button className="dark-button" disabled={busy}>
+            <button className="pz-button pz-button--primary" disabled={busy}>
               {busy ? "Working…" : "Review IPO"}
             </button>
           </form>
@@ -522,12 +522,12 @@ export function Orders({
           {saved&&<section className="detail-panel" aria-label="Departmental handoff status"><h3>Departmental handoffs</h3><p>Operations: {saved.operations_handoff?`Sent by ${saved.operations_handoff.sent_by} · ${new Date(saved.operations_handoff.created_at).toLocaleString()} · ${saved.operations_handoff.number}`:"Pending — send the approved BOQ to Operations."}</p><p>Accounts: {saved.accounts_handoff?`Sent by ${saved.accounts_handoff.sent_by} · ${new Date(saved.accounts_handoff.created_at).toLocaleString()}`:"Pending — send the issued IPO to Accounts."}</p></section>}
           <div className="survey-actions ipo-document-actions">
             {saved && onOperations && !initialIpoId && (
-              <button onClick={() => onOperations(saved.id)}>
+              <button className="pz-button pz-button--neutral" onClick={() => onOperations(saved.id)}>
                 {saved.operations_handoff ? "View Operations handoff" : "Send BOQ to Operations"}
               </button>
             )}
             {!saved && !review && preview && (
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -562,7 +562,7 @@ export function Orders({
             )}
             {!saved && manager && (
               <button
-                className="dark-button"
+                className="pz-button pz-button--primary"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -614,7 +614,7 @@ export function Orders({
                 }}
               />
             )}
-            <button
+            <button className="pz-button pz-button--neutral"
               disabled={busy}
               onClick={() =>
                 void act(async () => {
@@ -676,7 +676,7 @@ export function Orders({
                   {new Date(saved.accounts_handoff.created_at).toLocaleString()}
                 </p>
               ) : (
-                <button
+                <button className="pz-button pz-button--neutral"
                   disabled={busy}
                   onClick={() => {
                     if (

@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
@@ -161,7 +162,7 @@ test('standard quotation rows and subtotal retain the saved selling prices; orig
  const detail=await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json();
  const expected=pricing.snapshot.rows.reduce((sum:Decimal,row:any)=>sum.add(row.beforeTax).add(new Decimal(row.beforeTax).mul(row.taxRate).div(100)),new Decimal(0)).toFixed(2);
  expect(detail.snapshot.footer.find((r:any)=>r.label==='Total').amount).toBe(expected);
- const original=JSON.stringify(detail.snapshot);const download=page.waitForEvent('download');await page.getByRole('link',{name:'Download quotation PDF',exact:true}).click();
+ const original=JSON.stringify(detail.snapshot);const download=page.waitForEvent('download');await page.getByRole('link',{name:'Download',exact:true}).click();
  expect((await readFile((await(await download).path())!)).subarray(0,5).toString()).toBe('%PDF-');
  const formats=await page.request.get(`/api/commercial/quotations/${quote.id}/comparison.pdf`);expect(formats.ok()).toBe(true);expect((await formats.body()).subarray(0,5).toString()).toBe('%PDF-');
  expect(JSON.stringify((await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot)).toBe(original);
@@ -181,7 +182,7 @@ test('Coordinator can embed a revision discount, save it, export all six formats
  await openSavedQuote(page,quote.number);if(await page.getByRole('button',{name:'Create new quotation version',exact:true}).isVisible())await page.getByRole('button',{name:'Create new quotation version',exact:true}).click();
  await page.getByLabel('Revision reason',{exact:true}).fill('Customer requests the approved discount in item prices');await page.getByLabel('Requires costing change').selectOption('no');
  await page.getByRole('button',{name:'Start revision',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Confirm and send',exact:true}).click();
- await page.getByRole('button',{name:'Back to Quotation Settings',exact:true}).click();
+ await topBack(page);
  await expect(page.getByLabel('Discount (%)',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Add discount to selling price')).toBeVisible();
  await page.getByLabel('Add discount to selling price').check();
@@ -244,7 +245,7 @@ test('new BOQ draft keeps its measured quantities after saving and reopening on 
  await page.getByLabel('Customer',{exact:true}).fill('Alfalah');await page.getByRole('option',{name:/Alfalah/}).click();await page.getByLabel('New site name',{exact:true}).fill('Draft preservation 22301');await page.getByLabel('Site code',{exact:true}).fill('22301');
  await page.locator('summary').filter({hasText:'2 · Survey Quantities & Solution'}).click();await page.getByLabel('Panel quantity',{exact:true}).fill('60');await page.getByLabel('Panel wattage (W)',{exact:true}).fill('645');
  await page.getByRole('button',{name:'Save BOQ Draft',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Survey draft saved'})).toBeVisible();await expect(page.getByLabel('Panel quantity',{exact:true})).toHaveValue('60');
- await page.getByRole('button',{name:'Back to BOQs',exact:true}).click();await page.getByRole('button',{name:/Draft preservation 22301/}).click();await expect(page.getByLabel('Panel quantity',{exact:true})).toHaveValue('60');
+ await topBack(page);await page.getByRole('button',{name:/Draft preservation 22301/}).click();await expect(page.getByLabel('Panel quantity',{exact:true})).toHaveValue('60');
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test("Admin downloads an encrypted recovery backup and clears passphrases after download", async ({

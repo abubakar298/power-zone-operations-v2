@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {FileUpload} from '../ui/FileUpload.js';
 import { DocumentPreview } from "../components/DocumentPreview.js";
 import { useEffect, useState } from "react";
@@ -472,8 +473,7 @@ export function UblWorkflow({
       ) : (
         <>
           <div className="pz-action-row">
-            <Button
-              onClick={() => {
+            <BackStep onBack={() => {
                 if (!dirty || window.confirm("Discard unsaved changes?")) {
                   if (onBack) {
                     onBack();
@@ -483,12 +483,7 @@ export function UblWorkflow({
                   setDetail(undefined);
                   setDirty(false);
                 }
-              }}
-            >
-              {initialRequestId
-                ? "← Back to workspace"
-                : "← Back to UBL workflow"}
-            </Button>
+              }}/>
             <StatusBadge>{selected.stage}</StatusBadge>
           </div>
           <h3>

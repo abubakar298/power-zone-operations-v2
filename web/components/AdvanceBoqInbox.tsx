@@ -1,3 +1,4 @@
+import {BackStep} from './BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {useEffect,useState} from 'react';
 import {mergeOperationsMaterials,operationsStockStatus,isOperationsStockItem} from '../workspaces/operations-materials.js';
@@ -13,7 +14,7 @@ function OperationsMaterialTable({items,stockReview=false}:{items:any[];stockRev
 
 export function AdvanceStockReview({group,onBack}:{group:any;onBack:()=>void}){
  const items=group.items.filter(isOperationsStockItem);
- return <section className="pz-panel pz-stack"><div><Button variant="neutral" onClick={onBack}>Back to Advance BOQ</Button></div><h2>Reserve Stock</h2><p>{group.number} · {group.sites.length} sites</p><p className="pz-caption">Stock items only. Balance is available stock minus the combined BOQ demand. Stock quantities and minimum levels will be connected later.</p><OperationsMaterialTable items={items} stockReview/></section>;
+ return <section className="pz-panel pz-stack"><BackStep onBack={onBack}/><h2>Reserve Stock</h2><p>{group.number} · {group.sites.length} sites</p><p className="pz-caption">Stock items only. Balance is available stock minus the combined BOQ demand. Stock quantities and minimum levels will be connected later.</p><OperationsMaterialTable items={items} stockReview/></section>;
 }
 
 /** Received advance forecasts are distinct from final BOQs and material issuance. */

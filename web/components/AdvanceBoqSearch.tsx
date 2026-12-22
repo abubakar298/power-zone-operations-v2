@@ -121,7 +121,7 @@ export function AdvanceBoqSearch({ onOpen, regionScope = "" }: { onOpen: (refere
           <input type="date" aria-label="Received to" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
         </span>
         <span className="abq-summary">{loading ? "Loading…" : `${visible.length} of ${pool.length} advance BOQ${pool.length === 1 ? "" : "s"}`}</span>
-        {filtered && <button type="button" className="abq-clear" onClick={clear}>Clear</button>}
+        {filtered && <button type="button" className="pz-button pz-button--neutral" onClick={clear}>Clear</button>}
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       {!loading && !error && (

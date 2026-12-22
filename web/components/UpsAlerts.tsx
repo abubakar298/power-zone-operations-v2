@@ -1,8 +1,8 @@
+import {BackStep} from './BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {useEffect,useState} from 'react';
 import {api} from '../api.js';
-import {Button} from '../ui/Button.js';
 import {StatusBadge} from '../ui/StatusBadge.js';
 
 export function UpsAlerts(){
@@ -12,7 +12,7 @@ export function UpsAlerts(){
  const rows=recentFirst<any>(data?.rows??[]).filter((r:any)=>r.customer===customer).filter((r:any)=>[r.siteName,r.evidenceSiteName,r.siteCode,r.orderNumber,r.ipoNumber,r.reason].join(' ').toLowerCase().includes(search.toLowerCase()));
  return <section className="pz-stack pz-ups-alerts" aria-label="Department alerts">
   {!customer?<div className="stage-grid">{(['UBL','MBL'] as const).map(bank=><button key={bank} type="button" className="stage-card" onClick={()=>{setCustomer(bank);setSearch('');}}><span>{bank} UPS Sites</span><strong>{data?(data.rows??[]).filter((r:any)=>r.customer===bank).length:'—'}</strong><small>Flagged sites · Open list →</small></button>)}</div>:<>
-   <div className="pz-ups-alerts-toolbar"><h2>{customer} UPS Sites</h2><Button variant="neutral" onClick={()=>setCustomer(null)}>Back to alerts</Button></div>
+   <div className="pz-ups-alerts-toolbar"><h2>{customer} UPS Sites</h2><BackStep onBack={()=>setCustomer(null)}/></div>
    <p className="pz-caption">Flags track outstanding actions. A completed site can remain here for detail verification; installation-pending sites remain outside completed jobs.</p>
    <div className="pz-ups-alerts-toolbar"><label className="pz-field">Search flagged sites<input type="search" placeholder="Site, order, IPO or reason" value={search} onChange={e=>setSearch(e.target.value)}/></label></div>
    <p className="pz-caption" role="status">{rows.length} flagged sites</p>

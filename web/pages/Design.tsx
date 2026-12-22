@@ -725,7 +725,7 @@ export function LegacyDesign({ session }: { session: Session }) {
                       {error}
                     </p>
                   )}
-                  <button
+                  <button className="pz-button pz-button--neutral"
                     type="button"
                     disabled={busy}
                     onClick={() => void save(false)}
@@ -733,7 +733,7 @@ export function LegacyDesign({ session }: { session: Session }) {
                     Save survey draft
                   </button>
                   <button
-                    className="dark-button"
+                    className="pz-button pz-button--primary"
                     type="submit"
                     disabled={busy || !references.coordinators.length}
                   >

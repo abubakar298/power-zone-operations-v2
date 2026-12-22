@@ -1,3 +1,4 @@
+import {BackStep} from './BackStep.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {useEffect,useMemo,useState} from 'react';
 import {usePageChoice} from '../navigation/page-steps.js';
@@ -30,7 +31,7 @@ export function UblTechnicalReviewSummary({session,records,onBack,onOpen,onBatch
  const rows=source.map((r,i)=>({r,sr:i+1,s:results[r.id]})).filter(({r,s})=>[r.siteCode,r.site,s?.reviewNumber,s?.survey?.bessId,s?.remarks].join(' ').toLowerCase().includes(search.toLowerCase()));
  const switchHistory=(value:boolean)=>{if(!busy&&confirmLeaveWorkspace()){setNotes({});setConfirm(false);setHistoryView(value?'history':'awaiting');}};
  return <section className="pz-stack" aria-label="UBL Technical Review Summary">
- <div className="pz-action-row"><Button disabled={busy} onClick={()=>{if(confirmLeaveWorkspace())onBack();}}>Back to surveys</Button><Button disabled={busy} aria-pressed={!history} onClick={()=>switchHistory(false)}>Awaiting submission ({ready.length})</Button><Button disabled={busy} aria-pressed={history} onClick={()=>switchHistory(true)}>Sent to Atif ({submitted.length})</Button></div>
+ <div className="pz-action-row"><BackStep disabled={busy} onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/><Button disabled={busy} aria-pressed={!history} onClick={()=>switchHistory(false)}>Awaiting submission ({ready.length})</Button><Button disabled={busy} aria-pressed={history} onClick={()=>switchHistory(true)}>Sent to Atif ({submitted.length})</Button></div>
  <h2>UBL Technical Review Summary</h2><p>{history?'Saved submitted technical reviews.':'Review all ready UBL surveys, their current saved inputs and technical remarks, then send the selected batch to Atif.'}</p>
  <Field id="ubl-technical-summary-search" label="Search branch code, site, BESS ID or remarks"><input id="ubl-technical-summary-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
  <p role="status">Showing {rows.length} of {source.length} {history?'submitted':'awaiting submission'} UBL sites.</p>

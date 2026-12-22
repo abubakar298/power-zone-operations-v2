@@ -1,3 +1,4 @@
+import {ZoomControls} from '../ui/ZoomControls.js';
 import {ApprovedMaterialPreview,isApprovedMaterialDocument} from '../inventory-approved/ApprovedMaterialPreview.js';
 import {departmentFetch} from '../department-view.js';
 import { useEffect, useRef, useState } from "react";
@@ -100,26 +101,7 @@ function NativeDocumentPreview({
         <h4>{title}</h4>
         <DocumentDownload url={url} title={title} data={data ?? loaded?.blob} downloadFilename={loaded?.filename} />
       </div>
-      <div className="pz-action-row" aria-label={title + " zoom controls"}>
-        <Button
-          variant="neutral"
-          disabled={zoom <= 50}
-          onClick={() => setZoom((v) => v - 25)}
-        >
-          Zoom out
-        </Button>
-        <span aria-live="polite">{zoom}%</span>
-        <Button
-          variant="neutral"
-          disabled={zoom >= 250}
-          onClick={() => setZoom((v) => v + 25)}
-        >
-          Zoom in
-        </Button>
-        <Button variant="neutral" onClick={() => setZoom(100)}>
-          Fit width
-        </Button>
-      </div>
+      <ZoomControls title={title} zoom={zoom} onZoom={setZoom}/>
       {status && <p role="status">{status}</p>}
       {status && status !== "Loading document…" && (
         <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>

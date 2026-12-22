@@ -1,3 +1,4 @@
+import {ZoomControls} from '../ui/ZoomControls.js';
 import {useRef,useState} from 'react';
 import {Button} from '../ui/Button.js';
 import {paginateMaterialRows} from './print-pagination.mjs';
@@ -18,9 +19,9 @@ export function InventorySheet({copies=[],title,number,details,rows,quantityLabe
  const pages:((typeof listed)[number]|undefined)[][]=paginateMaterialRows(listed,'do',{headerText:site??'',blankRows:3});
  async function save(){if(!root.current)return;setBusy(true);setError('');try{await saveApprovedSheetsPdf(root.current,downloadName({site,documentType:title,identity:number,reference:number,extension:'pdf'}));}catch(e){setError('Could not create the PDF: '+(e instanceof Error?e.message:'conversion failed')+'. Use Print, or try again.');}finally{setBusy(false);}}
  return <section className="ipo-document-preview" aria-label={number}>
-  <div className="ipo-preview-heading"><h4>{number}</h4><div className="pz-action-row">{copies.length>1&&<label className="inventory-sheet-copies">Copies<select value={copy} onChange={e=>setCopy(e.target.value)}><option value="all">All copies ({copies.length})</option>{copies.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></label>}<Button onClick={()=>root.current&&void printApprovedSheets(root.current,number)}>Print</Button><Button loading={busy} onClick={()=>void save()}>Download PDF</Button></div></div>
+  <div className="ipo-preview-heading"><h4>{number}</h4><div className="pz-action-row">{copies.length>1&&<label className="inventory-sheet-copies">Copies<select value={copy} onChange={e=>setCopy(e.target.value)}><option value="all">All copies ({copies.length})</option>{copies.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></label>}<Button onClick={()=>root.current&&void printApprovedSheets(root.current,number)}>Print</Button><Button loading={busy} onClick={()=>void save()}>Download</Button></div></div>
   {error&&<p role="alert">{error}</p>}
-  <div className="pz-action-row"><Button onClick={()=>setZoom(Math.max(50,zoom-10))}>Zoom out</Button><span>{zoom}%</span><Button onClick={()=>setZoom(Math.min(150,zoom+10))}>Zoom in</Button><Button onClick={()=>setZoom(100)}>Fit width</Button></div>
+  <ZoomControls title={number} zoom={zoom} onZoom={setZoom} max={150} step={10}/>
   <div className="approved-inventory approved-document-scroll"><div className="inventory-app-shell issue-print-preview-page" style={{zoom:zoom/100}} ref={root}>
    <div className="igp-print-document issue-print-preview issue-print-do temporary-sheet">
     {shownCopies.flatMap(sheetCopy=>pages.map((page,pageIndex)=>{const before=pages.slice(0,pageIndex).reduce((n,p)=>n+p.length,0);return <section className="igp-copy" key={(sheetCopy?.name??'')+pageIndex} aria-label={`${number}${sheetCopy?' · '+sheetCopy.name:''} · page ${pageIndex+1}`}>

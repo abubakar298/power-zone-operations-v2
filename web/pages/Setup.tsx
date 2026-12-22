@@ -32,7 +32,7 @@ export function Setup({ onComplete }: { onComplete: () => void }) {
       <label htmlFor="setupToken">Setup key</label><input id="setupToken" name="setupToken" type="password" autoComplete="off" maxLength={256} aria-describedby="setup-hint" required />
       <small id="setup-hint">Use the setup key provided with your deployment.</small>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="primary" type="submit" disabled={busy}>{busy ? 'Creating administrator…' : 'Create administrator'}<span aria-hidden="true">→</span></button>
+      <button className="primary pz-button pz-button--primary" type="submit" disabled={busy}>{busy ? 'Creating administrator…' : 'Create administrator'}<span aria-hidden="true">→</span></button>
     </form>
   </section>;
 }

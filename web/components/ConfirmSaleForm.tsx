@@ -1,3 +1,4 @@
+import {BackStep} from './BackStep.js';
 import { defaultIpoInvoiceTerms, type IpoInvoiceTerms } from "../../shared/ipo-invoice-terms.js";
 import { IpoInvoiceTermsField } from "./IpoInvoiceTermsField.js";
 import {FileUpload} from '../ui/FileUpload.js';
@@ -432,11 +433,7 @@ export function ConfirmSaleForm({ session, detail, action, onBack, initialDirect
   </label>;
   return (
     <div className="pz-stack orders-module">
-      <div>
-        <Button variant="neutral" onClick={onBack}>
-          Back to {backLabel}
-        </Button>
-      </div>
+      <BackStep onBack={onBack}/>
       <section className="pz-panel">
         <h2>{reviewingDirectPo ? "Review IPO" : "Confirm Sale"}</h2>
         {reviewingDirectPo && <>

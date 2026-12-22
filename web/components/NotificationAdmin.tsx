@@ -74,7 +74,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
           twice the interval. Completed tasks stop reminders.
         </p>
       </div>
-      <button className="primary" onClick={() => void save()}>
+      <button className="primary pz-button pz-button--primary" onClick={() => void save()}>
         Save notification settings
       </button>
       <p role="status">{message}</p>
@@ -117,7 +117,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
             Email{t.critical ? " (essential security message)" : ""}
           </label>
           <button
-            className="secondary"
+            className="pz-button pz-button--neutral"
             onClick={async () => {
               try {
                 await api("/notifications/types", {

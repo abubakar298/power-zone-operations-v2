@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import { ErrorText, Action, Input } from "./parts.js";
 import { recentFirst } from "../../../shared/recent-records.js";
 import { PagedTableBody } from "../../ui/PagedTableBody.js";
@@ -26,9 +27,7 @@ export function DispatchPdfReview({
   const url = `/api/project-workflow/survey-dispatch-previews/${plan.id}/pdf?kind=${kind}`;
   return (
     <div className="pz-stack">
-      <Button variant="neutral" onClick={onBack}>
-        Back
-      </Button>
+      <BackStep onBack={onBack}/>
       <section className="pz-panel">
         <h2>
           {plan.number} · {plan.sites.length} site
@@ -217,7 +216,7 @@ export function DispatchViewer({ session, dispatchId, onBack }: any) {
     </div>
   ) : (
     <section className="pz-panel">
-      <Button onClick={onBack}>Back</Button>
+      <BackStep onBack={onBack}/>
       {error ? <ErrorText error={error} /> : <p>Opening survey dispatch…</p>}
     </section>
   );
@@ -324,14 +323,9 @@ export function SurveyDispatchPlan({
   return (
     <div className="pz-stack">
       {!embedded && (
-        <Button
-          variant="neutral"
-          onClick={() => {
+        <BackStep onBack={() => {
             if (confirmLeaveWorkspace()) onBack();
-          }}
-        >
-          Back to Scheduled Surveys
-        </Button>
+          }}/>
       )}
       <Action
         title="Create / Assign Dispatch"

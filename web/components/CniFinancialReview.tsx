@@ -28,6 +28,6 @@ export function CniFinancialReview({id,versionId,session,pending,onChanged}:{id:
    {failure?<p role="alert">{failure}</p>:value&&!(kind==="amount"?amountResult:markupResult)?<p role="status">Updating comparison…</p>:<div>{r.original.profitNote && <p>{r.original.profitNote}</p>}<div className="table-scroll"><table><thead><tr><th>Measure</th><th>Quoted / budgeted</th><th>After adjustment</th></tr></thead><tbody>{[["Budgeted cost","cost"],["Budgeted profit","profit"],["Price without GST","beforeTax"],["Applicable GST","tax"],["Payable","payable"],["Discount","discount"],["Markup on cost (%)","markup"]].map(([label,key])=><tr key={key}><th>{label}</th><td>{money(r.original[key])}</td><td>{money(r.proposed[key])}</td></tr>)}</tbody></table></div></div>}
   </div>;})}
   </div>
-  {pending&&<><label>Revision instructions<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label><button disabled={busy||!notes.trim()||!!amountError||!!markupError||(!!amount&&!amountResult)||(!!markup&&!markupResult)} onClick={()=>void sendRevision()}>Send for revision</button></>}
+  {pending&&<><label>Revision instructions<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label><button className="pz-button pz-button--neutral" disabled={busy||!notes.trim()||!!amountError||!!markupError||(!!amount&&!amountResult)||(!!markup&&!markupResult)} onClick={()=>void sendRevision()}>Send for revision</button></>}
  </section>;
 }

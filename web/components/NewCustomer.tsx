@@ -103,10 +103,10 @@ export function NewCustomer({
             </p>
           )}
           <div className="dialog-actions">
-            <button type="button" disabled={busy} onClick={onClose}>
+            <button className="pz-button pz-button--neutral" type="button" disabled={busy} onClick={onClose}>
               Cancel
             </button>
-            <button className="dark-button" disabled={busy}>
+            <button className="pz-button pz-button--primary" disabled={busy}>
               {busy ? "Saving…" : "Add customer & continue"}
             </button>
           </div>

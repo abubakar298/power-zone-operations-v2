@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {InventoryCatalogue} from '../components/InventoryCatalogue.js';
@@ -260,7 +261,7 @@ export function Masters({
         ))}
         {session.user.role === "Coordinator" && <button role="tab" aria-selected={catalogueOpen} className={catalogueOpen ? "selected" : ""} onClick={()=>setCatalogueOpen(true)}>Item Descriptions <span>{data ? (data as any).catalogue?.length ?? 0 : "…"}</span></button>}
       </div>
-      {data && session.user.role !== "Coordinator" && <Button variant="secondary" onClick={()=>setCatalogueOpen(!catalogueOpen)}>{catalogueOpen?"Back to master records":"PT Item catalogue & approved rules"}</Button>}
+      {data && session.user.role !== "Coordinator" && (catalogueOpen?<BackStep onBack={()=>setCatalogueOpen(false)}/>:<Button variant="secondary" onClick={()=>setCatalogueOpen(true)}>PT Item catalogue & approved rules</Button>)}
       {catalogueOpen && data ? <InventoryCatalogue data={data} session={session} onSaved={load}/> : <>
       <div className="master-toolbar">
         <div>
@@ -280,7 +281,7 @@ export function Masters({
         {kind === "customers" &&
           canWriteMaster(session.user.role, "customers", "new") && (
             <button
-              className="dark-button"
+              className="pz-button pz-button--primary"
               onClick={() => {
                 setError("");
                 setEdit({
@@ -398,7 +399,7 @@ export function Masters({
                           kind,
                           String(row.id ?? row.key),
                         ) && (
-                          <button
+                          <button className="pz-button pz-button--neutral"
                             aria-label={`Edit ${row.name ?? row.key ?? row.setting}`}
                             onClick={() => {
                               setError("");
@@ -411,7 +412,7 @@ export function Masters({
                         {(kind === "rates" ||
                           kind === "rules" ||
                           kind === "items") && (
-                          <button
+                          <button className="pz-button pz-button--neutral"
                             aria-label={`History ${row.key}`}
                             onClick={() => {
                               void showHistory(row);
@@ -584,7 +585,7 @@ export function Masters({
                 </p>
               )}
               <div className="dialog-actions">
-                <button
+                <button className="pz-button pz-button--neutral"
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -594,7 +595,7 @@ export function Masters({
                 >
                   Cancel
                 </button>
-                <button className="dark-button" type="submit" disabled={busy}>
+                <button className="pz-button pz-button--primary" type="submit" disabled={busy}>
                   {busy ? "Saving…" : "Save changes"}
                 </button>
               </div>
@@ -641,7 +642,7 @@ export function Masters({
               </tbody>
             </table></div>
             <button
-              className="dark-button"
+              className="pz-button pz-button--primary"
               autoFocus
               onClick={() => setHistory(null)}
             >

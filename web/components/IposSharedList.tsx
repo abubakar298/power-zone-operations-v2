@@ -1,3 +1,4 @@
+import {BackStep} from './BackStep.js';
 import { sharedOrderLabel, sortSharedIpos } from "../../shared/shared-ipo-order.js";
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {departmentFetch} from '../department-view.js';
@@ -69,7 +70,7 @@ export function IpoSharedPreview({ record, onBack, session, onOpen }: { record: 
   const orderNumber = revisions.status?.current.orderNumber ?? record.data.sharedOrderNumber;
   const po = currentCustomerPo(record.data);
   return <div className="pz-stack">
-    <div><Button variant="neutral" onClick={onBack}>Back to IPOs Shared</Button></div>
+    <BackStep onBack={onBack}/>
     <section className="pz-panel pz-stack">
       <h2>{number || "IPO"} · {record.customer || record.customerCode} · {record.site} ({record.siteCode})</h2>
       {orderNumber && <p>{sharedOrderLabel(orderNumber)}</p>}

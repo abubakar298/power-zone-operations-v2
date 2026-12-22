@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {BackButton} from '../components/BackButton.js';
 import {staffNavigationIcon} from '../components/staff-navigation-icons.js';
 import {accountsPageName} from '../../shared/accounts-navigation.js';
@@ -424,10 +425,17 @@ export function Dashboard({
   const canUseLibrary = ["Coordinator", "Admin", "Management"].includes(
     session.user.role,
   );
+  // The page shown for an address that names no workspace (the portal opened directly).
+  const landingView=useRef<typeof view>(new URLSearchParams(window.location.hash.slice(1)).has("workspace")?"dashboard":view);
   useEffect(() => {
-    function followHash() {
+    function followHash(event?: Event) {
       const params = new URLSearchParams(window.location.hash.slice(1)),
         destination = params.get("workspace");
+      // Back to the first page or one of its buckets, for every role.
+      if(event&&(destination??"dashboard")==="dashboard"){
+        if(!departmentUser)setDepartmentView(undefined);
+        setView(destination?"dashboard":landingView.current);return;
+      }
       if(canViewDepartments(session.user.role)&&managementDepartment(destination)){
         setView(destination as ManagementDepartment);
         setDepartmentView(params.get('viewAs')==='department'?destination as ManagementDepartment:undefined);
@@ -1083,7 +1091,6 @@ export function Dashboard({
             >
               <div className="page-heading">
                 <div>
-                  <span className="eyebrow">POWER ZONE OPERATIONS</span>
                   <h1>
                     {[
                       "projects",
@@ -1244,20 +1251,8 @@ export function Dashboard({
               </div>
               {["Coordinator", "Design"].includes(session.user.role) &&
                 view !== "dashboard" && (
-                  <Button
-                    variant="neutral"
-                    className={view==='projects'||view==='documents'?'library-back-button':undefined}
-                    onClick={() =>
-                      navigate(origin as Parameters<typeof navigate>[0])
-                    }
-                  >
-                    ← Back to{" "}
-                    {origin === "projects"
-                      ? "Projects"
-                      : origin === "documents"
-                        ? "Documents"
-                        : "My Workspace"}
-                  </Button>
+                  <BackStep address onBack={() =>
+                      navigate(origin as Parameters<typeof navigate>[0])}/>
                 )}
               {canUseLibrary && (
                 <div hidden={view !== "projects" && view !== "documents"}>
@@ -1540,7 +1535,7 @@ export function Dashboard({
                         </dd>
                       </div>
                     </dl>
-                    <button
+                    <button className="pz-button pz-button--neutral"
                       onClick={() => {
                         void api<{ message: string }>(
                           "/accounts/verify-email",

@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, type Session } from "../../api.js";
 import { Button } from "../../ui/Button.js";
@@ -138,7 +139,7 @@ export function SiteDetail({ session, id, reference, onBack }: { session: Sessio
     return out;
   }, [detail]);
 
-  if (error && !detail) return <div className="pz-stack"><p className="pz-feedback pz-feedback--danger" role="alert">{error}</p><Button variant="neutral" onClick={onBack}>Back</Button></div>;
+  if (error && !detail) return <div className="pz-stack"><p className="pz-feedback pz-feedback--danger" role="alert">{error}</p><BackStep onBack={onBack}/></div>;
   if (!detail || !form) return <p role="status">Loading site…</p>;
   const d = detail, f = form;
   const set = (patch: Partial<Form>) => setForm({ ...f, ...patch });
@@ -183,7 +184,7 @@ export function SiteDetail({ session, id, reference, onBack }: { session: Sessio
     <div className="sw">
       <div className="sw-head">
         <div>
-          <button type="button" className="sw-link" onClick={onBack}>← Back to the list</button>
+          <BackStep onBack={onBack}/>
           <h2 style={{ margin: "4px 0 0" }}>{d.siteName ?? "Site"}{d.siteCode ? ` (${d.siteCode})` : ""}</h2>
           <small>{d.customer ?? "—"}{d.region ? ` · ${d.region}` : ""} · IPO {d.ipoNumber} · BOQ {d.boqNumber} · PO date {fmtDay(d.poDate)}</small>
         </div>

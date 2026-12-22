@@ -250,7 +250,7 @@ test("UBL customer PO selects a different approved configuration, previews its p
     expect((await issued).ok()).toBe(true);
     const final = (await repo.record(actor, record.id)).r;
     expect(final.stage).toBe("issued");
-    await expect(page.getByRole("heading", { name: "Customer Follow-up", exact: true, level: 2 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Customer Follow-up", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);
     expect(final.data.basis.order.allocation.total).toBe("6150000.00");
     expect(final.data.originalRecommendedConfiguration.source.id).toBe(

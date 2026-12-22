@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {FileUpload} from '../ui/FileUpload.js';
 import { jobLabel } from "../components/job-label.js";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges.js";
@@ -379,9 +380,7 @@ export function InventoryWorkspace({
                 {report?.stage ?? "New installation report"}
               </p>
             </div>
-            <Button
-              disabled={busy}
-              onClick={() => {
+            <BackStep disabled={busy} onBack={() => {
                 if (
                   dirty &&
                   !readOnly &&
@@ -392,10 +391,7 @@ export function InventoryWorkspace({
                 )
                   return;
                 setJob(undefined);
-              }}
-            >
-              Back to workspace
-            </Button>
+              }}/>
           </div>
           {review && reconciliation ? (
             <>

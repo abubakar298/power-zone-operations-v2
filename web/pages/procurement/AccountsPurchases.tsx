@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -69,7 +70,7 @@ export function AccountsPurchases({ session }: { session: Session }) {
 
   if (purchase) return <section className="pz-panel pz-stack">
     <div className="pz-action-row">
-      <Button variant="neutral" disabled={pending} onClick={() => { setSelected(null); setNotice(""); setError(""); }}>Back to approved purchases</Button>
+      <BackStep disabled={pending} onBack={() => { setSelected(null); setNotice(""); setError(""); }}/>
       <Button variant="secondary" loading={pending} onClick={() => void run("download")}>Download approved RFQ</Button>
     </div>
     <h3>{purchase.number} · {purchase.title}</h3>

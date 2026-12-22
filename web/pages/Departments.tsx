@@ -216,7 +216,7 @@ export function Departments({
                   </td>
                   <td>{age(r.stage_since)}</td>
                   <td>
-                    <button onClick={() => void open(r)}>Open document</button>
+                    <button className="pz-button pz-button--neutral" onClick={() => void open(r)}>Open document</button>
                   </td>
                 </tr>
               ))}
@@ -382,7 +382,7 @@ export function Departments({
                   placeholder="Record what happened, outstanding work and relevant document references."
                 />
               </label>
-              <button disabled={busy}>
+              <button className="pz-button pz-button--neutral" disabled={busy}>
                 {busy ? "Saving…" : "Record progress"}
               </button>
             </form>

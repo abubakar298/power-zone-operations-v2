@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import { ipoReservationWarehouses } from "../../../shared/procurement-warehouse.js";
 import {QcMaterialUsage} from './QcMaterialUsage.js';
 import {SiteBoq} from './SiteBoq.js';
@@ -25,7 +26,7 @@ export function SiteDetail({site,siteId,access,session,onSaved,onMaterialUsageSa
  useEffect(()=>{if(['owner','head','lead'].includes(access.kind))void api<{resources:Vendor[]}>('/operations-board/resources?kind=member').then(v=>setMembers(v.resources)).catch(e=>setError(e.message));},[access.kind]);
  function begin(key:string){if(loading)return;if(editor&&!confirmLeaveWorkspace())return;setEditor(key);}
  function saved(value:Site){setCurrent(normalise(value));setEditor(null);onSaved(value);}
- if(!current)return <section className="pz-panel pz-stack"><Button variant="neutral" onClick={onBack}>Back to sites</Button><h1>{loading?'Opening site…':'Site unavailable'}</h1>{error&&<p role="alert" className="form-error">{error}</p>}</section>;
+ if(!current)return <section className="pz-panel pz-stack"><BackStep address onBack={onBack}/><h1>{loading?'Opening site…':'Site unavailable'}</h1>{error&&<p role="alert" className="form-error">{error}</p>}</section>;
  const s=current,supervisor=['owner','head'].includes(access.kind),planner=supervisor||access.kind==='lead',qc=supervisor||access.kind==='qc'||access.qcDelegated===true,hasJob=!!s.qcJob,completed=bucket(s)==='completed',cancelled=cancellation(s);
  // QC recorded the completion here (UPS job or final Solar/BESS stage), so it can be undone after a mistake.
  // A delivery recorded on the wrong site (for example another site's DO) can be taken back by Moaz or Management,
@@ -36,7 +37,7 @@ export function SiteDetail({site,siteId,access,session,onSaved,onMaterialUsageSa
  const sourceRefs=s.legacySourceReferences&&typeof s.legacySourceReferences==='object'&&!Array.isArray(s.legacySourceReferences)?Object.entries(s.legacySourceReferences as Record<string,unknown>).filter((entry):entry is [string,string]=>typeof entry[1]==='string'&&!!entry[1]):[];
  // A cancelled site is read-only: history and documents stay, no new work is offered.
  const action=(key:string,label:string)=>loading||cancelled?undefined:<Button variant="neutral" onClick={()=>begin(key)}>{label}</Button>;
- return <div className="pz-stack"><Button className="ob-back" variant="neutral" onClick={onBack}>← Back to sites</Button><header className="ob-page-title"><div><h1>{s.name}</h1><p>{s.ipo}{s.customer?` · ${s.customer}`:''}</p></div><div className="ob-actions">{access.boqViewer&&<Button variant="neutral" aria-expanded={boqOpen} onClick={()=>setBoqOpen(!boqOpen)}>BOQ details</Button>}{supervisor&&!cancelled&&!completed&&!s.deliveries?.length&&editor!=='cancel-site'&&<Button variant="danger" disabled={loading} onClick={()=>begin('cancel-site')}>Cancel site</Button>}<StatusBadge tone={completed?'success':cancelled?'danger':'pending'}>{stageNames[bucket(s) as keyof typeof stageNames]}</StatusBadge></div></header>
+ return <div className="pz-stack"><BackStep address onBack={onBack}/><header className="ob-page-title"><div><h1>{s.name}</h1><p>{s.ipo}{s.customer?` · ${s.customer}`:''}</p></div><div className="ob-actions">{access.boqViewer&&<Button variant="neutral" aria-expanded={boqOpen} onClick={()=>setBoqOpen(!boqOpen)}>BOQ details</Button>}{supervisor&&!cancelled&&!completed&&!s.deliveries?.length&&editor!=='cancel-site'&&<Button variant="danger" disabled={loading} onClick={()=>begin('cancel-site')}>Cancel site</Button>}<StatusBadge tone={completed?'success':cancelled?'danger':'pending'}>{stageNames[bucket(s) as keyof typeof stageNames]}</StatusBadge></div></header>
   {error&&<p role="alert" className="form-error">{error}</p>}{loading&&<p role="status">Checking the latest site version…</p>}
   {access.boqViewer&&boqOpen&&<SiteBoq siteId={s.id} onClose={()=>setBoqOpen(false)}/>}
   {cancelled&&<section className="ob-batch-delete pz-stack" aria-label="Site cancelled"><p><strong>Cancelled{cancelled.cancelledBy?` by ${cancelled.cancelledBy}`:''}{cancelled.cancelledAt?` on ${day(cancelled.cancelledAt)}`:''}.</strong> Reason: {cancelled.reason||'Not recorded'}</p><p>This site no longer appears in active work. Its history and documents stay available; no new work can be recorded.</p>{cancelled.proof.length>0&&<div><strong>Proof of cancellation</strong><EvidenceLinks siteId={s.id} files={cancelled.proof}/></div>}</section>}

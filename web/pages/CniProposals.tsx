@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import {PagedSelect} from '../ui/PagedSelect.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -312,7 +313,7 @@ export function CniProposals({
                   }}
                   placeholder="Search customer name or phone"
                 />
-                <button
+                <button className="pz-button pz-button--neutral"
                   type="button"
                   disabled={busy || (!!editing && !!current?.snapshot.siteCode)}
                   onClick={() => setAddingCustomer(true)}
@@ -459,7 +460,7 @@ export function CniProposals({
               <div key={index} className="cni-extra-item">
                 <div className="cni-extra-head">
                   <strong>Additional item {index + 1}</strong>
-                  <button type="button" onClick={() => { setExtras((list) => list.filter((_, i) => i !== index)); setDirty(true); }}>
+                  <button className="pz-button pz-button--danger" type="button" onClick={() => { setExtras((list) => list.filter((_, i) => i !== index)); setDirty(true); }}>
                     Remove item
                   </button>
                 </div>
@@ -541,7 +542,7 @@ export function CniProposals({
                 </div>
               </div>
             ))}
-            <button type="button" disabled={extras.length >= 20} onClick={() => { setExtras((list) => [...list, newExtra()]); setDirty(true); }}>
+            <button className="pz-button pz-button--neutral" type="button" disabled={extras.length >= 20} onClick={() => { setExtras((list) => [...list, newExtra()]); setDirty(true); }}>
               {extras.length ? "Add another item" : "Add additional item"}
             </button>
           </fieldset>
@@ -588,10 +589,10 @@ export function CniProposals({
             </p>
           )}
           <div className="survey-actions">
-            <button type="button" onClick={reset} disabled={busy}>
+            <button className="pz-button pz-button--neutral" type="button" onClick={reset} disabled={busy}>
               New proposal
             </button>
-            <button
+            <button className="pz-button pz-button--neutral"
               type="button"
               disabled={busy || previewing || !customerId || !preview || extraInvalid}
               onClick={() => void previewQuotation()}
@@ -599,7 +600,7 @@ export function CniProposals({
               {previewing ? "Preparing preview…" : "Preview quotation"}
             </button>
             <button
-              className="primary"
+              className="primary pz-button pz-button--primary"
               disabled={busy || !customerId || !preview || extraInvalid}
             >
               {busy ? "Saving…" : "Save & send for approval"}
@@ -613,7 +614,7 @@ export function CniProposals({
           )}
         </form>);
   if(reviewOnly && session.user.role === "Coordinator") return <section className="pz-stack">
-    <button onClick={()=>{if(confirmLeaveWorkspace())onBack();}}>{followupPreview?"Back to Customer Follow-up":"Back to Management Review"}</button>
+    <BackStep address onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     {saved&&<ActionDonePanel message={saved.message}/>}
     {!current&&<p role="status">Loading quotation…</p>}
@@ -623,7 +624,7 @@ export function CniProposals({
       <details><summary>Quotation History</summary><div className="pz-table-scroll"><table><thead><tr><th>Document</th><th>Date</th></tr></thead><tbody>{detail.versions.map((v:any)=><tr key={v.id}><td>{v.number}</td><td>{displayDate(v.created_at)}</td></tr>)}</tbody></table></div>{detail.actions.map((a:any)=><p key={a.id}>{a.action} · {displayDate(a.created_at)}{a.remarks?` · ${a.remarks}`:''}</p>)}</details></section>
       {management&&<CniFinancialReview id={detail.id} versionId={current.id} session={session} pending={action==='Approval requested'} onChanged={async()=>{await load();setDetail(await api(`/cni/${detail.id}`));}}/>}
       <section className="pz-panel"><DocumentPreview title={action==='Approved'?'Approved Quotation Preview':'Submitted Quotation Preview'} url={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}/>
-      <div className="pz-action-row">{!followupPreview&&!belowMinimum&&action==='Approval requested'&&<Button variant="success" onClick={()=>setRecordingApproval(v=>!v)} aria-expanded={recordingApproval}>Record Approval</Button>}<a className="button" href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} download>Download PDF for Sharing</a>{!followupPreview&&<button disabled={busy} aria-expanded={editingReview} onClick={()=>editReview(detail)}>Revise Quotation</button>}</div></section>
+      <div className="pz-action-row">{!followupPreview&&!belowMinimum&&action==='Approval requested'&&<Button variant="success" onClick={()=>setRecordingApproval(v=>!v)} aria-expanded={recordingApproval}>Record Approval</Button>}<a className="pz-button" href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} download>Download</a>{!followupPreview&&<button className="pz-button pz-button--neutral" disabled={busy} aria-expanded={editingReview} onClick={()=>editReview(detail)}>Revise Quotation</button>}</div></section>
       {!followupPreview&&action==='Approved'&&<QuotationDispatch key={current.id} session={session} cniVersionId={current.id}/>}
       {!followupPreview&&recordingApproval&&!belowMinimum&&action==='Approval requested'&&<QuotationApproval session={session} cniId={detail.id} onApproved={async()=>{window.dispatchEvent(new CustomEvent('pz:workflow-completed',{detail:{message:'Approval recorded — moved to Ready to Send.'}}));onBack();}}/>}
       {(!followupPreview||startRevision)&&editingReview&&<section className="pz-panel"><h2>Revision Settings</h2>{notice&&<p role="status">{notice}</p>}{revisionForm}</section>}
@@ -633,14 +634,9 @@ export function CniProposals({
     <section className="boq-section commercial-section">
       <div className="section-heading">
         <h2>{reviewOnly ? "C&I quotation review" : "C&I BESS proposals"}</h2>
-        <button
-          onClick={() => {
+        <BackStep address={reviewOnly} disabled={busy} onBack={() => {
             if (confirmLeaveWorkspace()) onBack();
-          }}
-          disabled={busy}
-        >
-          {reviewOnly ? "Back to dashboard" : "Back to Solar Hybrid BOQ"}
-        </button>
+          }}/>
       </div>
       {addingCustomer && (
         <NewCustomer
@@ -709,7 +705,7 @@ export function CniProposals({
                     <td>{money(cniTotals(r.snapshot).payable)}</td>
                     <td>{r.action || "Approval requested"}</td>
                     <td>
-                      <button disabled={busy} onClick={() => open(r.id)}>
+                      <button className="pz-button pz-button--neutral" disabled={busy} onClick={() => open(r.id)}>
                         Open
                       </button>
                     </td>
@@ -754,7 +750,7 @@ export function CniProposals({
             url={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}
             filename={`${current.number}.pdf`}
           />
-          <button
+          <button className="pz-button pz-button--neutral"
             disabled={busy}
             onClick={() => {
               setEditingReview(true);
@@ -808,10 +804,10 @@ export function CniProposals({
                   onChange={(e) => setRemarks(e.target.value)}
                 />
               </label>
-              <button disabled={busy} onClick={() => review("Approved")}>
+              <button className="pz-button pz-button--neutral" disabled={busy} onClick={() => review("Approved")}>
                 Approve quotation
               </button>
-              <button
+              <button className="pz-button pz-button--neutral"
                 disabled={busy || !remarks.trim()}
                 onClick={() => review("Revision requested")}
               >

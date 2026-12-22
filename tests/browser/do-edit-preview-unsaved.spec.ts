@@ -16,14 +16,14 @@ test('Edit this DO preview is marked not saved and cannot be downloaded',async({
  await page.locator('article',{hasText:'CPZ-DO-26-0022'}).getByRole('button',{name:/Download DO|Preview|Download/}).first().click();
  const dialog=page.getByRole('dialog');
  // The saved DO itself can still be printed and downloaded.
- await expect(dialog.getByRole('button',{name:'Download PDF',exact:true}).first()).toBeEnabled();
+ await expect(dialog.getByRole('button',{name:'Download',exact:true}).first()).toBeEnabled();
  await dialog.getByRole('button',{name:'Edit this DO'}).click();
  const qty=dialog.locator('input[value="150"]');await qty.fill('145');
  await dialog.getByRole('button',{name:'Preview revised DO'}).click();
  const review=dialog.getByRole('region',{name:'Review revised DO'});
  await expect(review).toContainText('Preview – not saved.');
  await expect(review.locator('.issue-print-sheet').first()).toContainText('PREVIEW – NOT SAVED');
- await expect(review.getByRole('button',{name:'Download PDF',exact:true})).toHaveCount(0);
+ await expect(review.getByRole('button',{name:'Download',exact:true})).toHaveCount(0);
  await expect(review.getByRole('button',{name:'Print',exact:true})).toHaveCount(0);
  await expect(dialog.getByRole('button',{name:'Save changes to same DO'})).toBeVisible();
  expect(saves).toBe(0);

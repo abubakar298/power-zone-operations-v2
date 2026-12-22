@@ -109,7 +109,6 @@ export function Team({
   }
   return (
     <section className="detail-panel">
-      <h2>Team access</h2>
       <p>
         Invite employees, choose their role, and end access when required.
         Invitations verify ownership of the employee’s email before an account
@@ -137,10 +136,10 @@ export function Team({
           )}
           {!action && (
             <div className="survey-actions">
-              <button onClick={() => setCreationMode("direct")} disabled={busy}>
+              <button className="pz-button pz-button--neutral" onClick={() => setCreationMode("direct")} disabled={busy}>
                 Create account with password
               </button>
-              <button onClick={() => setCreationMode("invite")} disabled={busy}>
+              <button className="pz-button pz-button--neutral" onClick={() => setCreationMode("invite")} disabled={busy}>
                 Email invitation
               </button>
             </div>
@@ -241,7 +240,7 @@ export function Team({
               />
             </label>
             <button
-              className="primary"
+              className="primary pz-button pz-button--primary"
               disabled={
                 busy || (!action&&scoped&&(creationMode==="invite"||(selectedRole==="Storekeeper"&&!warehouses.length))) ||
                 (!action && creationMode === "invite" && !data.emailConfigured)
@@ -256,7 +255,7 @@ export function Team({
                     : "Send invitation"}
             </button>
             {action && (
-              <button type="button" onClick={() => setAction(undefined)}>
+              <button className="pz-button pz-button--neutral" type="button" onClick={() => setAction(undefined)}>
                 Cancel
               </button>
             )}
@@ -292,7 +291,7 @@ export function Team({
                         : "Verification pending"}
                     </td>
                     <td>
-                      <button
+                      <button className="pz-button pz-button--neutral"
                         onClick={() =>
                           setAction({
                             id: u.id,
@@ -306,7 +305,7 @@ export function Team({
                       </button>
                       {u.id !== session.user.id && (
                         <>
-                          <button
+                          <button className="pz-button pz-button--neutral"
                             onClick={() =>
                               setAction({
                                 id: u.id,
@@ -318,7 +317,7 @@ export function Team({
                           >
                             {u.active ? "Disable" : "Enable"}
                           </button>
-                          {u.active&&u.role==='Operations'&&u.operations_access?.kind==='qc'&&u.operations_access.team&&(()=>{const other=u.operations_access.team==='central'?'south':'central',name=other==='central'?'Central':'South',has=(u.operations_access.extraTeams??[]).includes(other);return <button onClick={()=>setAction({id:u.id,path:`/accounts/users/${u.id}`,label:`${has?'Remove':'Add'} QC for ${name} ${has?'from':'to'} ${u.display_name}`,body:{qcRegion:{team:other,enabled:!has}}})}>{has?`Remove ${name} QC`:`Add ${name} QC`}</button>;})()}
+                          {u.active&&u.role==='Operations'&&u.operations_access?.kind==='qc'&&u.operations_access.team&&(()=>{const other=u.operations_access.team==='central'?'south':'central',name=other==='central'?'Central':'South',has=(u.operations_access.extraTeams??[]).includes(other);return <button className="pz-button pz-button--neutral" onClick={()=>setAction({id:u.id,path:`/accounts/users/${u.id}`,label:`${has?'Remove':'Add'} QC for ${name} ${has?'from':'to'} ${u.display_name}`,body:{qcRegion:{team:other,enabled:!has}}})}>{has?`Remove ${name} QC`:`Add ${name} QC`}</button>;})()}
                           <select
                             aria-label={`Change role for ${u.display_name}`}
                             value={u.role}
@@ -359,7 +358,7 @@ export function Team({
                   {i.email} · {i.role} · {i.delivery_status} · expires{" "}
                   {new Date(i.expires_at).toLocaleString()}
                 </span>{" "}
-                <button
+                <button className="pz-button pz-button--neutral"
                   onClick={() =>
                     setAction({
                       id: i.id,

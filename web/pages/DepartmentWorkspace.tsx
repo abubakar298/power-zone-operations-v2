@@ -1,3 +1,4 @@
+import {BackStep} from '../components/BackStep.js';
 import { CoordinationTechnicalSummary } from "./department-workspace/CoordinationTechnicalSummary.js";
 import { RecordEditor } from "./department-workspace/RecordEditor.js";
 import { SurveyDispatchPlan, DispatchViewer } from "./department-workspace/SurveyDispatch.js";
@@ -97,6 +98,8 @@ export function DepartmentWorkspace({
   const [removingGroupSite, setRemovingGroupSite] = useState<string | null>(
     null,
   );
+  // Coordination and Design see the page name in the bold title at the top; it is not repeated over the list.
+  const titleAbove=page!=="Workspace"&&["Coordinator","Design"].includes(session.user.role);
   // An opened record is a Back step: Back returns to the list.
   useBackStep(!!detail,()=>{if(!confirmLeaveWorkspace())return;setDetail(undefined);setNotice("");});
   useEffect(() => {
@@ -428,7 +431,7 @@ export function DepartmentWorkspace({
                           ? `${Math.max(0, Math.floor((Date.now() - +new Date(t.started_at)) / 86400000))} days`
                           : "Not recorded"}</td>
                         <td>{t.blocker || "No recorded blocker"}</td>
-                        <td><Button variant="secondary" onClick={() => page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?onOpen?.(t):void openRevision({...t,sourceQuotationId:t.id})) : t.kind === "Sale confirmation" ? setQuotationReview({...t,sourceQuotationId:t.id}) : onOpen?.(t)}>{page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?"Continue Revision":"Create Revision") : "Review"}</Button>{page === coordinationBuckets[3] && t.kind==="Quotation revision" && <Button variant="neutral" onClick={() => { setNotice(""); setCloseRevision(t); }}>Close revision</Button>}{page === coordinationBuckets[1] && t.kind==="Commercial pricing" && <Button variant="neutral" onClick={() => { setNotice(""); setRetireBoq(t); }}>Not needed</Button>}{page === coordinationBuckets[2] && ["Sale confirmation","C&I proposal"].includes(t.kind)&&!t.belowMinimumPrice&&<Button variant="success" onClick={()=>setApprovalTarget({quotationId:t.kind==="Sale confirmation"?t.id:undefined,cniId:t.kind==="C&I proposal"?t.id:undefined,number:t.number})}>Record Approval</Button>}</td>
+                        <td><Button variant="secondary" onClick={() => page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?onOpen?.(t):void openRevision({...t,sourceQuotationId:t.id})) : t.kind === "Sale confirmation" ? setQuotationReview({...t,sourceQuotationId:t.id}) : onOpen?.(t)}>{page === coordinationBuckets[3] ? (t.kind==="Quotation revision"?"Continue Revision":"Revise Quotation") : "Review"}</Button>{page === coordinationBuckets[3] && t.kind==="Quotation revision" && <Button variant="neutral" onClick={() => { setNotice(""); setCloseRevision(t); }}>Close revision</Button>}{page === coordinationBuckets[1] && t.kind==="Commercial pricing" && <Button variant="neutral" onClick={() => { setNotice(""); setRetireBoq(t); }}>Not needed</Button>}{page === coordinationBuckets[2] && ["Sale confirmation","C&I proposal"].includes(t.kind)&&!t.belowMinimumPrice&&<Button variant="success" onClick={()=>setApprovalTarget({quotationId:t.kind==="Sale confirmation"?t.id:undefined,cniId:t.kind==="C&I proposal"?t.id:undefined,number:t.number})}>Record Approval</Button>}</td>
                       </tr>
   );
   async function schedulingSaved() {
@@ -466,7 +469,7 @@ export function DepartmentWorkspace({
       </section>}
       <ErrorText error={error}/>
     </div>;
-  if(approvalTarget) return <div className="pz-stack"><Button variant="neutral" onClick={()=>setApprovalTarget(undefined)}>Back to Management Review</Button><h2>Record Quotation Approval</h2><p>{approvalTarget.number}</p><QuotationApproval session={session} quotationId={approvalTarget.quotationId} cniId={approvalTarget.cniId} onApproved={approvalRecorded}/></div>;
+  if(approvalTarget) return <div className="pz-stack"><BackStep onBack={()=>setApprovalTarget(undefined)}/><p><strong>{approvalTarget.number}</strong></p><QuotationApproval session={session} quotationId={approvalTarget.quotationId} cniId={approvalTarget.cniId} onApproved={approvalRecorded}/></div>;
   if (quotationReview) return <CoordinatorQuotationReview session={session} record={quotationReview} onApproved={approvalRecorded} onBack={()=>setQuotationReview(undefined)} onOpen={onOpen}/>;
   if (revisionRecord)
     return (
@@ -634,7 +637,6 @@ export function DepartmentWorkspace({
       )}
       {page === "Performance" ? (
         <section className="pz-panel">
-          <h2>Recorded performance</h2>
           {performance ? (
             <>
               <dl>
@@ -688,13 +690,13 @@ export function DepartmentWorkspace({
       ) : (
         <>
           <div className="pz-followup-heading">
-            <h2>
+            {!titleAbove && <h2>
               {page === "Workspace"
                 ? "Current sites"
                 : department === "coordination" && page === coordinationBuckets[0]
                   ? "Survey requests"
                   : bucketLabel(page)}
-            </h2>
+            </h2>}
             {department === "coordination" && page === followupPage && (
               <Button variant="secondary" onClick={() => setCreating("Record Customer Heads-up")}>
                 Record Heads-up
@@ -928,13 +930,13 @@ export function DepartmentWorkspace({
                     <td><strong>{r.customer || r.customerCode} · {r.site}</strong><br/>{r.siteCode}</td>
                     <td>{r.quotation?.number ?? r.references?.join(" · ") ?? r.routeLabel}<DocumentListDetails record={r}/></td>
                     <td>Approved · Awaiting dispatch</td>
-                    <td style={{verticalAlign:"top"}}><div className="pz-action-row pz-quotation-revision-actions"><Button variant="secondary" onClick={()=>void open(r.id).catch(e=>setError(e.message))}>Review</Button><Button variant="secondary" onClick={()=>void openRevision(r)}>Create Revision</Button></div></td>
+                    <td style={{verticalAlign:"top"}}><div className="pz-action-row pz-quotation-revision-actions"><Button variant="secondary" onClick={()=>void open(r.id).catch(e=>setError(e.message))}>Review</Button><Button variant="secondary" onClick={()=>void openRevision(r)}>Revise Quotation</Button></div></td>
                   </tr>)}
                   {recentFirst(visibleLegacy).map((t:any)=><tr key={`commercial-${t.id}`}>
                     <td><strong>{t.customer} · {t.site}</strong></td>
                     <td>{t.number ?? t.reference}<DocumentListDetails record={t}/></td>
                     <td>{t.status}</td>
-                    <td style={{verticalAlign:"top"}}><div className="pz-action-row pz-quotation-revision-actions"><Button variant="secondary" onClick={()=>onOpen?.(t)}>Review</Button>{t.kind==="Sale confirmation"&&<Button variant="secondary" onClick={()=>void openRevision({...t,sourceQuotationId:t.id})}>Create Revision</Button>}</div></td>
+                    <td style={{verticalAlign:"top"}}><div className="pz-action-row pz-quotation-revision-actions"><Button variant="secondary" onClick={()=>onOpen?.(t)}>Review</Button>{t.kind==="Sale confirmation"&&<Button variant="secondary" onClick={()=>void openRevision({...t,sourceQuotationId:t.id})}>Revise Quotation</Button>}</div></td>
                   </tr>)}
                 </PagedTableBody>
               </table></div>

@@ -135,7 +135,7 @@ export function App() {
             {state.message}
           </p>
           <button
-            className="primary"
+            className="primary pz-button pz-button--primary"
             onClick={() => {
               void load();
             }}

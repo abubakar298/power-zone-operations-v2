@@ -19,8 +19,8 @@ export function BoqCosting({
     <section className="boq-costing">
       <div className="panel-heading">
         <h2>{number ?? "Costing preview"}</h2>
-        <a className="dark-button" href={pdfUrl} download>
-          Download costing PDF
+        <a className="pz-button pz-button--primary" href={pdfUrl} download>
+          Download
         </a>
         <SharePdf url={pdfUrl} filename={`${number ?? "BOQ"}-costing.pdf`} />
       </div>

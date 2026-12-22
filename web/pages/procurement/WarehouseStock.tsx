@@ -1,3 +1,4 @@
+import {BackStep} from '../../components/BackStep.js';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Decimal } from "decimal.js";
 import { api, ApiError, type Session } from "../../api.js";
@@ -247,7 +248,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
     {review ? <>
     <div className="procurement-page-head"><div><h1>{selected.length ? "Add selected items" : "Create request"}</h1>
       <p>Review stock and enter the quantity to buy for each item.</p></div>
-      <Button disabled={busy} onClick={() => setReview(false)}>Back to stock overview</Button>
+      <BackStep disabled={busy} onBack={() => setReview(false)}/>
     </div>
     <form className="pz-panel pz-stack" onSubmit={create}>
       <Field id="procurement-warehouse-draft-title" label="Request title (required)">
