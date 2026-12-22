@@ -1,4 +1,5 @@
 import {claimTemporaryDo,recordTemporaryDoReplacement} from './temporary-do-links.js';
+import {deleteReturnedDo,returnedDos} from './returned-do.js';
 import {readDispatchSiteRemovals} from './dispatch-site-removals.js';
 import {MaterialUsageRepository} from './material-usage.js';
 import {reviewedWarehouseReference} from "./warehouse-reference.js";
@@ -54,6 +55,7 @@ export class MaterialStockRepository{
  private async scope(actor:string,warehouse:string,c:Pool|PoolClient=this.pool,printing=false){return requireWarehouseAccess(actor,warehouse,c,printing);}
  private async authority(c:PoolClient,warehouse:string,source:string,version:number){return lockWarehouseAuthority(c,warehouse,source,version);}
  async unsignedDoDetail(actor:string,id:string){return new UnsignedDoRepository(this.pool).detail(actor,id);}
+ async deleteReturnedDo(actor:string,id:string,raw:unknown){return deleteReturnedDo(this.pool,actor,id,raw);}
  async unsignedDoChange(actor:string,id:string,raw:unknown){return new UnsignedDoRepository(this.pool).change(actor,id,raw);}
  async ledger(actor:string,input:unknown){return stockLedger(this.pool,actor,input);}
  async overview(actor:string){
@@ -259,7 +261,7 @@ export class MaterialStockRepository{
    FROM inventory_material_return_submissions s JOIN users submitter ON submitter.id=s.submitted_by
    LEFT JOIN inventory_material_return_decisions d ON d.submission_id=s.id LEFT JOIN users decider ON decider.id=d.decided_by LEFT JOIN inventory_material_receipts r ON r.id=d.receipt_id
    WHERE s.draft_id=ANY($1::uuid[]) OR s.input->>'draftId'=ANY($1::uuid[]::text[]) ORDER BY s.created_at DESC,s.id`,[draftIds])).rows;
-  return {canApprove:await inventoryHead(actor,warehouse,this.pool),submissions:rows.map(r=>({id:r.id as string,evidenceId:r.evidence_id as string,reason:r.reason as string,lines:r.lines as {lineKey:string;quantity:string}[],submittedAt:new Date(r.created_at).toISOString(),submittedBy:r.submitted_by as string,
+  return {canApprove:await inventoryHead(actor,warehouse,this.pool),returnedDos:await returnedDos(this.pool,draftId),submissions:rows.map(r=>({id:r.id as string,evidenceId:r.evidence_id as string,reason:r.reason as string,lines:r.lines as {lineKey:string;quantity:string}[],submittedAt:new Date(r.created_at).toISOString(),submittedBy:r.submitted_by as string,
    status:(r.decision??'awaiting-approval') as 'awaiting-approval'|'approved'|'rejected',decisionReason:r.decision_reason as string|null,decidedAt:r.decided_at?new Date(r.decided_at).toISOString():null,decidedBy:r.decided_by as string|null,receiptNumber:r.receipt_number as string|null}))};
  }
  async issue(actor:string,raw:IssueInput,allowCombined=false){

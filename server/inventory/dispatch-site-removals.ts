@@ -11,6 +11,24 @@ export type DispatchSiteRemoval={
  cancelled:boolean;
 };
 
+/** Nothing saved shows this DO's material reached or was used at the site. */
+const nothingReachedSite=`   AND EXISTS(SELECT 1 FROM inventory_warehouse_operational_movements m WHERE m.dispatch_id=d.id AND m.kind='dispatch-out')
+   AND NOT EXISTS(SELECT 1 FROM inventory_gate_pass_copies g
+    WHERE g.document_kind='dispatch' AND g.document_id=d.id
+     AND ((g.copy_kind='signed-customer' AND coalesce(d.snapshot->>'parent','false')<>'true') OR (g.copy_kind='customer-signoff' AND g.source_site_id::text=d.site_id)))
+   AND NOT EXISTS(SELECT 1 FROM inventory_material_site_usage_versions u
+    WHERE u.site_id::text=d.site_id AND (u.draft_id=d.draft_id
+     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,fixedDraftId}'
+     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,variableDraftId}')
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(u.snapshot->'lines','[]')) used
+     JOIN inventory_material_dispatch_lines_active l ON l.dispatch_id=d.id AND l.line_key::text=used->>'lineKey'))
+   AND NOT EXISTS(SELECT 1 FROM operations_board_versions evidence WHERE evidence.site_id=d.board_id AND (
+     jsonb_array_length(coalesce(nullif(evidence.snapshot->'deliveries','null'::jsonb),'[]'::jsonb))>0
+     OR evidence.snapshot->>'signedDo' IS NOT NULL
+     OR evidence.snapshot->>'qcJob' IS NOT NULL
+     OR evidence.snapshot#>>'{qc,signoff}' IS NOT NULL OR evidence.snapshot#>>'{qc,handover}' IS NOT NULL))
+`;
+
 /** The matching Operations site and batch revisions share a request key. Use the
  * prior stop and its exact Inventory references so a later plan cannot relabel an
  * earlier trip. A batch deletion is a separate action for correcting plans.
@@ -92,22 +110,21 @@ export async function readDispatchSiteRemovals(db:Pool|PoolClient,dispatchIds:st
   JOIN LATERAL (SELECT v.snapshot FROM operations_board_versions v WHERE v.site_id=d.board_id ORDER BY v.version DESC LIMIT 1) latest ON latest.snapshot->>'cancelled'='true'
   JOIN LATERAL (SELECT min(v.created_at) created_at FROM operations_board_versions v WHERE v.site_id=d.board_id AND v.snapshot->>'cancelled'='true') cancel ON true
   WHERE NOT EXISTS(SELECT 1 FROM batch_removals r WHERE r."dispatchId"=d.id AND r."siteId"=d.site_id)
-   AND EXISTS(SELECT 1 FROM inventory_warehouse_operational_movements m WHERE m.dispatch_id=d.id AND m.kind='dispatch-out')
-   AND NOT EXISTS(SELECT 1 FROM inventory_gate_pass_copies g
-    WHERE g.document_kind='dispatch' AND g.document_id=d.id
-     AND ((g.copy_kind='signed-customer' AND coalesce(d.snapshot->>'parent','false')<>'true') OR (g.copy_kind='customer-signoff' AND g.source_site_id::text=d.site_id)))
-   AND NOT EXISTS(SELECT 1 FROM inventory_material_site_usage_versions u
-    WHERE u.site_id::text=d.site_id AND (u.draft_id=d.draft_id
-     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,fixedDraftId}'
-     OR u.draft_id::text=d.snapshot#>>'{combinedPlan,variableDraftId}')
-    AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(u.snapshot->'lines','[]')) used
-     JOIN inventory_material_dispatch_lines_active l ON l.dispatch_id=d.id AND l.line_key::text=used->>'lineKey'))
-   AND NOT EXISTS(SELECT 1 FROM operations_board_versions evidence WHERE evidence.site_id=d.board_id AND (
-     jsonb_array_length(coalesce(nullif(evidence.snapshot->'deliveries','null'::jsonb),'[]'::jsonb))>0
-     OR evidence.snapshot->>'signedDo' IS NOT NULL
-     OR evidence.snapshot->>'qcJob' IS NOT NULL
-     OR evidence.snapshot#>>'{qc,signoff}' IS NOT NULL OR evidence.snapshot#>>'{qc,handover}' IS NOT NULL))
-  )
+${nothingReachedSite}  )
+  UNION ALL (
+  -- A site taken off its batch (user rule, 22 Dec 2026): with no delivery planned or recorded, every DO that
+  -- had left the warehouse by then is returned, even when the batch never named the DO.
+  SELECT d.id,d.site_id,d.number,coalesce(removed.number,''),removed.created_at::text,false
+  FROM dispatch_sites d
+  JOIN LATERAL (SELECT v.snapshot FROM operations_board_versions v WHERE v.site_id=d.board_id ORDER BY v.version DESC LIMIT 1) latest
+   ON latest.snapshot->>'cancelled' IS DISTINCT FROM 'true' AND latest.snapshot->>'completed' IS DISTINCT FROM 'true' AND latest.snapshot->>'stage' IN ('received','awaiting')
+   AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(nullif(latest.snapshot->'planningBatches','null'::jsonb),'[]'::jsonb)) batch
+    CROSS JOIN LATERAL jsonb_array_elements(batch->'stops') stop WHERE stop->>'siteId'=d.board_id AND coalesce(stop->>'kind',batch->>'kind')<>'labour')
+  JOIN LATERAL (SELECT e.created_at,(SELECT b.number FROM operations_board_batch_versions b JOIN operations_board_versions v ON v.request_key=b.request_key WHERE v.site_id=e.site_id AND v.version=e.site_version LIMIT 1) number
+   FROM operations_board_events e WHERE e.site_id=d.board_id AND e.kind IN ('Batch site cancelled','Batch deleted','Batch delivery cancelled') ORDER BY e.created_at DESC LIMIT 1) removed ON true
+  WHERE NOT EXISTS(SELECT 1 FROM batch_removals r WHERE r."dispatchId"=d.id AND r."siteId"=d.site_id)
+   AND EXISTS(SELECT 1 FROM inventory_warehouse_operational_movements m WHERE m.dispatch_id=d.id AND m.kind='dispatch-out' AND m.created_at<=removed.created_at)
+${nothingReachedSite}  )
  `,[[...new Set(dispatchIds)]]);
  return rows;
 }

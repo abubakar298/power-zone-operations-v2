@@ -20,7 +20,7 @@ export const upsKeys=['MBL-UPS-6-5','MBL-UPS-6-10','UBL-UPS-6-10'];
 type Row=Record<string,any>;
 export type SlotIdentity={programme:string;customer:string;ipo:string;total:number;unit:number;order:string};
 export type ActiveSlotOrder=SlotIdentity&{site:string;siteCode:string;ipoId:string|null};
-export type CancelledOrderSite=SlotIdentity&{id:string;source:'Operations'|'Reviewed register';outcome:'Cancelled'|'Transferred';site:string;siteCode:string;po:string;
+export type CancelledOrderSite=SlotIdentity&{id:string;source:'Operations'|'Reviewed register';outcome:'Cancelled';site:string;siteCode:string;po:string;
  ipoId:string|null;recordId:string|null;projectKey:string|null;cancelledAt:string|null;cancelledBy:string|null;reason:string};
 /** capacity = the programme's target (250); extra = active orders above it (UBL UPS 250 grows, shared/extra-programme-orders.ts). */
 export type SlotProgramme={key:string;customer:string;ipo:string;capacity:number;extra:number;inUse:number;freeCount:number;free:number[]};
