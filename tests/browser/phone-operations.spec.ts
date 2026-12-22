@@ -102,3 +102,14 @@ test('Inventory changes a DO item with a tap on its button',async({page})=>{
  await expect(fixed.locator('strong.issue-boq-item-id',{hasText:'CH-BMS-HV'})).toBeVisible();
  await noSidewaysPage(page,'Material issuance');
 });
+
+test('a form with a wide table does not make the whole page slide sideways',async({page})=>{
+ await actors(page.request);await login(page.request,'coordinator-release@example.test');
+ await page.goto('/dashboard');await page.getByRole('button',{name:'Direct PO',exact:true}).first().tap();
+ await page.getByLabel('Customer',{exact:true}).selectOption('5');
+ await page.getByRole('button',{name:'Enter a batch',exact:true}).tap();
+ await page.getByRole('button',{name:'Add site',exact:true}).tap();
+ await expect(page.getByLabel('Site 2 name',{exact:true})).toBeAttached();
+ await noSidewaysPage(page,'Direct PO batch');
+ await page.getByRole('button',{name:'Prepare batch for review',exact:true}).tap({trial:true});
+});

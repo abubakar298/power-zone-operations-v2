@@ -44,6 +44,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 @media (max-width:760px){
  .procurement-workspace .procurement-sidebar.menu-open{position:fixed;inset:var(--procurement-header-height) 0 auto;height:auto;max-height:calc(100dvh - var(--procurement-header-height));overscroll-behavior:contain;z-index:19;box-shadow:0 12px 24px #1924471f}
 }
+/* Hidden labels inside a wide table must stay inside its own sideways scrolling; otherwise they make the whole
+   page wider than the phone, the page slides sideways and taps land beside the button. */
+@media screen and (max-width:1100px){:where(.pz-table-scroll,.table-scroll,.pz-scroll-x){position:relative}}
 /* Lists on phones and tablets: the last column holds the row's button (Open, View, Edit). It stays in view at the
    right edge while the other columns scroll under it, so nobody has to find it by swiping. Tables that are
    filled in (inputs) and printed sheets keep their normal layout. */
