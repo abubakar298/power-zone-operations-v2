@@ -1,3 +1,4 @@
+import {SiteCodeUpdate} from '../components/SiteCodeUpdate.js';
 import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -140,6 +141,8 @@ export function Masters({
     isNew?: boolean;
   } | null>(null);
   const [history, setHistory] = useState<Row[] | null>(null);
+  // Coordination corrects only the branch code of a site, with a reason; the other site details stay as they are.
+  const branchCodeOnly=session.user.role==="Coordinator",[siteCode,setSiteCode]=useState<Row|null>(null);
   async function load() {
     try {
       setData(await api<Data>("/masters"));
@@ -157,6 +160,7 @@ export function Masters({
       if (e.key === "Escape" && !busy) {
         setEdit(null);
         setHistory(null);
+        setSiteCode(null);
       }
     }
     window.addEventListener("keydown", escape);
@@ -274,7 +278,7 @@ export function Masters({
                 : kind === "items"
                   ? "Supplied technical data and missing specifications. Items needing review do not override the design rules."
                   : kind === "sites"
-                    ? "Site codes are text; leading zeros are preserved. New sites will be created in New BOQ."
+                    ? branchCodeOnly ? "Correct the branch code of a site. Leading zeros are kept." : "Site codes are text; leading zeros are preserved. New sites will be created in New BOQ."
                     : "Reference records imported from your workbook."}
           </p>
         </div>
@@ -400,13 +404,14 @@ export function Masters({
                           String(row.id ?? row.key),
                         ) && (
                           <button className="pz-button pz-button--neutral"
-                            aria-label={`Edit ${row.name ?? row.key ?? row.setting}`}
+                            aria-label={`${kind === "sites" && branchCodeOnly ? "Edit Branch Code" : "Edit"} ${row.name ?? row.key ?? row.setting}`}
                             onClick={() => {
                               setError("");
-                              setEdit({ kind, row });
+                              if (kind === "sites" && branchCodeOnly) setSiteCode(row);
+                              else setEdit({ kind, row });
                             }}
                           >
-                            Edit
+                            {kind === "sites" && branchCodeOnly ? "Edit Branch Code" : "Edit"}
                           </button>
                         )}
                         {(kind === "rates" ||
@@ -486,6 +491,13 @@ export function Masters({
             not alter saved BOQ or quotation snapshots.
           </p>
         </>
+      )}
+      {siteCode && (
+        <div className="modal-backdrop">
+          <section className="master-dialog" role="dialog" aria-modal="true" aria-label="Update Branch Code">
+            <SiteCodeUpdate site={siteCode} session={session} onCancel={()=>setSiteCode(null)} onSaved={async()=>{setSiteCode(null);setMessage("");await load();}}/>
+          </section>
+        </div>
       )}
       {edit && (
         <div className="modal-backdrop">

@@ -1474,7 +1474,7 @@ export function Dashboard({
                       ? ["customers", "sites"]
                       : view === "rates"
                         ? ["rates", "items", "brands", "rules"]
-                        : session.user.role === "Coordinator" ? ["customers"] : undefined
+                        : session.user.role === "Coordinator" ? ["customers", "sites"] : undefined
                   }
                   session={session}
                   onLogout={onLogout}

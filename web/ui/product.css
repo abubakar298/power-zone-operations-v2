@@ -557,3 +557,6 @@ body.pz-acting{padding-bottom:64px}
 /* Management bank programmes: switch buttons, same look as the Operations board's Solar / UPS / Delivery-Only. */
 .bank-programme-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--pz-space-5)}
 .bank-programme-tabs .selected{background:var(--pz-secondary-bg);border-color:var(--pz-primary);color:var(--pz-primary)}
+
+/* A form opened in the Databases window uses the window's own frame. */
+.master-dialog>.pz-panel { border:0; padding:0; box-shadow:none; background:transparent; }
