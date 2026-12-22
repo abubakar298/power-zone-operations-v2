@@ -54,6 +54,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
  :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child){position:sticky;right:0;z-index:1}
  :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child)::before{content:"";position:absolute;inset:0 100% 0 auto;width:10px;background:linear-gradient(to left,#1924471f,transparent);pointer-events:none}
  :where(.pz-table-scroll,.table-scroll,.pz-scroll-x)>:where(table)>:where(thead,tbody)>:where(tr)>:where(:last-child){background-color:var(--pz-surface,#fff)}
+ .pz-table-scroll>.ob-table>thead>tr>:last-child{background-color:var(--pz-canvas)}
 }
 @media screen and (max-width:700px){
  :is(.pz-table-scroll,.table-scroll,.pz-scroll-x)>table:has(>tbody>tr>td:last-child:not(:only-child) button):not(:has(>tbody>tr>td :is(input,select,textarea))):not(.igp-print-table)>:is(thead,tbody)>tr>:last-child:not(:only-child){width:auto;min-width:0;max-width:132px;white-space:normal}
