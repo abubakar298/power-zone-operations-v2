@@ -6,8 +6,8 @@
  * Back arrow that closes it.
  */
 const EVENT='pz:back-steps';
-type Layer={onBack:()=>void};
-let installed=false,lastPush=0;
+type Layer={onBack:()=>void;address:boolean};
+let installed=false,lastPush=0,returning=false;
 const layers:Layer[]=[];
 const depth=()=>Number((history.state as {pzDepth?:number}|null)?.pzDepth??0);
 /** How many Back steps the current page is from the first page of this tab. */
@@ -28,6 +28,8 @@ export function installBackSteps(){
  const push=history.pushState.bind(history),replace=history.replaceState.bind(history);
  history.pushState=((data:unknown,unused:string,url?:string|URL|null)=>{
   const target=url==null?location.href:new URL(String(url),location.href).href;
+  // Back opens the earlier page in place of this one: a new step here would lead Back round in a circle.
+  if(returning){replace({...(history.state??{}),...(data as object??{})},unused,url);shown();rememberPortal();notify();return;}
   // Re-opening the page already shown is not a new step.
   if(target===location.href){replace({...(history.state??{}),...(data as object??{})},unused,url);shown();notify();return;}
   push({...(data as object??{}),pzDepth:depth()+1},unused,url);lastPush=Date.now();shown();rememberPortal();notify();
@@ -36,7 +38,7 @@ export function installBackSteps(){
   replace({...(history.state??{}),...(data as object??{}),pzDepth:depth()},unused,url);shown();rememberPortal();notify();
  }) as History['replaceState'];
  // Registered first, so pages listening to popstate already see the address that was left.
- window.addEventListener('popstate',()=>{leftHref=shownHref;shown();notify();});
+ window.addEventListener('popstate',()=>{lastPush=0;leftHref=shownHref;shown();notify();});
  shown();
  // Arriving from another portal page by a full page change (for example Dashboard → Inventory)
  // still has a page to go back to. The browser hides the previous address, so this tab
@@ -48,14 +50,15 @@ export function installBackSteps(){
 export function canGoBack(){return layers.length>0||depth()>0;}
 /** Closes the open record first; otherwise returns to the previous page or tab. */
 export function goBack(){
- const layer=layers.at(-1);
- if(layer){try{layer.onBack();}catch{}return;}
+ const layer=[...layers].reverse().find(entry=>!entry.address||depth()===0);
+ if(layer){returning=true;try{layer.onBack();}catch{}finally{returning=false;}return;}
  if(depth()>0)history.back();
 }
 export function onBackStepsChange(listener:()=>void){window.addEventListener(EVENT,listener);return()=>window.removeEventListener(EVENT,listener);}
-/** Registers something opened on the current page that Back should close first; returns its remover. */
-export function openStep(onBack:()=>void){
- const layer={onBack};layers.push(layer);notify();
+/** Registers something opened on the current page that Back should close first; returns its remover.
+ * `address`: it has its own address, so the browser history already returns from it; used only with no earlier page. */
+export function openStep(onBack:()=>void,address=false){
+ const layer={onBack,address};layers.push(layer);notify();
  return ()=>{const index=layers.indexOf(layer);if(index>=0){layers.splice(index,1);notify();}};
 }
 function observeDialogs(){

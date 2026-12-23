@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from './BackStep.js';
 import {ManagementQuotationArchives} from './ManagementQuotationArchives.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
@@ -38,14 +40,15 @@ export function ManagementApprovals({session,onOpen,additionalBuckets,children,i
    if(!document||!cni&&detail.workflow_latest===false||document.number!==task.reference||!pending||amount===null||task.documentAmount==null||!new Decimal(amount).eq(task.documentAmount))throw Error('This quotation changed or is no longer awaiting approval. Refresh the list and review its saved version.');
    const comparison=document.snapshot?.revision?.comparison;
    const changed=Boolean(comparison?.previousPayable&&comparison?.proposedPayable&&!new Decimal(comparison.previousPayable).eq(comparison.proposedPayable));
-   const message=`${task.customer} · ${task.site}\n${document.number}\nFinal payable: PKR ${money(amount)}${changed?`\nRevision payable changed from PKR ${money(comparison.previousPayable)} to PKR ${money(comparison.proposedPayable)}. Approving acknowledges this change.`:''}\n\nApprove this saved quotation and move it to Ready to Send?`;
+   const belowMinimum=cni&&document.snapshot?.pricing?.belowMinimumPrice===true;
+   const message=`${task.customer} · ${task.site}\n${document.number}\nFinal payable: PKR ${money(amount)}${belowMinimum?'\nBELOW MINIMUM PRICE: the cabinet price is under PKR 15,500,000 per cabinet. Approving accepts this price.':''}${changed?`\nRevision payable changed from PKR ${money(comparison.previousPayable)} to PKR ${money(comparison.proposedPayable)}. Approving acknowledges this change.`:''}\n\nApprove this saved quotation and move it to Ready to Send?`;
    if(!await confirmRevision('Approve quotation',message,'Approve'))return;
    if(cni)await api(`/cni/${task.id}/review`,{csrf:session.csrfToken,body:{versionId:document.id,action:'Approved',remarks:'Approved by Management from the quotation approval list.'}});
    else await api('/coordinator/events',{csrf:session.csrfToken,body:{quotationId:task.id,kind:'Approved',notes:'Approved by Management from the quotation approval list.',acknowledgePriceChange:changed}});
    setQuotes(old=>old.filter(q=>q.id!==task.id));setNotice(`${document.number} approved — Ready to Send.`);await approved();
   }catch(e){setFailure({id:task.id,message:(e as Error).message});}finally{setApproving(undefined);}
  }
- if(selected)return <Suspense fallback={<p role="status">Opening quotation review…</p>}><QuotationReview key={selected.id} session={session} record={{...selected,sourceQuotationId:selected.id}} onBack={()=>setSelected(undefined)} onApproved={approved} onOpen={onOpen}/></Suspense>;
+ if(selected)return <Suspense fallback={<Loader>Opening quotation review…</Loader>}><QuotationReview key={selected.id} session={session} record={{...selected,sourceQuotationId:selected.id}} onBack={()=>setSelected(undefined)} onApproved={approved} onOpen={onOpen}/></Suspense>;
  const visible=quotes.filter(q=>[q.customer,q.site,q.reference,q.solutionType,q.documentAmount].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
  return <section className="workspace-buckets pz-stack" aria-label="Management approvals">
   <div className="stage-grid"><button type="button" className={`stage-card${expanded?' selected':''}`} aria-expanded={expanded} aria-controls="management-quotation-approvals" onClick={()=>{setExpanded(!expanded);setShowElsewhere(false);}}><span>Quotations</span><strong>{loaded?quotes.length:'—'}</strong><small>Awaiting your approval</small></button>{additionalBuckets}</div>
@@ -54,8 +57,8 @@ export function ManagementApprovals({session,onOpen,additionalBuckets,children,i
   {expanded&&<div className="pz-action-row" role="group" aria-label="Quotation filter"><Button variant={showElsewhere?'neutral':'secondary'} aria-pressed={!showElsewhere} onClick={()=>setShowElsewhere(false)}>Awaiting your approval ({loaded?quotes.length:'—'})</Button><Button variant={showElsewhere?'secondary':'neutral'} aria-pressed={showElsewhere} onClick={()=>setShowElsewhere(true)}>Approved without you ({elsewhere.rows?.length??'—'})</Button></div>}
   {expanded&&showElsewhere&&<ApprovedElsewhereList rows={elsewhere.rows} error={elsewhere.error} onOpen={onOpen} onClose={()=>{setShowElsewhere(false);setExpanded(false);}}/>}
   {expanded&&!showElsewhere&&<section id="management-quotation-approvals" className="pz-stack" aria-label="Quotations awaiting approval">
-   <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or solution"/></label><Button variant="neutral" onClick={()=>{setExpanded(false);setSearch('');}}>Back to approvals</Button></div>
-   {!loaded&&!error&&<p role="status">Loading quotations awaiting your approval…</p>}
+   <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or solution"/></label><BackStep onBack={()=>{setExpanded(false);setSearch('');}}/></div>
+   {!loaded&&!error&&<Loader>Loading quotations awaiting your approval…</Loader>}
    {loaded&&<><p className="pz-caption" role="status">{visible.length} of {quotes.length} quotations awaiting your approval</p><div className="pz-table-scroll"><table className="master-table"><thead><tr><th>Customer / site</th><th>Quotation / solution / amount</th><th>Submitted</th><th>Next actions</th></tr></thead><PagedTableBody label="sites and documents">{recentFirst(visible).map(q=><tr key={q.id}><td><strong>{q.customer||'Customer not entered'}</strong><br/>{q.site||'Site not entered'}</td><td>{q.reference}<DocumentListDetails record={q}/></td><td>{Number.isFinite(+new Date(q.started_at))?new Date(q.started_at).toLocaleDateString('en-PK',{timeZone:'Asia/Karachi'}):'Not entered'}</td><td><div className="pz-action-row"><Button variant="secondary" disabled={Boolean(approving)} onClick={()=>q.kind==='C&I proposal'?onOpen(q):setSelected(q)}>Review quotation</Button><Button variant="success" loading={approving===q.id} loadingLabel="Approving…" disabled={Boolean(approving)} onClick={()=>void approve(q)}>Approve</Button></div>{failure?.id===q.id&&<p role="alert" className="form-error">{failure?.message}</p>}</td></tr>)}{!visible.length&&<tr><td colSpan={4}>{search?'No quotations match this search.':'No quotations are awaiting your approval.'}</td></tr>}</PagedTableBody></table></div></>}
   </section>}
   {expanded&&<ManagementQuotationArchives session={session} onChanged={approved}/>}

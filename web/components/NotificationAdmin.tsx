@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
 export function NotificationAdmin({ session }: { session: Session }) {
@@ -13,7 +14,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
   useEffect(() => {
     void load();
   }, []);
-  if (!data) return <p>{message || "Loading notification settings…"}</p>;
+  if (!data) return message ? <p>{message}</p> : <Loader>Loading notification settings…</Loader>;
   async function save() {
     try {
       await api("/notifications/settings", {
@@ -74,7 +75,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
           twice the interval. Completed tasks stop reminders.
         </p>
       </div>
-      <button className="primary" onClick={() => void save()}>
+      <button className="primary pz-button pz-button--primary" onClick={() => void save()}>
         Save notification settings
       </button>
       <p role="status">{message}</p>
@@ -117,7 +118,7 @@ export function NotificationAdmin({ session }: { session: Session }) {
             Email{t.critical ? " (essential security message)" : ""}
           </label>
           <button
-            className="secondary"
+            className="pz-button pz-button--neutral"
             onClick={async () => {
               try {
                 await api("/notifications/types", {

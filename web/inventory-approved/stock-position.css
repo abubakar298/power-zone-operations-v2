@@ -1,7 +1,7 @@
 .reconciled-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:2px 2px 4px}
 .reconciled-heading h1{margin:3px 0 2px;font-size:28px;line-height:1.18;font-weight:600;letter-spacing:-.45px;color:var(--pz-text)}
 .reconciled-heading p{margin:5px 0 0;color:var(--pz-muted);font-size:13px}.reconciled-heading p span{padding:0 4px;color:var(--pz-border)}
-.reconciled-eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;color:var(--pz-primary)}
+
 .reconciled-source{display:grid;justify-items:end;gap:4px;color:var(--pz-muted);font-size:12px}.reconciled-source small{font-size:11px}
 .reconciled-summary{gap:10px}
 .reconciled-stat{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px;row-gap:3px;min-height:76px;padding:12px 15px!important;background:var(--pz-surface);border:1px solid var(--pz-border);border-radius:12px;box-shadow:0 1px 2px rgb(34 27 69 / 4%)}

@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useCallback,useEffect,useState} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
@@ -26,7 +27,7 @@ export function IpoRevisionQueue({session,rows,error,onDecided}:{session:Session
  return <section id="management-ipo-revisions" className="pz-panel pz-stack" aria-label="IPO revisions awaiting approval">
   <h2>IPO revisions awaiting approval</h2>
   {notice&&<p role="status" className="ob-success">{notice}</p>}{error&&<p role="alert" className="form-error">{error}</p>}
-  {!rows?<p role="status">Loading IPO revisions…</p>:!rows.length?<p>No IPO revisions are waiting for approval.</p>:rows.map(row=><article key={row.id} className="pz-stack">
+  {!rows?<Loader>Loading IPO revisions…</Loader>:!rows.length?<p>No IPO revisions are waiting for approval.</p>:rows.map(row=><article key={row.id} className="pz-stack">
    <div className="ob-section-title"><div><strong>{row.number}</strong><p>{row.customer} · {row.site} · {row.route==='technical'?'Technical (BOQ and quotation revised)':'Commercial (same BOQ)'} · revised quotation {row.quotationNumber}</p><small>Requested by {row.requestedBy} · revises {row.before.number}</small></div>{open!==row.id&&<Button variant="secondary" onClick={()=>{setOpen(row.id);setNote('');setFailure('');setNotice('');}}>Review</Button>}</div>
    <p><strong>Reason:</strong> {row.reason}</p>
    {open===row.id&&<>

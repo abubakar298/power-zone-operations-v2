@@ -71,3 +71,20 @@ test('during stock reconciliation an item the destination never held gets a new 
  await page.getByRole('button',{name:'Create transfer DO',exact:true}).click();
  await expect.poll(()=>issued?.lines).toEqual([expect.objectContaining({itemId:'CH-Duct Slot 60x60',destinationLedgerKey:newKey,destinationLedgerRevision:0,quantity:'154'})]);
 });
+
+for(const [device,width,height] of [['laptop',1366,768],['phone',360,800]] as const)test(`a transfers list with more than one page keeps its columns readable on a ${device}`,async({page})=>{
+ await actors(page.request);await login(page.request);
+ const records=Array.from({length:60},(_,i)=>({id:'tr-'+i,number:`CPZ-TRF-26-${String(i+1).padStart(4,'0')}`,source_warehouse:'Karachi warehouse',destination_warehouse:'Jia Bagga warehouse',created_at:'2026-12-21T09:00:00Z'}));
+ await page.route('**/api/warehouse-transfers**',route=>{
+  const path=new URL(route.request().url()).pathname.replace('/api/warehouse-transfers','');
+  return route.fulfill({json:path==='/access'?{enabled:true,kind:'dispatcher',warehouses:['Karachi warehouse'],readWarehouses:['Karachi warehouse'],sourceWarehouses:['Karachi warehouse'],receiptWarehouses:[]}:{records}});
+ });
+ await page.setViewportSize({width,height});await page.goto('/inventory/transfers');
+ const table=page.locator('table.warehouse-movement-table');
+ await expect(table.getByRole('button',{name:'Next',exact:true})).toBeAttached();
+ const widths=await table.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+ expect(widths).toHaveLength(5);expect(Math.min(...widths)).toBeGreaterThan(80);
+ await expect(table.getByRole('button',{name:'Open transfer',exact:true}).first()).toBeInViewport({ratio:1});
+ await page.screenshot({path:`test-results/transfers-list-${device}.png`});
+ await table.getByRole('button',{name:'Next',exact:true}).click();await expect(table.getByRole('button',{name:'Previous',exact:true})).toBeEnabled();
+});

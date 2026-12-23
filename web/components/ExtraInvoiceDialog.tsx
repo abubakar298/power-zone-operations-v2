@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {api} from '../api.js';
 import {AccountsRecordDialog} from './AccountsRecordDialog.js';
@@ -14,6 +15,6 @@ export function ExtraInvoiceDialog({invoice,canRecord,onClose,onSaved}:{invoice:
  useEffect(()=>{let active=true;load().then(s=>{if(active)setSite(s);}).catch(e=>{if(active)setError((e as Error).message);});return()=>{active=false;};},[invoice.id]);
  async function saved(message:string){setDirty(false);try{setSite(await load());}catch{}await onSaved(message);}
  return <AccountsRecordDialog title={site?.site??invoice.site} reference={site?.ipo??invoice.ipo} subtitle="Add extra invoice" wide onClose={()=>{if(dirty&&!confirmLeaveWorkspace())return;onClose();}}>
-  {error?<p role="alert" className="form-error">{error}</p>:!site?<p role="status">Loading site invoices…</p>:<InvoiceRecords row={site} canRecord={canRecord} onDirty={setDirty} onSaved={saved}/>}
+  {error?<p role="alert" className="form-error">{error}</p>:!site?<Loader>Loading site invoices…</Loader>:<InvoiceRecords row={site} canRecord={canRecord} onDirty={setDirty} onSaved={saved}/>}
  </AccountsRecordDialog>;
 }

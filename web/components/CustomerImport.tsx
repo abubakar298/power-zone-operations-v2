@@ -138,7 +138,7 @@ export function CustomerImport({
                 />
                 I downloaded and saved a fresh full encrypted backup.
               </label>
-              <button disabled={busy || !backup} onClick={() => void commit()}>
+              <button className="pz-button pz-button--neutral" disabled={busy || !backup} onClick={() => void commit()}>
                 Import confirmed customers
               </button>
             </>

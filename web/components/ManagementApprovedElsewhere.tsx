@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from './BackStep.js';
 import {useEffect,useState} from 'react';
 import {api} from '../api.js';
 import {recentFirst} from '../../shared/recent-records.js';
@@ -26,9 +28,9 @@ export function ApprovedElsewhereList({rows,error,onOpen,onClose}:{rows?:Approve
  const visible=(rows??[]).filter(q=>[q.customer,q.site,q.reference,q.solutionType,q.documentAmount,q.approved_by].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
  return <section className="pz-stack" aria-label="Quotations approved without Management">
   <p className="pz-caption">Coordination approved these within the approved discount, or on a recorded customer or Management instruction. They went straight to Ready to Send. Nothing here needs your approval.</p>
-  <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or approver"/></label><Button variant="neutral" onClick={()=>{setSearch('');onClose();}}>Back to approvals</Button></div>
+  <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or approver"/></label><BackStep onBack={()=>{setSearch('');onClose();}}/></div>
   {error&&<p role="alert" className="form-error">This list could not refresh: {error}</p>}
-  {!rows&&!error&&<p role="status">Loading quotations…</p>}
+  {!rows&&!error&&<Loader>Loading quotations…</Loader>}
   {rows&&<><p className="pz-caption" role="status">{visible.length} of {rows.length} quotations</p><div className="pz-table-scroll"><table className="master-table"><thead><tr><th>SR#</th><th>Customer / site</th><th>Quotation / solution / amount</th><th>Approved</th><th>Status</th><th>Next actions</th></tr></thead><PagedTableBody label="sites and documents">{recentFirst(visible).map((q,index)=><tr key={`${q.kind}:${q.id}`}><td style={{verticalAlign:'top'}}>{index+1}</td><td style={{verticalAlign:'top'}}><strong>{q.customer||'Customer not entered'}</strong><br/>{q.site||'Site not entered'}</td><td style={{verticalAlign:'top'}}>{q.reference}<DocumentListDetails record={q}/></td><td style={{verticalAlign:'top'}}>{Number.isFinite(+new Date(q.approved_at))?new Date(q.approved_at).toLocaleDateString('en-PK',{timeZone:'Asia/Karachi'}):'Not entered'}<p className="pz-caption">{q.approved_by} · {q.approval_route}</p></td><td style={{verticalAlign:'top'}}><StatusBadge tone={q.sent?'success':'pending'}>{q.sent?'Sent to customer':'Ready to Send'}</StatusBadge></td><td style={{verticalAlign:'top'}}><Button variant="secondary" onClick={()=>onOpen({...q,target:'quotes'})}>Review quotation</Button></td></tr>)}{!visible.length&&<tr><td colSpan={6}>{search?'No quotations match this search.':'No quotations have been approved without you.'}</td></tr>}</PagedTableBody></table></div></>}
  </section>;
 }

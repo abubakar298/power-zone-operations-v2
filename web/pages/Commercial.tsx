@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from '../components/BackStep.js';
 import {Field} from '../ui/Field.js';
 import {QuotationFallback} from '../components/QuotationFallback.js';
 import './commercial-layout.css';
@@ -206,8 +208,8 @@ export function QuotationView({
         <h2>{number ?? "Quotation preview"}</h2>
         {pdfUrl && showActions && (
           <>
-            <a className="dark-button" href={pdfUrl} download>
-              Download quotation PDF
+            <a className="pz-button pz-button--primary" href={pdfUrl} download>
+              Download
             </a>
             <SharePdf url={pdfUrl} filename={`${number ?? "Quotation"}.pdf`} />
           </>
@@ -826,7 +828,7 @@ export function Commercial({
         Commercial pricing uses the selected saved BOQ revision. Atif may approve quotations within the standard discount allowance; Management approves further discounts. Saved versions retain their original
         inputs and amounts.
       </p>
-      {onRevisionDraft&&(savedQuote||input.revisionRequestId||preparationEdit?.canEdit||preparationEdit?.quotationId)&&<div className="pz-actions"><Button variant="neutral" disabled={busy} onClick={()=>void action(backToBoq)}>Back to BOQ Settings</Button></div>}
+      {onRevisionDraft&&(savedQuote||input.revisionRequestId||preparationEdit?.canEdit||preparationEdit?.quotationId)&&<div className="pz-actions"><Button variant="neutral" disabled={busy} onClick={()=>void action(backToBoq)}>Edit BOQ</Button></div>}
       {dirty && <p role="status">Unsaved quotation preparation changes</p>}
       {revisionInfo && (
         <aside className="detail-panel" aria-label="Requested revision">
@@ -1066,7 +1068,7 @@ export function Commercial({
             </fieldset>
           </form>
           <details className="pz-form-section"><summary>Discount Approval Evidence{input.discountApprovalEvidence?.length?` · ${input.discountApprovalEvidence.length} attached`:''}</summary><DiscountApprovalEvidence session={session} files={input.discountApprovalEvidence??[]} onChange={files=>update({discountApprovalEvidence:files})}/></details>
-          {!p&&<section className="detail-panel"><h3>Selling Prices Review</h3><p role="status">{input.boqRevisionId?'Loading selling prices…':'Select a BOQ to review selling prices.'}</p></section>}
+          {!p&&<section className="detail-panel"><h3>Selling Prices Review</h3>{input.boqRevisionId?<Loader>Loading selling prices…</Loader>:<p role="status">Select a BOQ to review selling prices.</p>}</section>}
           {p && (
             <section className="detail-panel">
               <h3>
@@ -1212,7 +1214,7 @@ export function Commercial({
               </div>
               {!savedPrice ? (
                 <button
-                  className="primary"
+                  className="primary pz-button pz-button--primary"
                   disabled={busy||pricingUpdating}
                   onClick={() => void pricingSave()}
                 >
@@ -1222,7 +1224,7 @@ export function Commercial({
                 <>
                   <p>{savedPrice.number} · Immutable saved pricing</p>
                   <button
-                    className="primary"
+                    className="primary pz-button pz-button--primary"
                     disabled={busy}
                     onClick={() => void prepareQuote()}
                   >
@@ -1261,7 +1263,7 @@ export function Commercial({
       )}
       {quoteInput && manager && (
         <>
-          <div className="pz-action-row"><h2>Quotation Preview</h2><Button variant="secondary" onClick={()=>{keptRemarks.current=quoteInput?.remarks;setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}>Back to Quotation Settings</Button></div>
+          <div className="pz-action-row"><h2>Quotation Preview</h2><BackStep onBack={()=>{keptRemarks.current=quoteInput?.remarks;setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}/></div>
           <p>
             {revisionInfo &&
               `${revisionInfo.origin} revision: ${revisionInfo.reason}`}
@@ -1347,8 +1349,7 @@ export function Commercial({
                   <h3>Remarks on this quotation</h3>
                   <p>
                     Printed under the notes, one remark per line. To change
-                    prices, add rows or show rows with one price, use Back to
-                    BOQ Settings.
+                    prices, add rows or show rows with one price, use Edit BOQ.
                   </p>
                   <label className="source-label quote-description">
                     Remarks
@@ -1511,7 +1512,7 @@ export function Commercial({
           />}
           {!quotePreview.fingerprint && (
             <button
-              className="primary"
+              className="primary pz-button pz-button--primary"
               disabled={busy}
               onClick={() => void calculateQuote()}
             >
@@ -1592,7 +1593,7 @@ export function Commercial({
             </p>
           )}
           {(manager || savedQuote.workflow_status!=='Submitted') &&
-            <button
+            <button className="pz-button pz-button--neutral"
               disabled={busy}
               onClick={() => {
                 setRevisionDialog(true);
@@ -1647,7 +1648,7 @@ export function Commercial({
                 changes require a revised BOQ and approval before a new
                 quotation can be saved.
               </p>
-              <button className="primary" disabled={busy}>
+              <button className="primary pz-button pz-button--primary" disabled={busy}>
                 Start revision
               </button>
             </form>
@@ -1670,7 +1671,7 @@ export function Commercial({
                     : "Commercial revision pending"}
               </p>
               {!r.completed_quotation_id && (
-                <button
+                <button className="pz-button pz-button--neutral"
                   disabled={
                     busy ||
                     (r.costing_change && !r.approved_revision_id

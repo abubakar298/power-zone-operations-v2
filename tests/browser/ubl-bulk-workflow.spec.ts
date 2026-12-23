@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {openWorkspaceSection} from './navigation.js';
 import { test, expect } from "@playwright/test";
 test("Reviewed UBL batch imports once, retains survey stage and exposes evidence-aware site controls", async ({
@@ -63,9 +64,7 @@ test("Reviewed UBL batch imports once, retains survey stage and exposes evidence
   expect((await download).suggestedFilename()).toMatch(
     / - Ameen Wilayatabad, Multan.* - 2496\.\w+$/,
   );
-  await page
-    .getByRole("button", { name: "Back to UBL workflow", exact: false })
-    .click();
+  await topBack(page);
   await page
     .getByLabel("Search site, branch, job ID or configuration")
     .fill("2756");

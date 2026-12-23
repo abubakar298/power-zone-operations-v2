@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
@@ -8,7 +9,7 @@ import {slotRanges} from '../../shared/order-slot-ranges.js';
 import {ProjectWorkspace} from '../pages/ProjectWorkspace.js';
 
 export type SlotProgramme={key:string;customer:string;ipo:string;capacity:number;extra:number;inUse:number;freeCount:number;free:number[]};
-export type CancelledSiteRow={id:string;sr:number;source:'Operations'|'Reviewed register';outcome:'Cancelled'|'Transferred';customer:string;ipo:string;order:string;site:string;siteCode:string;po:string;
+export type CancelledSiteRow={id:string;sr:number;source:'Operations'|'Reviewed register';outcome:'Cancelled';customer:string;ipo:string;order:string;site:string;siteCode:string;po:string;
  recordId:string|null;projectKey:string|null;cancelledAt:string|null;cancelledBy:string|null;reason:string;slot:'Free'|'In use again';reusedBy:{site:string;siteCode:string}|null};
 export type CancelledSites={programmes:SlotProgramme[];sites:CancelledSiteRow[]};
 
@@ -43,7 +44,7 @@ export function CancelledSitesTable({sites,onOpenRecord,onOpenProject}:{sites:Ca
     <td>{s.customer}</td>
     <td>{s.site||'Site name not recorded'}<div className="pz-caption">{s.siteCode||'Not entered'}</div></td>
     <td>Cancelled from {s.order}<div className="pz-caption">IPO {s.ipo}{s.po?` · PO ${s.po}`:''}</div></td>
-    <td>{day(s.cancelledAt)}<div className="pz-caption">{s.outcome==='Transferred'?'Transferred':'Cancelled'}{s.source==='Operations'?` by ${s.cancelledBy??'Operations'}`:' (reviewed register)'}{s.reason?` · ${s.reason}`:''}</div></td>
+    <td>{day(s.cancelledAt)}<div className="pz-caption">Cancelled{s.source==='Operations'?` by ${s.cancelledBy??'Operations'}`:' (reviewed register)'}{s.reason?` · ${s.reason}`:''}</div></td>
     <td>{s.slot==='Free'?<StatusBadge tone="success">Free</StatusBadge>:<StatusBadge tone="pending">In use again</StatusBadge>}{s.reusedBy&&<div className="pz-caption">Now used by {s.reusedBy.site}{s.reusedBy.siteCode?` (${s.reusedBy.siteCode})`:''}</div>}</td>
     <td><div className="pz-action-row pz-ipo-list-actions">
      {s.recordId&&<Button variant="secondary" onClick={()=>onOpenRecord(s.recordId!)}>Open IPO</Button>}
@@ -62,7 +63,7 @@ export function CancelledSitesList({session,onOpenRecord,onOpen}:{session:Sessio
  useEffect(()=>{let alive=true;api<CancelledSites>('/project-workflow/cancelled-sites').then(r=>{if(alive)setData(r);}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Unable to load cancelled sites.');});return()=>{alive=false;};},[]);
  if(projectKey)return <ProjectWorkspace projectKey={projectKey} onBack={()=>setProjectKey(undefined)} onOpen={onOpen} session={session}/>;
  if(error)return <p className="form-error" role="alert">{error}</p>;
- if(!data)return <p role="status">Loading cancelled sites…</p>;
+ if(!data)return <Loader>Loading cancelled sites…</Loader>;
  return <div className="pz-stack">
   <FreeSlotsPanel programmes={data.programmes}/>
   <CancelledSitesTable sites={data.sites} onOpenRecord={onOpenRecord} onOpenProject={setProjectKey}/>

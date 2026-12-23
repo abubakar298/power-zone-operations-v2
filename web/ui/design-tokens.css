@@ -1,5 +1,6 @@
 /* Product tokens: PRODUCT_DESIGN_STANDARDS.md. Business policies never belong here. */
 :root {
+  --pz-button-tint:#ece8ff;
   /* Management delivery-age chart: Director-approved sequential age palette. */
   --pz-age-recent:#c4b5fd; --pz-age-followup:#7861dc; --pz-age-attention:#e5a33d; --pz-age-overdue:#d66b73; --pz-age-unknown:#e6e3f0;
   --pz-brand-primary:#6658e8; --pz-primary:#514394; --pz-primary-hover:#4435b5;

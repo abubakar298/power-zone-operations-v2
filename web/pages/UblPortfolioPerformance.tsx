@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {Decimal} from 'decimal.js';
 import {api} from '../api.js';
@@ -8,7 +9,7 @@ export function UblPortfolioPerformance(){
  const [sites,setSites]=useState<Site[]|null>(null),[error,setError]=useState(''),[closed,setClosed]=useState<any[]>([]);
  useEffect(()=>{let alive=true;void Promise.all([api<{sites:Site[]}>('/ubl/sites'),api<any>('/ubl/closed-jobs')]).then(([r,c])=>{if(alive){setSites(r.sites);setClosed(c.jobs)}}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[]);
  if(error)return <section><h3>Portfolio Performance</h3><p role="alert" className="form-error">Could not load portfolio performance: {error}</p></section>;
- if(!sites)return <section aria-busy="true"><h3>Portfolio Performance</h3><p role="status">Loading portfolio performance…</p></section>;
+ if(!sites)return <section aria-busy="true"><h3>Portfolio Performance</h3><Loader>Loading portfolio performance…</Loader></section>;
  const active=sites.filter(s=>s.status==='Active'),budgeted=active.filter(s=>s.baseline&&s.baseline.sellingExcludingGst!=null&&s.baseline.budgetedCost!=null);
  const selling=budgeted.reduce((sum,s)=>sum.add(s.baseline!.sellingExcludingGst),new Decimal(0));
  const cost=budgeted.reduce((sum,s)=>sum.add(s.baseline!.budgetedCost),new Decimal(0));

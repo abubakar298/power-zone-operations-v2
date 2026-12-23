@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from '../components/BackStep.js';
 import { AccountsPurchases } from "./procurement/AccountsPurchases.js";
 import {historicalClosureException} from '../../shared/historical-closure-exceptions.js';
 import {HistoricalClosureDocuments} from '../components/HistoricalClosureDocuments.js';
@@ -133,7 +135,7 @@ export function AccountsWorkspace({
     [legacy, setLegacy] = useState(false);
   // An opened IPO record is a Back step: Back returns to the list.
   useBackStep(!!selected,()=>{if(confirmLeaveWorkspace())setSelected(undefined);});
-  // An opened closure job too: Back returns to the jobs list, like "Back to jobs".
+  // An opened closure job too: Back returns to the jobs list.
   useBackStep(!!job&&!managementReview,()=>{if(confirmLeaveWorkspace()){setJob(undefined);setError("");setMessage("");}});
   // Each Accounts page is a Back step (#accountsTab=…): Back reopens the page it came from, without reloading.
   // The step remembers the exact page; an address typed or linked from elsewhere keeps its usual meaning (accountsPageName).
@@ -596,25 +598,25 @@ export function AccountsWorkspace({
         new Decimal(0),
       )
     : null;
-  if(managementReview&&job&&!['Awaiting Management','Closed'].includes(latest?.stage))return <section className="pz-stack"><Button variant="neutral" onClick={onBack}>Back to jobs awaiting closure</Button><p role="status">This closure is no longer awaiting your approval. Current status: {latest?.stage??'Not submitted'}.</p></section>;
-  if(managementReview&&!job)return <section className="pz-stack"><Button variant="neutral" onClick={onBack}>Back to jobs awaiting closure</Button>{error?<p role="alert" className="form-error">{error}</p>:<p role="status">Loading the saved Accounts closure…</p>}</section>;
+  if(managementReview&&job&&!['Awaiting Management','Closed'].includes(latest?.stage))return <section className="pz-stack"><BackStep onBack={onBack}/><p role="status">This closure is no longer awaiting your approval. Current status: {latest?.stage??'Not submitted'}.</p></section>;
+  if(managementReview&&!job)return <section className="pz-stack"><BackStep onBack={onBack}/>{error?<p role="alert" className="form-error">{error}</p>:<Loader>Loading the saved Accounts closure…</Loader>}</section>;
   return (
     <section className="pz-accounts">
-      {managementReview && <div className="pz-action-row"><Button variant="neutral" onClick={onBack}>Back to jobs awaiting closure</Button></div>}
+      {managementReview && <BackStep onBack={onBack}/>}
       {managementReview && <h2>Review job closure</h2>}
       {!managementReview && <div className="pz-action-row">
         {['Job Closure','Awaiting Management','Closed Jobs'].includes(tab)&&!job&&<Field id="closure-status" label="Job status"><select id="closure-status" value={tab} onChange={e=>navigate(e.target.value)}><option value="Job Closure">Ready / In preparation</option><option>Awaiting Management</option><option value="Closed Jobs">Closed</option></select></Field>}
       </div>}
       {!["My Workspace","Physical Documents","IPOs Received","IPOs Recorded in PT","Approved Documents","Inventory PT Entries","Inventory Recorded in PT","Job Closure","Awaiting Management","Closed Jobs","Project Sites","Programme Dashboard","Project Tracking","Payments to Record","MBL Invoices","IPO Review","Invoicing","Receivables"].includes(tab)&&<h2>{tab==="My Workspace"?"Work queues":tab}</h2>}
-      {doDocument&&<AccountsRecordDialog title="Site documents" reference={doDocument.record.number??jobLabel(doDocument.record)} subtitle={doDocument.record.site_name??doDocument.record.snapshot?.siteName} onClose={()=>{inventoryDocumentRequest.current++;setDoDocument(undefined);}}><section className="accounts-record-section"><h3>{doDocument.record.site_name??doDocument.record.snapshot?.siteName??jobLabel(doDocument.record)}</h3><p>Signed source documents and report attachments for this site only. Reconciliation and PT entry are separate actions.</p></section><section className="accounts-record-section"><h3>Approved documents</h3>{doDocument.loading?<p role="status">Loading site documents…</p>:doDocument.error?<p role="alert" className="form-error">{doDocument.error}</p>:(doDocument.files?.length||doDocument.signedFiles?.length)?<ul className="accounts-file-list">{(doDocument.signedFiles??[]).map((file:any)=><li key={file.id}><span>{file.kind}<small>{file.filename} · {file.source}</small></span><EvidencePreview url={file.downloadUrl} title={file.kind} filename={file.filename}/></li>)}{(doDocument.files??[]).map((file:any)=><li key={file.id}><span>{file.filename}</span><EvidencePreview url={'/api/inventory-reconciliation/files/'+file.id} title={file.filename} filename={file.filename}/></li>)}</ul>:<p>No signed source files or attachments have been uploaded for this site. Its imported reconciliation data is a separate report, not a signed document.</p>}</section></AccountsRecordDialog>}
+      {doDocument&&<AccountsRecordDialog title="Site documents" reference={doDocument.record.number??jobLabel(doDocument.record)} subtitle={doDocument.record.site_name??doDocument.record.snapshot?.siteName} onClose={()=>{inventoryDocumentRequest.current++;setDoDocument(undefined);}}><section className="accounts-record-section"><h3>{doDocument.record.site_name??doDocument.record.snapshot?.siteName??jobLabel(doDocument.record)}</h3><p>Signed source documents and report attachments for this site only. Reconciliation and PT entry are separate actions.</p></section><section className="accounts-record-section"><h3>Approved documents</h3>{doDocument.loading?<Loader>Loading site documents…</Loader>:doDocument.error?<p role="alert" className="form-error">{doDocument.error}</p>:(doDocument.files?.length||doDocument.signedFiles?.length)?<ul className="accounts-file-list">{(doDocument.signedFiles??[]).map((file:any)=><li key={file.id}><span>{file.kind}<small>{file.filename} · {file.source}</small></span><EvidencePreview url={file.downloadUrl} title={file.kind} filename={file.filename}/></li>)}{(doDocument.files??[]).map((file:any)=><li key={file.id}><span>{file.filename}</span><EvidencePreview url={'/api/inventory-reconciliation/files/'+file.id} title={file.filename} filename={file.filename}/></li>)}</ul>:<p>No signed source files or attachments have been uploaded for this site. Its imported reconciliation data is a separate report, not a signed document.</p>}</section></AccountsRecordDialog>}
       {ptDocument&&<AccountsRecordDialog title="Record PT Entry" reference={ptDocument.number??jobLabel(ptDocument)} onClose={()=>void closePtEntry()}><p>Confirm the document has been entered in PT, then save its reference here.</p><div className="pz-form-grid"><Field id="pt-entry-reference" label="PT reference (required)"><input id="pt-entry-reference" value={ptEntryReference} onChange={e=>setPtEntryReference(e.target.value)}/></Field><Field id="pt-entry-date" label="Entry date (required)"><input id="pt-entry-date" type="date" value={ptEntryDate} onChange={e=>setPtEntryDate(e.target.value)}/></Field></div><Field id="pt-entry-notes" label="PT entry notes"><textarea id="pt-entry-notes" value={ptEntryNotes} onChange={e=>setPtEntryNotes(e.target.value)}/></Field><Button variant="primary" loading={busy} onClick={()=>void savePtEntry()}>{ptDocument.kind==='Inventory'?'Save PT entry & Prepare Job Closure':'Save PT entry'}</Button>{error&&errorAction==='pt-entry'&&<p role="alert" className="form-error">{error}</p>}</AccountsRecordDialog>}
       {["Programme Dashboard","Project Tracking"].includes(tab) && <><div className="pz-action-row"><Button variant="neutral" onClick={()=>{setProgrammeSiteKey(undefined);navigate('Project Sites');}}>Site history</Button></div><ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes" onOpenSite={row=>{if(row.recordKey?.startsWith('ipo:'))void openIpo(row.recordKey.slice(4));else{setProgrammeSiteKey(row.sourceKey);navigate('Project Sites');}}}/></>}
-      {tab === "Project Sites" && <><header className="accounts-panel-heading accounts-subpage-heading"><h2>Site Details</h2><Button variant="neutral" onClick={()=>navigate("Project Tracking")}>Back to Project Tracking</Button></header><AccountsImportedSites initialSiteKey={programmeSiteKey} onOpenIpo={id=>void openIpo(id)}/></>}
+      {tab === "Project Sites" && <><header className="accounts-panel-heading accounts-subpage-heading"><h2>Site Details</h2><BackStep address onBack={()=>navigate("Project Tracking")}/></header><AccountsImportedSites initialSiteKey={programmeSiteKey} onOpenIpo={id=>void openIpo(id)}/></>}
       {tab === "Physical Documents" && <AccountsPhysicalDocuments/>}
       {tab === "Approved supplier purchases" && <AccountsPurchases session={session} />}
       {tab === "Approved Documents" && <AccountsCustomerDocuments/>}
       {tab === 'Material Costing & PT Entry' && <AccountsMaterialCosting onRecorded={async(row:any)=>{await load();if(row.report?.job_key&&!isDeliveryOnlyDo(row.report))await openJob(row.report.job_key);}}/>}
-      {tab === "Payments to Record" && <><Button variant="neutral" onClick={()=>navigate("My Workspace")}>Back to Dashboard</Button><AccountsPayments/></>}
+      {tab === "Payments to Record" && <><BackStep address onBack={()=>navigate("My Workspace")}/><AccountsPayments/></>}
       {tab === "MBL Invoices" && <MblInvoices session={session}/>}
       {tab === "Project checkpoints" && (
         <ProjectCheckpoints session={session} mode="Accounts" />
@@ -830,7 +832,7 @@ export function AccountsWorkspace({
           )}
           {selected && (
             <article className="accounts-ipo-review">
-              <header className="accounts-ipo-record-heading"><div><span className="accounts-record-reference">{selected.ipo.number}</span><h2>{selected.ipo.snapshot.siteName}</h2><p>{selected.saleType}{ipoReceivedLabel?` · Received ${ipoReceivedLabel}`:''}</p></div><Button variant="neutral" onClick={()=>navigate("IPOs Received")}>Back to IPOs</Button></header>
+              <header className="accounts-ipo-record-heading"><div><span className="accounts-record-reference">{selected.ipo.number}</span><h2>{selected.ipo.snapshot.siteName}</h2><p>{selected.saleType}{ipoReceivedLabel?` · Received ${ipoReceivedLabel}`:''}</p></div></header>
               <section className="accounts-ipo-progress" aria-label="IPO review and PT status"><div><span>IPO total · incl. GST</span><strong>{money(selected.ipo.snapshot.allocation.total)}</strong><small>Approved selling value</small></div><div><span>1 · Accounts review</span><strong>{selected.history[0]?.decision??'Awaiting review'}</strong><small>{selected.reconciles?'Matches the approved commercial basis':'Amount comparison requires attention'}</small></div><div><span>2 · PT entry</span><strong>{ptRecorded('IPO',selected.ipo)?.pt_reference||'Not recorded'}</strong><small>{ptRecorded('IPO',selected.ipo)?`Entered ${String(ptRecorded('IPO',selected.ipo).entry_date).slice(0,10)}`:'Enter in PT, then save the PT reference'}</small></div><div className="accounts-ipo-next-action">{selected.history[0]?.decision!=='Verified'?<Button variant="primary" onClick={()=>{document.getElementById('accounts-review-actions')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});document.getElementById('accounts-note')?.focus({preventScroll:true});}}>Go to decision</Button>:!ptRecorded('IPO',selected.ipo)&&<Button variant={selected.history[0]?.decision==='Verified'?'primary':'secondary'} onClick={()=>{setPtDocument({...selected.ipo,kind:'IPO'});setPtEntryReference('');setPtEntryNotes('');setError('');}}>Record PT entry</Button>}</div></section>
               <div className="accounts-ipo-columns"><section className="accounts-list-panel accounts-ipo-phases">
               <header className="accounts-panel-heading"><h3>PT selling breakup</h3><span>PKR · excluding GST</span></header>
@@ -883,7 +885,7 @@ export function AccountsWorkspace({
               </div>
               </section><section className="accounts-ipo-source-preview">
                 <DocumentPreview
-                  compactControls
+                 
                   title={"IPO and PT " + selected.ipo.number}
                   url={"/api/orders/" + selected.ipo.id + "/ipo.pdf"}
                 />
@@ -1109,7 +1111,7 @@ export function AccountsWorkspace({
         </>
       )}
       {tab === "Inventory Reconciliations" && (
-        <><Button variant="neutral" onClick={()=>{setInventoryReport(undefined);void navigate('Inventory PT Entries');}}>Back to Inventory PT entries</Button><InventoryWorkspace session={session} accounts initialJobKey={inventoryReport?.job_key}/></>
+        <><BackStep address onBack={()=>{setInventoryReport(undefined);void navigate('Inventory PT Entries');}}/><InventoryWorkspace session={session} accounts initialJobKey={inventoryReport?.job_key}/></>
       )}
       {tab === "Job Closure" && !job && (
         <section className="accounts-list-panel accounts-closure-list">
@@ -1147,7 +1149,7 @@ export function AccountsWorkspace({
       )}
       {tab === "Job Closure" && job && (
         <article className="detail-panel accounts-closure-form">
-          <header className="accounts-panel-heading"><h3>{jobLabel(job)}</h3><div className="pz-action-row">{latest?.stage==="Awaiting Management"&&!managementReview&&!editingSubmitted&&<Button variant="secondary" disabled={busy} onClick={()=>setEditingSubmitted(true)}>Edit submitted closure</Button>}<Button variant="neutral" onClick={()=>navigate("Job Closure")}>Back to jobs</Button></div></header>{editingSubmitted&&<p className="pz-caption">Edit costs and remarks, then save a new version for Management review. The submitted version and signed evidence remain in history.</p>}
+          <header className="accounts-panel-heading"><h3>{jobLabel(job)}</h3><div className="pz-action-row">{latest?.stage==="Awaiting Management"&&!managementReview&&!editingSubmitted&&<Button variant="secondary" disabled={busy} onClick={()=>setEditingSubmitted(true)}>Edit submitted closure</Button>}</div></header>{editingSubmitted&&<p className="pz-caption">Edit costs and remarks, then save a new version for Management review. The submitted version and signed evidence remain in history.</p>}
           <p>
             {latest?.stage ?? "New closure"} · {job.basis}
             {latest && <> · Recorded by {latest.recorded_by}</>}
@@ -1474,7 +1476,7 @@ export function AccountsWorkspace({
           </details>
         </article>
       )}
-      {["Invoicing","Invoices to Submit"].includes(tab) && <><Button variant="neutral" onClick={()=>navigate("My Workspace")}>Back to Dashboard</Button><AccountsBilling mode="invoicing"/></>}
+      {["Invoicing","Invoices to Submit"].includes(tab) && <><BackStep address onBack={()=>navigate("My Workspace")}/><AccountsBilling mode="invoicing"/></>}
 
     </section>
   );

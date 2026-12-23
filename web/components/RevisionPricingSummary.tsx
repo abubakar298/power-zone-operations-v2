@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useState} from 'react';
 import {api,type Session} from '../api.js';
 import {discountedSellingReview} from '../../server/commercial/engine.js';
@@ -13,7 +14,7 @@ export function RevisionPricingSummary({session,source}:{session:Session;source:
  return <details className="pz-form-section pz-technical-summary"><summary><span className="pz-technical-summary-heading"><h3>Pricing Summary</h3><span>{source?.sourceType==='pre-agreed'?'Saved pre-agreed prices':'Saved quotation prices'}{source?.number?` · ${source.number}`:''}</span></span></summary>
   <div className="pz-stack pz-technical-summary-content">
    {error&&<><p className="form-error" role="alert">{error}</p><div><Button variant="secondary" onClick={()=>setAttempt(value=>value+1)}>Retry Pricing Summary</Button></div></>}
-   {!rows&&!error&&<p role="status">Loading saved pricing…</p>}
+   {!rows&&!error&&<Loader>Loading saved pricing…</Loader>}
    {rows&&<p className="pz-caption">All amounts in PKR.</p>}
    {rows&&<div className="pz-table-scroll"><table className="pz-table"><thead><tr><th>Category</th><th className="numeric">Selling price</th><th className="numeric">Discount</th><th className="numeric">After discount</th><th className="numeric">Sales tax</th><th className="numeric">Including tax</th></tr></thead><tbody>{rows.map((r:any,index:number)=><tr key={index}><th>{r.name}</th><td className="numeric">{money(r.beforeDiscount)}</td><td className="numeric">{money(r.discount)}</td><td className="numeric">{money(r.afterDiscount)}</td><td className="numeric">{money(r.tax)}</td><td className="numeric">{money(r.total)}</td></tr>)}</tbody></table></div>}
    {savedFooter&&<div className="pz-revision-pricing-totals">{savedFooter.map((r:any,index:number)=><p key={index}><span>{r.label}</span><strong>PKR {money(r.amount)}</strong></p>)}</div>}

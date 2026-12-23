@@ -55,11 +55,11 @@ export function SharePdf({ url, filename }: { url: string; filename: string }) {
   return (
     <span className="pdf-share">
       {!file ? (
-        <button type="button" disabled={busy} onClick={() => void prepare()}>
+        <button className="pz-button pz-button--neutral" type="button" disabled={busy} onClick={() => void prepare()}>
           {busy ? "Preparing PDF…" : "Prepare PDF for WhatsApp / sharing"}
         </button>
       ) : (
-        <button type="button" onClick={() => void share()}>
+        <button className="pz-button pz-button--neutral" type="button" onClick={() => void share()}>
           Share PDF / download for WhatsApp
         </button>
       )}

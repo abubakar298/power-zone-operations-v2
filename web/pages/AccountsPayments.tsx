@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {matchesAmountFilter} from '../../shared/recovery-report.js';
 import {InvoiceDataReview,amountOutstandingLabel,outstandingRequired,amountBalanceNote} from '../components/InvoiceDataReview.js';
 import {FilteredInvoiceTotal,invoiceFieldTotal} from '../components/FilteredInvoiceTotal.js';
@@ -48,7 +49,7 @@ export function AccountsPayments(){
   }catch(e){setActionError((e as Error).message);}finally{setBusy(false);}
  }
  if(error)return <p role="alert" className="form-error">{error}</p>;
- if(!data)return <p role="status">Loading payments to record…</p>;
+ if(!data)return <Loader>Loading payments to record…</Loader>;
  const matches=(r:any)=>[r.site,r.ipo,r.invoice,r.customer,invoiceType(r),paymentReviewNote(r.id,data.sourceVersion)].join(' ').toLowerCase().includes(search.trim().toLowerCase())&&(!customer||r.customer===customer)&&(!category||(isSiteCableCategory(category)?[siteCableMain(category),'extra-cable'].includes(invoiceCategory(r)):isSiteOnlyCategory(category)?invoiceCategory(r)===siteOnlyMain(category):invoiceCategory(r)===category))&&(!invoiceStage||invoiceType(r)===invoiceStage)&&matchesAmountFilter(r,amountFilter),matched=(queue==='all'?data.invoices??[]:queue==='awaiting'?(category==='internet'?data.internet??[]:data.awaiting??[]):data.pending).filter(matches),history=[...data.entries,...(data.receipts??[])].sort((a:any,b:any)=>String(b.created_at).localeCompare(String(a.created_at)));
  const sortedMatched=[...matched].sort((a:any,b:any)=>String(b.date??'').localeCompare(String(a.date??''))||String(b.invoice??'').localeCompare(String(a.invoice??''),undefined,{numeric:true})||String(a.id).localeCompare(String(b.id)));
  // UPS/Solar + Extra Cable: every UPS/Solar invoice, each site's extra-cable invoice right under it; totals cover them all.

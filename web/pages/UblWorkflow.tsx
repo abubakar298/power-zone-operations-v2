@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from '../components/BackStep.js';
 import {FileUpload} from '../ui/FileUpload.js';
 import { DocumentPreview } from "../components/DocumentPreview.js";
 import { useEffect, useState } from "react";
@@ -301,7 +303,7 @@ export function UblWorkflow({
     </Field>
   );
   if (initialRequestId && !selected && !actionError)
-    return <p role="status">Opening site record…</p>;
+    return <Loader>Opening site record…</Loader>;
   return (
     <section className="pz-stack pz-ubl-workflow">
       <header>
@@ -472,8 +474,7 @@ export function UblWorkflow({
       ) : (
         <>
           <div className="pz-action-row">
-            <Button
-              onClick={() => {
+            <BackStep onBack={() => {
                 if (!dirty || window.confirm("Discard unsaved changes?")) {
                   if (onBack) {
                     onBack();
@@ -483,12 +484,7 @@ export function UblWorkflow({
                   setDetail(undefined);
                   setDirty(false);
                 }
-              }}
-            >
-              {initialRequestId
-                ? "← Back to workspace"
-                : "← Back to UBL workflow"}
-            </Button>
+              }}/>
             <StatusBadge>{selected.stage}</StatusBadge>
           </div>
           <h3>

@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type Session } from "../../api.js";
 import { Button } from "../../ui/Button.js";
@@ -43,13 +44,13 @@ export function ProcurementAccess({ session }: { session: Session }) {
             <table className="ops-table">
               <thead><tr><th>Person</th><th>Access</th><th>Since</th><th>Reason</th><th></th></tr></thead>
               <tbody>
-                {!data ? <tr><td colSpan={5} className="ops-empty">Loading…</td></tr> : data.grants.length === 0 ? <tr><td colSpan={5} className="ops-empty">Nobody has Procurement access.</td></tr> : data.grants.map((g) => (
+                {!data ? <tr><td colSpan={5} className="ops-empty"><Loader/></td></tr> : data.grants.length === 0 ? <tr><td colSpan={5} className="ops-empty">Nobody has Procurement access.</td></tr> : data.grants.map((g) => (
                   <tr key={`${g.email}-${g.capability}`}>
                     <td className="site"><b>{g.name}</b><small>{g.email} · {g.role}{g.active ? "" : " · login switched off"}</small></td>
                     <td>{SHORT[g.capability]}</td>
                     <td className="date">{fmtAt(g.since)}</td>
                     <td>{g.reason}</td>
-                    <td><button type="button" className="sw-link" disabled={busy} onClick={() => {
+                    <td><button type="button" className="sw-link pz-button pz-button--danger" disabled={busy} onClick={() => {
                       const reason = window.prompt(`Why remove ${g.capability} access from ${g.email}?`);
                       if (reason && reason.trim().length >= 3) void change({ email: g.email, capability: g.capability, action: "remove", reason: reason.trim() }, `${g.email}: ${g.capability} access removed.`);
                     }}>Remove</button></td>
@@ -80,7 +81,7 @@ export function ProcurementAccess({ session }: { session: Session }) {
             <table className="ops-table">
               <thead><tr><th>When</th><th>Change</th><th>For</th><th>By</th><th>Reason</th><th>From</th></tr></thead>
               <tbody>
-                {!data || data.events.length === 0 ? <tr><td colSpan={6} className="ops-empty">{data ? "No changes yet. Access given by the original setup is listed above." : "Loading…"}</td></tr> : data.events.map((e, i) => (
+                {!data || data.events.length === 0 ? <tr><td colSpan={6} className="ops-empty">{data ? "No changes yet. Access given by the original setup is listed above." : <Loader/>}</td></tr> : data.events.map((e, i) => (
                   <tr key={i}>
                     <td className="date">{fmtAt(e.at)}</td>
                     <td>{e.action === "grant" ? "Granted" : "Removed"} {e.capability}</td>

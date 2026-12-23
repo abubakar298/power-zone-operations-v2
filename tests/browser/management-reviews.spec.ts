@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {actors,login} from './release-fixtures.js';
 
@@ -44,7 +45,7 @@ test('Management reviews saved closure cards and only currently pending technica
  await expect(comparison).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:'test-results/management-closure-mobile.png',fullPage:true});
  await page.setViewportSize({width:1654,height:1100});
- await page.getByRole('button',{name:'Back to jobs awaiting closure',exact:true}).click();
+ await topBack(page);
  await page.getByRole('button',{name:/^Technical reviews 1 /}).click();
  await expect(page.getByRole('region',{name:'Technical reviews awaiting approval'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Approve technical review',exact:true})).toBeDisabled();

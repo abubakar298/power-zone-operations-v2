@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
 import { money } from "../numbers.js";
@@ -9,7 +10,7 @@ export function CniFinancialReview({id,versionId,session,pending,onChanged}:{id:
  useEffect(()=>{let live=true;setBaseline(undefined);setAmount("");setMarkup("");api<any>(`/cni/${id}/financial-review?versionId=${versionId}`).then(r=>{if(live)setBaseline(r);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[id,versionId]);
  useEffect(()=>{let live=true;setAmountResult(undefined);setAmountError("");if(!amount)return;const timer=setTimeout(()=>{api<any>(`/cni/${id}/financial-preview`,{csrf:session.csrfToken,body:{versionId,discount:amount}}).then(r=>{if(live)setAmountResult(r);}).catch(e=>{if(live)setAmountError(e.message);});},200);return()=>{live=false;clearTimeout(timer);};},[amount,id,versionId]);
  useEffect(()=>{let live=true;setMarkupResult(undefined);setMarkupError("");if(!markup)return;const timer=setTimeout(()=>{api<any>(`/cni/${id}/financial-preview`,{csrf:session.csrfToken,body:{versionId,targetMarkup:markup}}).then(r=>{if(live)setMarkupResult(r);}).catch(e=>{if(live)setMarkupError(e.message);});},200);return()=>{live=false;clearTimeout(timer);};},[markup,id,versionId]);
- if(!baseline)return <p role="status">{error||"Loading Management financial review…"}</p>;
+ if(!baseline)return error?<p role="status">{error}</p>:<Loader>Loading Management financial review…</Loader>;
  async function sendRevision(){
   if(!notes.trim()){setError("Enter adjustment instructions for Atif.");return;}
   const choices:Array<{key:"discount"|"margin";label:string;discount:string;payable:string}>=[];
@@ -28,6 +29,6 @@ export function CniFinancialReview({id,versionId,session,pending,onChanged}:{id:
    {failure?<p role="alert">{failure}</p>:value&&!(kind==="amount"?amountResult:markupResult)?<p role="status">Updating comparison…</p>:<div>{r.original.profitNote && <p>{r.original.profitNote}</p>}<div className="table-scroll"><table><thead><tr><th>Measure</th><th>Quoted / budgeted</th><th>After adjustment</th></tr></thead><tbody>{[["Budgeted cost","cost"],["Budgeted profit","profit"],["Price without GST","beforeTax"],["Applicable GST","tax"],["Payable","payable"],["Discount","discount"],["Markup on cost (%)","markup"]].map(([label,key])=><tr key={key}><th>{label}</th><td>{money(r.original[key])}</td><td>{money(r.proposed[key])}</td></tr>)}</tbody></table></div></div>}
   </div>;})}
   </div>
-  {pending&&<><label>Revision instructions<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label><button disabled={busy||!notes.trim()||!!amountError||!!markupError||(!!amount&&!amountResult)||(!!markup&&!markupResult)} onClick={()=>void sendRevision()}>Send for revision</button></>}
+  {pending&&<><label>Revision instructions<textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label><button className="pz-button pz-button--neutral" disabled={busy||!notes.trim()||!!amountError||!!markupError||(!!amount&&!amountResult)||(!!markup&&!markupResult)} onClick={()=>void sendRevision()}>Send for revision</button></>}
  </section>;
 }

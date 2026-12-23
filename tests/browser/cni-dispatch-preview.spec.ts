@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
@@ -27,12 +28,12 @@ test('approved CNI review exposes saved-version dispatch evidence and records se
  const record=(await(await page.request.get(`/api/coordinator/dispatch?cniVersionId=${saved.versionId}`)).json()).record;expect(record.cni_version_id).toBe(saved.versionId);
  const detail=await(await page.request.get(`/api/cni/${saved.id}`)).json();expect(detail.versions).toHaveLength(1);expect(detail.versions[0].snapshot).toEqual(saved.snapshot);
  await page.goto('/dashboard#workspace=dashboard&page=PO+%2F+Confirmation+Receipt');
- await expect(page.getByRole('heading',{name:'Customer Follow-up',exact:true,level:2})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Customer Follow-up',exact:true,level:1})).toBeVisible();
  const row=page.getByRole('row').filter({hasText:'CNI dispatch regression'});
  await expect(row.getByRole('button',{name:'Confirm Sale',exact:true})).toBeEnabled();
  await row.getByRole('button',{name:'Review',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Quotation Summary',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Back to Customer Follow-up',exact:true}).click();
+ await topBack(page);
  await row.getByRole('button',{name:'Revise',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Revision Settings',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Save & send for approval',exact:true})).toBeEnabled();
@@ -55,7 +56,7 @@ test('approved CNI review exposes saved-version dispatch evidence and records se
  const issued=page.waitForResponse(res=>res.url().endsWith('/actions')&&res.request().postDataJSON()?.action==='receipt');
  await page.getByRole('button',{name:'Confirm Sale & Issue',exact:true}).click();
  const issuedResponse=await issued;expect(issuedResponse.ok(),await issuedResponse.text()).toBe(true);
- await expect(page.getByRole('heading',{name:'Customer Follow-up',exact:true,level:2})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Customer Follow-up',exact:true,level:1})).toBeVisible();
  await expect(row).toHaveCount(0);
  const current=(await(await page.request.get(`/api/cni/${saved.id}`)).json()).versions;
  expect(current[0].snapshot).toEqual(saved.snapshot);
@@ -87,7 +88,7 @@ test('quotation PDF renders when newer JavaScript Promise helpers are unavailabl
  await page.addInitScript(()=>{Object.defineProperty(Promise,'try',{value:undefined,configurable:true,writable:true});Object.defineProperty(Promise,'withResolvers',{value:undefined,configurable:true,writable:true});});
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/dashboard');await page.getByRole('button',{name:/^Management Review/}).click();await page.getByRole('row').filter({hasText:quote.number}).getByRole('button',{name:'Review',exact:true}).click();
  await expect(page.locator('.quotation-pdf-pages canvas').first()).toBeVisible();await expect(page.getByText(/undefined is not a function/)).toHaveCount(0);
- const before=(await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot;const downloaded=page.waitForEvent('download');await page.getByRole('link',{name:'Download PDF for Sharing',exact:true}).click();expect((await readFile((await(await downloaded).path())!)).subarray(0,5).toString()).toBe('%PDF-');expect((await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot).toEqual(before);
+ const before=(await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot;const downloaded=page.waitForEvent('download');await page.getByRole('link',{name:'Download',exact:true}).click();expect((await readFile((await(await downloaded).path())!)).subarray(0,5).toString()).toBe('%PDF-');expect((await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot).toEqual(before);
  expect(errors).toEqual([]);await page.screenshot({path:'test-results/quotation-pdf-compatible.png',fullPage:true});
 });
 
@@ -99,4 +100,15 @@ test('quotation content remains readable when its PDF renderer fails, without ch
  const fallback=page.getByRole('article',{name:'Quotation content preview'});await expect(fallback).toBeVisible();await expect(fallback).toContainText(before.siteName);await expect(fallback.getByRole('columnheader',{name:'SR#',exact:true})).toBeVisible();await expect(fallback.getByRole('row')).not.toHaveCount(1);await expect(page.getByText(/undefined is not a function/)).toHaveCount(0);expect(await fallback.innerText()).not.toMatch(/Budgeted cost|Buying rate|Internal markup/);
  expect((await(await page.request.get(`/api/commercial/quotations/${quote.id}/quotation.pdf`)).body()).subarray(0,5).toString()).toBe('%PDF-');
  expect((await(await page.request.get(`/api/commercial/quotations/${quote.id}`)).json()).snapshot).toEqual(before);await page.screenshot({path:'test-results/quotation-readable-fallback.png',fullPage:true});
+});
+
+test('Back from an opened C&I quotation returns to its bucket, then the first page, also on a phone opened straight at the portal',async({page})=>{
+ await page.setViewportSize({width:360,height:800});await actors(page.request);const coordinator=await login(page.request,'coordinator-release@example.test');
+ expect((await page.request.post('/api/cni',{headers:coordinator,data:{customerId:3,siteName:'CNI back regression',siteCode:'CB01',quantity:1,presentation:'Inclusive',discount:'0'}})).status()).toBe(201);
+ await page.goto('/dashboard');await page.getByRole('button',{name:/^Management Review/}).last().click();
+ const review=page.getByRole('row').filter({hasText:'CNI back regression'}).getByRole('button',{name:'Review',exact:true});await review.click();
+ await expect(page.getByRole('heading',{name:'Quotation Summary',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/^back/i})).toHaveCount(1);
+ await topBack(page);await expect(review).toBeVisible();await expect(page.getByRole('heading',{name:'Management Review',exact:true})).toHaveCount(1);
+ await topBack(page);await expect(page.getByRole('heading',{name:'Workspace',exact:true,level:1})).toBeVisible();
 });

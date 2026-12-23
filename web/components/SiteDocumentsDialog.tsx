@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import './site-documents.css';
 import {useEffect,useState} from 'react';
@@ -18,7 +19,7 @@ export function SiteDocumentsDialog({siteId,title,reference,onClose}:{siteId:str
  useEffect(()=>{let active=true;api<any>(`/accounts-workspace/sites/${encodeURIComponent(siteId)}/evidence`).then(v=>{if(active)setData(v);}).catch(e=>{if(active)setError((e as Error).message);});return()=>{active=false;};},[siteId]);
  return <AccountsRecordDialog title={title} reference={reference} subtitle="Site documents" wide onClose={onClose}>
   {error&&<p role="alert" className="form-error">{error}</p>}
-  {!data&&!error&&<p role="status">Loading site documents…</p>}
+  {!data&&!error&&<Loader>Loading site documents…</Loader>}
   {data&&<>
    <DocumentList heading="Signed DOs" files={data.signedDos} empty="No signed DO has been uploaded by QC."/>
    <DocumentList heading="VSO (variable items sign-off)" files={data.vso} empty={data.vsoNotRequired?'Not required: QC confirmed no variable items were used.':'No VSO has been uploaded by QC.'}/>

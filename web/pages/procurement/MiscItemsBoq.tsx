@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {PagedResults} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -104,7 +105,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
   return (
     <details className="pz-panel pz-stack pz-misc">
       <summary><b>Misc items BOQ</b> <span className="pz-caption">for Procurement and Store only</span> {badge}</summary>
-      {!site || !cat ? <p className="pz-caption">{error || "Loading…"}</p> : (
+      {!site || !cat ? error ? <p className="pz-caption">{error}</p> : <Loader/> : (
         <>
           <p className="pz-caption">
             Screws, thimbles, pipes, clamps and other small items for this site. Hamza buys them and Shaigan sends them to site.
@@ -139,7 +140,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
                           {edit ? <input className="pz-misc-qty" aria-label={`${item?.name ?? l.itemKey} quantity`} inputMode="decimal" value={l.quantity}
                             onChange={(e) => change(lines.map((x, i) => (i === n ? { ...x, quantity: e.target.value } : x)))} /> : qty(l.quantity)}
                         </td>
-                        {edit && <td><button type="button" className="pz-misc-remove" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}>Remove</button></td>}
+                        {edit && <td><button type="button" className="pz-misc-remove pz-button pz-button--danger" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}>Remove</button></td>}
                       </tr>
                     );
                   })}

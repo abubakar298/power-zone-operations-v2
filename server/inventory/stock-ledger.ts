@@ -55,7 +55,7 @@ export async function stockLedger(pool:Pool,actor:string,input:unknown){
  CASE WHEN i.document_id IS NOT NULL THEN 'Inventory inward' ELSE m.kind END,coalesce(i.external_reference,''),coalesce(linked.sites,'[]'::jsonb),coalesce(rd.case_id,rr.case_id)::text,false
  FROM inventory_warehouse_operational_movements m JOIN balances b USING(source_sha256,ledger_key)
  LEFT JOIN inventory_temporary_inward_postings i ON i.document_id=m.temporary_inward_id
- LEFT JOIN inventory_material_dispatches_active d ON d.id=m.dispatch_id
+ LEFT JOIN inventory_material_dispatches d ON d.id=m.dispatch_id
  LEFT JOIN inventory_material_receipts r ON r.id=m.receipt_id
  LEFT JOIN inventory_material_purchase_receipts p ON p.id=m.purchase_receipt_id
  LEFT JOIN inventory_warehouse_transfers t ON t.id=m.transfer_id

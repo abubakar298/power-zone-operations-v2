@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {EvidencePreview} from '../components/EvidencePreview.js';
@@ -161,7 +162,7 @@ export function Departments({
           {error}
         </p>
       )}
-      {!loaded && !error && <p role="status">Loading documents…</p>}
+      {!loaded && !error && <Loader>Loading documents…</Loader>}
       <div className="department-buckets">
         {stages[department].map((stage) => (
           <button
@@ -216,7 +217,7 @@ export function Departments({
                   </td>
                   <td>{age(r.stage_since)}</td>
                   <td>
-                    <button onClick={() => void open(r)}>Open document</button>
+                    <button className="pz-button pz-button--neutral" onClick={() => void open(r)}>Open document</button>
                   </td>
                 </tr>
               ))}
@@ -382,7 +383,7 @@ export function Departments({
                   placeholder="Record what happened, outstanding work and relevant document references."
                 />
               </label>
-              <button disabled={busy}>
+              <button className="pz-button pz-button--neutral" disabled={busy}>
                 {busy ? "Saving…" : "Record progress"}
               </button>
             </form>

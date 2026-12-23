@@ -1,3 +1,4 @@
+import {BackStep} from './BackStep.js';
 import { useEffect, useRef, useState } from "react";
 import { defaultIpoInvoiceTerms, ipoInvoiceTermsLabels, type IpoInvoiceTerms } from "../../shared/ipo-invoice-terms.js";
 import { IpoInvoiceTermsField } from "./IpoInvoiceTermsField.js";
@@ -205,11 +206,7 @@ export function ApprovedConfigurationBatch({
       className="pz-panel pz-stack"
       aria-label={direct ? "Approved Direct PO batch" : "Approved survey batch"}
     >
-      <div className="pz-action-row">
-        <Button variant="neutral" onClick={onCancel}>
-          Back
-        </Button>
-      </div>
+      <BackStep onBack={onCancel}/>
       <h2>
         {direct ? "Direct PO · multiple sites" : "Pre-agreed survey batch"}
       </h2>

@@ -1,3 +1,5 @@
+import {Loader} from '../../ui/Loader.js';
+import {BackStep} from '../../components/BackStep.js';
 import { downloadDepartmentFile } from "../../download-file.js";
 import {recentFirst} from '../../../shared/recent-records.js';
 import {PagedTableBody,PagedResults} from '../../ui/PagedTableBody.js';
@@ -69,7 +71,7 @@ export function PurchaseRequests({ session, mode, openId, onNewRequest, onChange
           <table className="ops-table">
             <thead><tr><th>Request</th><th className="num">Items</th><th className="num">Total (PKR)</th><th>Chosen vendors</th><th>Status</th><th>Raised by</th><th>Updated</th></tr></thead>
             <PagedTableBody label="records">
-              {!rows ? <tr><td colSpan={7} className="ops-empty">Loading…</td></tr>
+              {!rows ? <tr><td colSpan={7} className="ops-empty"><Loader/></td></tr>
               : visible.length === 0 ? <tr><td colSpan={7} className="ops-empty">{mode === "approver" && tab === "pending" ? "Nothing is waiting for your approval." : "No requests here."}</td></tr>
               : recentFirst(visible).map((r) => (
                 <tr key={r.id} data-clickable onClick={() => setSelected(r.id)}>
@@ -143,8 +145,8 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
     catch (e) { setError(e instanceof ApiError ? e.message : "Your password could not be checked."); setNotice(""); return false; }
   };
 
-  if (error && !d) return <div className="pr"><p className="ops-feedback" role="alert">{error}</p><Button variant="neutral" onClick={onBack}>Back</Button></div>;
-  if (!d) return <p className="pr-muted">Loading request…</p>;
+  if (error && !d) return <div className="pr"><p className="ops-feedback" role="alert">{error}</p><BackStep onBack={onBack}/></div>;
+  if (!d) return <Loader>Loading request…</Loader>;
   const hasQuotes = d.lines.length > 0 && d.lines.every((l) => l.chosen);
   // Once ordered, each line shows what Store has received against it.
   const showReceived = d.status === "ordered" || d.status === "received";
@@ -158,7 +160,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
 
   return (
     <div className="pr">
-      <button type="button" className="sw-link" onClick={onBack}>← Purchase requests</button>
+      <BackStep onBack={onBack}/>
       <div className="pr-head">
         <div>
           <h2>{d.number} · {d.title}</h2>
@@ -194,7 +196,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
                       {d.can.edit ? (
                         <span className="pr-qty">
                           <input aria-label={`${l.name} quantity`} value={qtyEdit[l.id] ?? l.quantity} onChange={(e) => setQtyEdit({ ...qtyEdit, [l.id]: e.target.value })} />
-                          {qtyEdit[l.id] !== undefined && qtyEdit[l.id] !== l.quantity && <button type="button" className="sw-link" onClick={() => void post(`/lines/${l.id}/update`, { quantity: qtyEdit[l.id].trim() }, "Quantity saved.")}>Save</button>}
+                          {qtyEdit[l.id] !== undefined && qtyEdit[l.id] !== l.quantity && <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => void post(`/lines/${l.id}/update`, { quantity: qtyEdit[l.id].trim() }, "Quantity saved.")}>Save</button>}
                         </span>
                       ) : qty(l.quantity)}
                     </td>
@@ -235,7 +237,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
                       {l.chosen ? <><b>{pkr(l.chosen.rate)}</b><br /><small className="pr-muted">{l.chosen.vendor}</small>{l.difference != null && Number(l.difference) !== 0 && <><br /><span className={`sw-chip ${Number(l.difference) < 0 ? "sw-chip--ok" : "sw-chip--danger"}`}>{Number(l.difference) < 0 ? "" : "+"}{pkr(l.difference)} vs last</span></>}</> : "—"}
                     </td>
                     <td className="num">{l.chosen ? pkr(l.lineTotal) : "—"}</td>
-                    {d.can.edit && <td><button type="button" className="sw-link" onClick={() => void post(`/lines/${l.id}/remove`, {}, `${l.name} removed.`)}>Remove</button></td>}
+                    {d.can.edit && <td><button type="button" className="sw-link pz-button pz-button--danger" onClick={() => void post(`/lines/${l.id}/remove`, {}, `${l.name} removed.`)}>Remove</button></td>}
                   </tr>
                 );
               })}
@@ -268,7 +270,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
                 <input aria-label="Quantity to add" placeholder={`Quantity (${adding.item.unit})`} value={adding.quantity} onChange={(e) => setAdding({ ...adding, quantity: e.target.value })} />
                 <Button variant="primary" loading={busy} disabled={!adding.quantity.trim()}
                   onClick={async () => { if (await post("/lines", { itemKey: adding.item.itemKey, quantity: adding.quantity.trim().replace(/,/g, "") }, `${adding.item.name} added.`)) { setAdding(null); setSearch(""); } }}>Add item</Button>
-                <button type="button" className="sw-link" onClick={() => setAdding(null)}>Cancel</button>
+                <button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => setAdding(null)}>Cancel</button>
               </div>
             )}
           </div>

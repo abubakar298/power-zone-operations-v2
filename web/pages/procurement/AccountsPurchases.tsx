@@ -1,3 +1,5 @@
+import {Loader} from '../../ui/Loader.js';
+import {BackStep} from '../../components/BackStep.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Session } from "../../api.js";
@@ -69,7 +71,7 @@ export function AccountsPurchases({ session }: { session: Session }) {
 
   if (purchase) return <section className="pz-panel pz-stack">
     <div className="pz-action-row">
-      <Button variant="neutral" disabled={pending} onClick={() => { setSelected(null); setNotice(""); setError(""); }}>Back to approved purchases</Button>
+      <BackStep disabled={pending} onBack={() => { setSelected(null); setNotice(""); setError(""); }}/>
       <Button variant="secondary" loading={pending} onClick={() => void run("download")}>Download approved RFQ</Button>
     </div>
     <h3>{purchase.number} · {purchase.title}</h3>
@@ -100,7 +102,7 @@ export function AccountsPurchases({ session }: { session: Session }) {
   return <section className="pz-panel pz-stack">
     <h3>Approved supplier purchases</h3>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {!rows && !error && <p role="status">Loading approved purchases…</p>}
+    {!rows && !error && <Loader>Loading approved purchases…</Loader>}
     {rows?.length === 0 && <p>There are no approved purchases in this queue.</p>}
     {rows && rows.length > 0 && <div className="pz-table-scroll">
       <table>

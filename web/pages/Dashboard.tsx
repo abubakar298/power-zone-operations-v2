@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from '../components/BackStep.js';
 import {BackButton} from '../components/BackButton.js';
 import {staffNavigationIcon} from '../components/staff-navigation-icons.js';
 import {accountsPageName} from '../../shared/accounts-navigation.js';
@@ -9,7 +11,6 @@ import {OperationsAreaSwitcher,type OperationsArea} from "../components/Operatio
 import {canViewDepartments,managementDepartment,managementDepartments,type ManagementDepartment} from "../workspaces/management-departments.js";
 import {savedDepartmentUser,saveDepartmentUser,clearDepartmentUser} from '../department-view.js';
 import {SidebarBuckets} from "../components/SidebarBuckets.js";
-import {workflowReferences} from "../workspaces/workflow-list-reuse.js";
 import {
   bucketLabel,
   coordinationBuckets as sharedCoordinationBuckets,
@@ -151,8 +152,7 @@ export function Dashboard({
   const [switchingDepartment,setSwitchingDepartment]=useState(false),[departmentError,setDepartmentError]=useState('');
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [directPoEnabled,setDirectPoEnabled]=useState(false);
-  useEffect(()=>{if(session.user.role==='Coordinator')void workflowReferences<any>(session.user.id).then(r=>setDirectPoEnabled(r.features?.directPoUps===true||r.features?.directPoAgreements===true)).catch(()=>setDirectPoEnabled(false));},[session.user.id]);
+  const [headingActions,setHeadingActions]=useState<HTMLElement|null>(null);
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
   const [departmentView,setDepartmentView]=useState<ManagementDepartment|undefined>(()=>managementDepartments.find(d=>d.role===departmentUser?.role)?.view);
   const [departmentPage, setDepartmentPage] = useState("Workspace");
@@ -349,7 +349,6 @@ export function Dashboard({
     if (task?.workflow_id)
       sessionStorage.setItem("pz:workflow-open", task.workflow_id);
     setView(next);
-    if(session.user.role==='Coordinator'&&(next==='boqs'||next==='newboq'))setDepartmentPage('Create Quotation');
     // A new Back step for each workspace opened.
     window.history.pushState(null, "", `/dashboard#workspace=${next}${departmentUser?'&viewAs='+departmentUser.role:department?'&viewAs=department':''}`);
     setMobileOpen(false);
@@ -424,10 +423,17 @@ export function Dashboard({
   const canUseLibrary = ["Coordinator", "Admin", "Management"].includes(
     session.user.role,
   );
+  // The page shown for an address that names no workspace (the portal opened directly).
+  const landingView=useRef<typeof view>(new URLSearchParams(window.location.hash.slice(1)).has("workspace")?"dashboard":view);
   useEffect(() => {
-    function followHash() {
+    function followHash(event?: Event) {
       const params = new URLSearchParams(window.location.hash.slice(1)),
         destination = params.get("workspace");
+      // Back to the first page or one of its buckets, for every role.
+      if(event&&(destination??"dashboard")==="dashboard"){
+        if(!departmentUser)setDepartmentView(undefined);
+        setView(destination?"dashboard":landingView.current);return;
+      }
       if(canViewDepartments(session.user.role)&&managementDepartment(destination)){
         setView(destination as ManagementDepartment);
         setDepartmentView(params.get('viewAs')==='department'?destination as ManagementDepartment:undefined);
@@ -1006,12 +1012,6 @@ export function Dashboard({
             <GlobalSearch session={session} onOpenSite={openSiteFromAnywhere}
               onOpenHeadsUp={(reference) => { setAdvanceToOpen(reference); setAdvanceOpenNonce((n) => n + 1); setOperationsIpoId(undefined); navigate("operations"); }} />
           )}
-          {session.user.role === "Coordinator" && <nav className="coordinator-shortcuts" aria-label="Atif shortcuts">
-            <Button variant="neutral" aria-current={view === "newboq" ? "page" : undefined} onClick={() => { if (navigate("newboq")) setRevisionDraftId(undefined); }}>Create Quotation</Button>
-            {directPoEnabled&&<Button variant="neutral" aria-current={view==='dashboard'&&departmentPage==='Direct PO'?'page':undefined} onClick={()=>{if(navigate('dashboard')){sessionStorage.setItem('pz:department-page','Direct PO');window.dispatchEvent(new CustomEvent('pz:department-page',{detail:'Direct PO'}));}}}>Direct PO</Button>}
-            <Button variant="neutral" aria-current={view === "dashboard" && departmentPage === "Customer & Site Search" ? "page" : undefined} onClick={() => { if (navigate("dashboard")) { sessionStorage.setItem("pz:department-page", "Customer & Site Search"); window.dispatchEvent(new CustomEvent("pz:department-page", {detail: "Customer & Site Search"})); } }}>Customer & Site Search</Button>
-            <Button variant="neutral" aria-current={view === "dashboard" && departmentPage === "Performance" ? "page" : undefined} onClick={() => { if (navigate("dashboard")) { sessionStorage.setItem("pz:department-page", "Performance"); window.dispatchEvent(new CustomEvent("pz:department-page", {detail: "Performance"})); } }}>My Performance</Button>
-          </nav>}
           <NotificationCenter
             session={session}
             onOpen={(task) => {
@@ -1076,14 +1076,11 @@ export function Dashboard({
           <WorkspaceBoundary key={workspaceVisit}>
             <Suspense
               fallback={
-                <p role="status" aria-live="polite">
-                  Opening workspace…
-                </p>
+                <Loader>Opening workspace…</Loader>
               }
             >
               <div className="page-heading">
                 <div>
-                  <span className="eyebrow">POWER ZONE OPERATIONS</span>
                   <h1>
                     {[
                       "projects",
@@ -1241,23 +1238,12 @@ export function Dashboard({
                                             : view === "control-centre" ? "Decisions waiting for you, money and where every project stands." : view === "project-tracking" ? "View-only project stages, invoice status and payments." : view === "receivables" ? "View-only customer receivables and invoice ageing." : "Your identity and access to the Power Zone workspace."}
                   </p>
                 </div>
+                {isCoordinator&&view==="dashboard"&&<div className="page-heading-actions" ref={setHeadingActions}/>}
               </div>
               {["Coordinator", "Design"].includes(session.user.role) &&
                 view !== "dashboard" && (
-                  <Button
-                    variant="neutral"
-                    className={view==='projects'||view==='documents'?'library-back-button':undefined}
-                    onClick={() =>
-                      navigate(origin as Parameters<typeof navigate>[0])
-                    }
-                  >
-                    ← Back to{" "}
-                    {origin === "projects"
-                      ? "Projects"
-                      : origin === "documents"
-                        ? "Documents"
-                        : "My Workspace"}
-                  </Button>
+                  <BackStep address onBack={() =>
+                      navigate(origin as Parameters<typeof navigate>[0])}/>
                 )}
               {canUseLibrary && (
                 <div hidden={view !== "projects" && view !== "documents"}>
@@ -1323,7 +1309,7 @@ export function Dashboard({
               {view === "dashboard" && session.user.role === "Operations" && (
                 <OperationsHome session={session} onGo={(target) => { if (target === "operations") setOperationsIpoId(undefined); navigate(target); }} onOpenSite={openSiteFromAnywhere} onOpenStage={(stage) => { setStageToOpen(stage); setSiteToOpen(undefined); navigate("sites"); }} />
               )}
-              {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<p role="status">Opening Control Centre…</p>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
+              {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<Loader>Opening Control Centre…</Loader>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
               {view==='project-tracking'&&session.user.role==='Management'&&<ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes"/>}
               {view==='receivables'&&session.user.role==='Management'&&<AccountsBilling mode="receivables"/>}
               {managementHome && <ManagementDashboard session={session} onOpenUps={()=>navigate("ubl-ups")} onOpenSolar={()=>navigate("ubl")} onOpen={(task)=>{
@@ -1336,6 +1322,8 @@ export function Dashboard({
                   <div hidden={view !== "dashboard"}>
                     <Coordinator
                       session={session}
+                      headingActions={headingActions}
+                      onCreateQuotation={() => { if (navigate("newboq")) setRevisionDraftId(undefined); }}
                       onOpen={(task) => {
                         if (task.draft_id) setRevisionDraftId(task.draft_id);
                         else setRevisionDraftId(undefined);
@@ -1485,7 +1473,7 @@ export function Dashboard({
                       ? ["customers", "sites"]
                       : view === "rates"
                         ? ["rates", "items", "brands", "rules"]
-                        : session.user.role === "Coordinator" ? ["customers"] : undefined
+                        : session.user.role === "Coordinator" ? ["customers", "sites"] : undefined
                   }
                   session={session}
                   onLogout={onLogout}
@@ -1540,7 +1528,7 @@ export function Dashboard({
                         </dd>
                       </div>
                     </dl>
-                    <button
+                    <button className="pz-button pz-button--neutral"
                       onClick={() => {
                         void api<{ message: string }>(
                           "/accounts/verify-email",

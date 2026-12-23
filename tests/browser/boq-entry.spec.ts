@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {chooseBrand,openBoqSection,openWorkspaceSection} from "./navigation.js";
 import { test, expect } from '@playwright/test';
 
@@ -69,7 +70,7 @@ test('BOQ entry: provisional rates, unified customer search, automatic terminati
   await page.getByLabel('Revision customer',{exact:true}).fill('Alfalah');await page.getByRole('option',{name:/Alfalah/}).click();
   // The global revision picker intentionally contains final BOQs only.
   await expect(page.getByLabel('Original BOQ',{exact:true}).locator(`option[value="${approved.saved.id}"]`)).toHaveCount(0);
-  await page.getByRole('button',{name:'Back to BOQs',exact:true}).click();
+  await topBack(page);
   await page.getByRole('button',{name:approved.saved.number,exact:true}).click();
   await page.getByRole('button',{name:'Create revision draft',exact:true}).click();
   await expect(page.getByLabel('Panel quantity',{exact:true})).toHaveValue('60');

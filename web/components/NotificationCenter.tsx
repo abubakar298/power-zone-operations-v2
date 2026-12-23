@@ -217,7 +217,7 @@ export function NotificationCenter({
         >
           <header>
             <h2>Notifications</h2>
-            <button className="text-button" onClick={() => setOpen(false)}>
+            <button className="text-button pz-button pz-button--neutral" onClick={() => setOpen(false)}>
               Close
             </button>
           </header>
@@ -225,7 +225,7 @@ export function NotificationCenter({
             {["all", "unread", "pending", "history"].map((f) => (
               <button
                 key={f}
-                className={filter === f ? "primary" : "secondary"}
+                className={`pz-button pz-button--neutral${filter === f ? " selected" : ""}`}
                 onClick={() => setFilter(f)}
               >
                 {f[0].toUpperCase() + f.slice(1)}
@@ -233,7 +233,7 @@ export function NotificationCenter({
             ))}
           </div>
           {error && <p role="alert">{error}</p>}
-          <button className="text-button" onClick={() => void mark()}>
+          <button className="text-button pz-button pz-button--neutral" onClick={() => void mark()}>
             Mark all as read
           </button>
           <div className="notification-list">
@@ -293,7 +293,7 @@ export function NotificationCenter({
                     </small>
                   </button>
                   <button
-                    className="text-button"
+                    className="text-button pz-button pz-button--neutral"
                     onClick={async () => {
                       if (n.read_at) {
                         const epoch = actorEpoch.current;
@@ -323,7 +323,7 @@ export function NotificationCenter({
             )}
           </div>
           {hasMore && (
-            <button className="text-button" onClick={() => void more()}>
+            <button className="text-button pz-button pz-button--neutral" onClick={() => void more()}>
               Load earlier notifications
             </button>
           )}

@@ -43,3 +43,5 @@ export async function beginBoq(page:Page,quick=false){
  if(await button.isVisible())await button.click();
  else await page.getByLabel('Document action',{exact:true}).selectOption(quick?'general':'new');
 }
+/** The page's one Back button, top left. */
+export const topBack=(page:Page)=>page.locator('.pz-back-button:not(.pz-dialog-back)').first().click();

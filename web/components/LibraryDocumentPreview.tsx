@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from './BackStep.js';
 import {departmentFetch} from '../department-view.js';
 import {useEffect,useState} from 'react';
 import {Button} from '../ui/Button.js';
@@ -34,6 +36,6 @@ export function LibraryDocumentPreview({document:record,stage,onBack}:{document:
  },[record,stage,retry]);
  function download(){if(!url)return;const link=window.document.createElement('a');link.href=url;link.download=filename||downloadName({customer:record.customer,site:record.site,documentType:record.type,identity:record.id,extension:'pdf'});link.click();}
  return <section className="pz-panel pz-stack" aria-busy={loading}><div><h2>Document preview</h2><p><strong>{record.number}</strong> · {record.type}</p><p>{record.customer} · {record.site}</p><p>Current stage: <strong>{status}</strong></p>{record.version_status&&<p>Version: <strong>{record.version_status}</strong></p>}{record.status_explanation&&<p>{record.status_explanation}</p>}{record.type==='Survey draft'&&<p>Saved survey fields only. A calculated BOQ becomes available after costing is prepared.</p>}</div>
- <div className="pz-action-row"><Button variant="neutral" onClick={onBack}>Back to documents</Button><Button variant="primary" disabled={!url||loading} onClick={download}>Download PDF</Button></div>
- {loading&&<p role="status">Loading saved document…</p>}{error&&<><p className="form-error" role="alert">{error}</p><Button variant="secondary" onClick={()=>setRetry(v=>v+1)}>Retry document</Button></>}{url&&<DocumentPreview title={`${record.type} — ${record.number}`} url={url} data={data}/>}</section>;
+ <div className="pz-action-row"><BackStep onBack={onBack}/><Button variant="primary" disabled={!url||loading} onClick={download}>Download</Button></div>
+ {loading&&<Loader>Loading saved document…</Loader>}{error&&<><p className="form-error" role="alert">{error}</p><Button variant="secondary" onClick={()=>setRetry(v=>v+1)}>Retry document</Button></>}{url&&<DocumentPreview title={`${record.type} — ${record.number}`} url={url} data={data}/>}</section>;
 }

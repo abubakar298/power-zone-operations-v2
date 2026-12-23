@@ -1,3 +1,5 @@
+import {Loader} from '../ui/Loader.js';
+import {BackStep} from '../components/BackStep.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {ProjectDocumentActions} from '../components/ProjectDocumentActions.js';
 import type {Session} from '../api.js';
@@ -15,8 +17,8 @@ export function ProjectWorkspace({projectKey,onBack,onOpen,session}:{projectKey:
  useEffect(()=>{let alive=true;setData(undefined);setError('');setPreview(undefined);api(`/coordinator/project?key=${encodeURIComponent(projectKey)}`).then(r=>{if(alive)setData(r)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[projectKey]);
  if(preview)return <LibraryDocumentPreview document={{...preview,pdfUrl:preview.pdf_url}} stage={preview.stage??'Saved version'} onBack={()=>setPreview(undefined)}/>;
  return <section className="pz-panel pz-stack" aria-busy={!data&&!error}>
- <div className="project-heading"><div><h2>Project Workspace</h2>{data&&<p><strong>{data.customer?.name??'Customer not entered'}</strong> · {data.site?.name}</p>}</div><Button variant="neutral" onClick={onBack}>Back to project list</Button></div>
- {error&&<p role="alert" className="form-error">{error}</p>}{!data&&!error&&<p role="status">Loading project documents and history…</p>}
+ <div className="project-heading"><div><h2>Project Workspace</h2>{data&&<p><strong>{data.customer?.name??'Customer not entered'}</strong> · {data.site?.name}</p>}</div><BackStep onBack={onBack}/></div>
+ {error&&<p role="alert" className="form-error">{error}</p>}{!data&&!error&&<Loader>Loading project documents and history…</Loader>}
  {data&&<><div className="pz-action-row project-tabs" role="group" aria-label="Project sections">{['Overview','Project file','Documents','Activity','Site Details'].map(t=><Button key={t} variant="neutral" aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</Button>)}</div>
  {tab==='Overview'&&<><h3>Project overview</h3><dl className="project-facts"><div><dt>Solution family</dt><dd>{data.families.map(familyLabel).join(' · ')}</dd></div><div><dt>Current workflow stage</dt><dd>{data.tasks.length?[...new Set(data.tasks.map((t:any)=>t.stage))].join(' · '):'No pending task'}</dd></div><div><dt>Responsible person / team</dt><dd>{data.tasks.length?[...new Set(data.tasks.map((t:any)=>t.responsibility))].join(' · '):'No pending responsibility'}</dd></div><div><dt>Documents</dt><dd>{data.documents.length} saved records / versions</dd></div></dl>
  <p>Approvals apply to the exact saved document version. Open Activity for recorded decisions and reasons.</p></>}

@@ -1,3 +1,4 @@
+import {Loader} from '../../ui/Loader.js';
 import {recentFirst} from '../../../shared/recent-records.js';
 import {PagedTableBody} from '../../ui/PagedTableBody.js';
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -89,7 +90,7 @@ export function SiteBoard({ session, mode = "all", initialSiteId, initialSiteNon
           <table className="ops-table">
             <thead><tr><th>Site</th><th>Region</th><th>Stage</th><th>Scope</th><th>Delivery</th><th>Installation</th><th>{mode === "docs" ? "Missing documents" : "Flags"}</th></tr></thead>
             <PagedTableBody label="records">
-              {!data ? <tr><td colSpan={7} className="ops-empty">Loading…</td></tr>
+              {!data ? <tr><td colSpan={7} className="ops-empty"><Loader/></td></tr>
               : visible.length === 0 ? <tr><td colSpan={7} className="ops-empty">{emptyText}</td></tr>
               : recentFirst(visible).map((s) => (
                 <tr key={s.id} data-clickable onClick={() => setSelected(s.id)}>
@@ -140,7 +141,7 @@ export function SiteBoard({ session, mode = "all", initialSiteId, initialSiteNon
               <tr><th>Site</th><th>Region</th><th>Stage</th><th>Scope</th><th>Delivery</th><th>Installation</th><th>{mode === "docs" ? "Missing documents" : "Flags"}</th></tr>
             </thead>
             <PagedTableBody label="records">
-              {!data ? <tr><td colSpan={7}>Loading…</td></tr>
+              {!data ? <tr><td colSpan={7}><Loader/></td></tr>
               : visible.length === 0 ? <tr><td colSpan={7}>{emptyText}</td></tr>
               : recentFirst(visible).map((s) => (
                 <tr key={s.id} data-clickable onClick={() => setSelected(s.id)}>

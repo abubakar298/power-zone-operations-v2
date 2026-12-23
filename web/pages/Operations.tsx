@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {recentFirst} from '../../shared/recent-records.js';
 import {PagedTableBody} from '../ui/PagedTableBody.js';
 import {AdvanceBoqInbox,AdvanceStockReview} from '../components/AdvanceBoqInbox.js';
@@ -511,7 +512,7 @@ export function Operations({
                 />
               </label>
               <button
-                className="dark-button"
+                className="pz-button pz-button--primary"
                 disabled={busy || !ipoId || !source || sourceLoading}
               >
                 {busy ? "Sending…" : "Send BOQ to Operations"}
@@ -605,7 +606,7 @@ export function Operations({
                   <td>{r.snapshot.issuedBy}</td>
                   <td>
                     <button
-                      className="workflow-button"
+                      className="pz-button pz-button--neutral"
                       disabled={busy}
                       onClick={() => setSelected(r)}
                     >
@@ -649,7 +650,7 @@ export function Operations({
                 </p>
               )}
               {planLoading ? (
-                <p role="status">Loading delivery details…</p>
+                <Loader>Loading delivery details…</Loader>
               ) : !planReady ? (
                 <p>
                   Unable to load delivery details. Reopen this BOQ to try again.
@@ -700,7 +701,7 @@ export function Operations({
                     ))}
                   </fieldset>
                   <button
-                    className="dark-button"
+                    className="pz-button pz-button--primary"
                     disabled={
                       busy || !!selected.store_issuance_id || !isOperations
                     }
@@ -729,7 +730,7 @@ export function Operations({
               ) : (
                 isOperations && (
                   <button
-                    className="dark-button"
+                    className="pz-button pz-button--primary"
                     disabled={
                       busy ||
                       !planReady ||

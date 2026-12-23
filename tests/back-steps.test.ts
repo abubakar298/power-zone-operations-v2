@@ -52,3 +52,17 @@ test('an open record is closed by Back first and never touches the browser histo
  goBack();await tick();
  assert.equal(location.href,page,'Back then returns to the previous page');
 });
+
+test('a page with its own address: history returns from it; its own way back is used only when opened directly',async()=>{
+ let used=0;while(history.state?.pzDepth){history.back();await tick();}
+ const first=location.href;
+ history.pushState(null,'','/dashboard#workspace=pricing');
+ const remove=openStep(()=>{used++;},true);
+ goBack();await tick();
+ assert.equal(used,0);assert.equal(location.href,first,'history returned');
+ // No earlier page: its own handler opens the earlier page in place, without adding a step that leads back round.
+ remove();
+ const removeDirect=openStep(()=>{used++;history.pushState(null,'','/dashboard#workspace=projects');},true);
+ assert.equal(canGoBack(),true);goBack();removeDirect();
+ assert.equal(used,1);assert.equal(location.href,'http://local/dashboard#workspace=projects');assert.equal(canGoBack(),false);
+});

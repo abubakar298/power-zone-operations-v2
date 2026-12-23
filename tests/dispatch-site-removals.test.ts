@@ -76,12 +76,13 @@ test('explicit Operations cancellation reconciles only the referenced posted tri
   assert.equal((await readWorkflowSite(operations,owner,delayed.registeredSiteId)).stage,'received');
   const next=await issue('TEST-DO-4',[delayed],1);
   const matches=await readDispatchSiteRemovals(pool,[parent.id,individual.id,unrelated.id,evidenced.id,unposted.id,next.id]);
-  assert.deepEqual(new Set(matches.map(r=>r.dispatchId)),new Set([parent.id,individual.id]));
+  // The site has no other delivery planned, so a DO its batch never named is returned too (user rule, 22 Dec 2026).
+  assert.deepEqual(new Set(matches.map(r=>r.dispatchId)),new Set([parent.id,individual.id,unrelated.id]));
   assert.ok(matches.every(r=>r.siteId===delayed.siteId&&r.batchNumber===batch.number));
   const queue=await drafts.documentStatus(owner);
   const delayedRow=groupDispatchDocumentSites(queue.rows).find(r=>r.id===delayed.registeredSiteId)!;
   assert.equal(delayedRow.status,'awaiting','Other trips still need QC.');
-  assert.deepEqual(new Set(delayedRow.dispatches.filter(d=>d.site.removedByOperations).map(d=>d.dispatch.id)),new Set([parent.id,individual.id]));
+  assert.deepEqual(new Set(delayedRow.dispatches.filter(d=>d.site.removedByOperations).map(d=>d.dispatch.id)),new Set([parent.id,individual.id,unrelated.id]));
   const current=await ledger.read(owner,parent.draftId);
   assert.equal(current.reconciliation?.rows[0].warehouseOut,'3');
   assert.equal(current.reconciliation?.rows[0].used,'2');
@@ -93,7 +94,7 @@ test('explicit Operations cancellation reconciles only the referenced posted tri
   const evidence=await stock.uploadEvidence(owner,{warehouse,filename:'signed-count.pdf',mediaType:'application/pdf',base64:Buffer.from('%PDF-1.7 fictional signed count').toString('base64')});
   const receive={draftId:individual.draftId,sourceSha256:stockSha,authorityVersion:1,evidenceId:evidence.id,reason:'Signed and counted fixture',requestKey:randomUUID(),
    qcUsageVersions:[],lines:[{lineKey:individual.lineKey,quantity:'1',ledgerRevision:revision}]};
-  await assert.rejects(stock.receive(owner,{...receive,draftId:unrelated.draftId,lines:[{...receive.lines[0],lineKey:unrelated.lineKey}]}),/QC must save/);
+  await assert.rejects(stock.receive(owner,{...receive,draftId:next.draftId,lines:[{...receive.lines[0],lineKey:next.lineKey}]}),/QC must save/);
   const returned=await stock.receive(owner,receive);
   assert.deepEqual(await stock.receive(owner,receive),returned);
   await assert.rejects(stock.receive(owner,{...receive,requestKey:randomUUID()}),/already been credited/);

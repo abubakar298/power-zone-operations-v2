@@ -63,7 +63,7 @@ test('QC saved usage after VSO upload moves only that Parent site to ready on au
 
 test('removed trips show on both DOs and reach Inventory returns with primary cells top aligned',async({page})=>{
  await actors(page.request);await login(page.request);
- const note='Removed by Operations · reschedule for a later trip';
+ const note='Removed by Operations · return the issued material';
  const cancelled={siteId:'cancelled',name:'Postponed site',customer:'UBL',ipo:'CHP-A',usageReady:false,removedByOperations:true,usageNote:note,documents:[]};
  const other={siteId:'other',name:'Delivered site',customer:'UBL',ipo:'CHP-B',usageReady:true,documents:[]};
  const dispatch={id:'individual',number:'DO-TRIP',draftId:'individual-draft',warehouse:'Lahore warehouse',createdAt:'2026-11-02T08:00:00Z',parent:false,status:'ready',sites:[cancelled]};
@@ -81,6 +81,10 @@ test('removed trips show on both DOs and reach Inventory returns with primary ce
  });
  await page.route('**/api/material-dispatches/drafts/individual-draft/return-ledger',r=>r.fulfill({json:getLedger(false)}));
  await page.route('**/api/material-dispatches/drafts/parent-draft/return-ledger',r=>r.fulfill({json:getLedger(true)}));
+ let deletion:any;
+ await page.route('**/api/material-dispatches/drafts/individual-draft/returns',r=>r.fulfill({json:{canApprove:true,submissions:[],returnedDos:[{id:dispatch.id,number:dispatch.number,blocker:null}]}}));
+ await page.route('**/api/material-dispatches/drafts/parent-draft/returns',r=>r.fulfill({json:{canApprove:false,submissions:[],returnedDos:[{id:parent.id,number:parent.number,blocker:'some of its material is not back in the warehouse yet'}]}}));
+ await page.route('**/api/material-dispatches/issued/individual/delete-returned',r=>{deletion=r.request().postDataJSON();return r.fulfill({json:{id:dispatch.id,number:dispatch.number,deleted:true}});});
  await page.goto('/inventory');
  const buckets=page.locator('.inventory-dashboard-buckets');
  await expect(buckets.getByRole('button',{name:/Dispatched — Awaiting QC/}).locator('strong')).toHaveText('0');
@@ -98,7 +102,12 @@ test('removed trips show on both DOs and reach Inventory returns with primary ce
  await delayed.getByRole('button',{name:'View return ledger'}).click();
  const ledger=page.getByRole('dialog');
  await expect(ledger.getByText(note+' · TEST-BATCH',{exact:true})).toBeVisible();
+ await ledger.getByRole('button',{name:'Delete DO-TRIP'}).click();await expect(ledger.getByText('Enter the reason for deleting this DO.')).toBeVisible();expect(deletion).toBeUndefined();
+ await ledger.getByLabel('Reason for deleting the DO').fill('Site delayed; material is back');
+ const size=page.viewportSize();await page.setViewportSize({width:390,height:844});const remove=ledger.getByRole('button',{name:'Delete DO-TRIP'});await remove.scrollIntoViewIfNeeded();expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);await page.screenshot({path:test.info().outputPath('delete-do-phone.png')});await page.setViewportSize(size!);await remove.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('delete-do-desktop.png')});
+ await remove.click();await expect.poll(()=>deletion?.reason).toBe('Site delayed; material is back');
  await ledger.getByLabel('Issued material ledger').selectOption(parent.draftId);
+ await expect(ledger.getByText(/PDO-TRIP cannot be deleted yet: some of its material/)).toBeVisible();await expect(ledger.getByRole('button',{name:'Delete PDO-TRIP'})).toHaveCount(0);
  await expect(ledger.getByRole('heading',{name:'PDO-TRIP'})).toBeVisible();
  await expect(ledger.getByText('This site: Removed from trip')).toBeVisible();
  await expect(ledger.getByRole('button',{name:'Close Parent DO'})).toBeDisabled();

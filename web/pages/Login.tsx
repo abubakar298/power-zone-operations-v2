@@ -89,12 +89,12 @@ export function Login({
             {error}
           </p>
         )}
-        <button className="primary" disabled={busy} type="submit">
+        <button className="primary pz-button pz-button--primary" disabled={busy} type="submit">
           {busy ? "Signing in…" : "Sign in"}
           <span aria-hidden="true">→</span>
         </button>
       </form>
-      <button type="button" onClick={onRecover}>
+      <button className="pz-button pz-button--neutral" type="button" onClick={onRecover}>
         Forgot password?
       </button>
       <p className="form-note">

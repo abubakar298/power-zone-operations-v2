@@ -1,3 +1,4 @@
+import {Loader} from '../ui/Loader.js';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
@@ -69,7 +70,7 @@ function ModeNotice({mode}:{mode:any}){
 // ---------- Invoices list ----------
 function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b:unknown)=>Promise<T>;onChanged:()=>void;session:Session}){
  const [status,setStatus]=useState<string>(''),[search,setSearch]=useState(''),[open,setOpen]=useState<string|null>(null),[adding,setAdding]=useState(false);
- if(!data)return <p role="status">Loading MBL invoices…</p>;
+ if(!data)return <Loader>Loading MBL invoices…</Loader>;
  const counts=Object.fromEntries(mblStatuses.map(s=>[s,data.items.filter((i:any)=>i.status===s).length]));
  const rows=data.items.filter((i:any)=>(!status||i.status===status)&&`${i.invoice_number??''} ${i.po_reference} ${i.branch} ${i.description}`.toLowerCase().includes(search.trim().toLowerCase()));
  return <section className="accounts-list-panel">
@@ -157,7 +158,7 @@ function InvoiceDialog({id,post,session,onClose,onChanged}:{id:string;post:<T>(p
  useBackStep(true,onClose);
  useEffect(()=>{let live=true;api<any>('/mbl-invoices/invoices/'+id).then(v=>{if(live)setD(v);}).catch(e=>{if(live)setError(errorText(e));});return()=>{live=false;};},[id,n]);
  const changed=()=>{setN(x=>x+1);onChanged();};
- if(!d)return <AccountsRecordDialog title="MBL invoice" onClose={onClose}>{error?<p role="alert" className="form-error">{error}</p>:<p role="status">Loading the invoice…</p>}</AccountsRecordDialog>;
+ if(!d)return <AccountsRecordDialog title="MBL invoice" onClose={onClose}>{error?<p role="alert" className="form-error">{error}</p>:<Loader>Loading the invoice…</Loader>}</AccountsRecordDialog>;
  const i=d.item;
  return <AccountsRecordDialog title={i.invoice_number??'Invoice not raised yet'} reference={i.po_reference?`PO ${i.po_reference}`:'MBL invoice'} subtitle={[i.branch,i.description].filter(Boolean).join(' · ')} wide onClose={onClose}>
   <section className="accounts-record-section">
@@ -267,7 +268,7 @@ function Outbox({post,onChanged}:{post:<T>(p:string,b:unknown)=>Promise<T>;onCha
  const reload=()=>{setN(x=>x+1);onChanged();};
  async function act(id:string,action:'send'|'discard'){setBusy(id+action);setRowError(undefined);try{await post(`/outbox/${id}/${action}`,{});reload();}catch(e){setRowError({id,message:errorText(e)});reload();}finally{setBusy('');}}
  if(error)return <p role="alert" className="form-error">{error}</p>;
- if(!d)return <p role="status">Loading the Outbox…</p>;
+ if(!d)return <Loader>Loading the Outbox…</Loader>;
  const waiting=d.rows.filter((r:any)=>['queued','sending','failed'].includes(r.status)),done=d.rows.filter((r:any)=>!['queued','sending','failed'].includes(r.status));
  const table=(rows:any[],actions:boolean)=><div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Email</th><th>To</th><th>Status</th><th>Date</th><th>Action</th></tr></thead><tbody>{rows.map((r,k)=><tr key={r.id}>
   <td>{k+1}</td>
@@ -292,7 +293,7 @@ function EmailPreview({id,onClose}:{id:string;onClose:()=>void}){
  useEffect(()=>{api<any>('/mbl-invoices/outbox/'+id+'/preview').then(setP).catch(e=>setError(errorText(e)));},[id]);
  return <AccountsRecordDialog title={p?.subject??'Email preview'} reference={p?(p.mode==='test'?'Test mode · internal only':'Live · to MBL'):undefined} wide onClose={onClose}>
   {error&&<p role="alert" className="form-error">{error}</p>}
-  {!p&&!error&&<p role="status">Loading the preview…</p>}
+  {!p&&!error&&<Loader>Loading the preview…</Loader>}
   {p&&<><dl className="accounts-facts"><div><dt>To</dt><dd>{p.to.join(', ')||'No recipients yet'}</dd></div><div><dt>CC</dt><dd>{p.cc.join(', ')||'None'}</dd></div><div><dt>Attachments</dt><dd>{p.attachments.join(', ')||'None'}</dd></div></dl>
   <iframe className="mbl-preview-frame" title="Email preview" sandbox="" srcDoc={p.html}/></>}
  </AccountsRecordDialog>;
@@ -304,7 +305,7 @@ function Summaries({post}:{post:<T>(p:string,b:unknown)=>Promise<T>}){
  useEffect(()=>{let live=true;api<any>('/mbl-invoices/summaries').then(v=>{if(live)setD(v);}).catch(e=>{if(live)setError(errorText(e));});return()=>{live=false;};},[n]);
  async function run(key:string,fn:()=>Promise<unknown>,done:string){setBusy(key);setActionError('');setMessage('');try{await fn();setMessage(done);setN(x=>x+1);}catch(e){setActionError(errorText(e));}finally{setBusy('');}}
  if(error)return <p role="alert" className="form-error">{error}</p>;
- if(!d)return <p role="status">Loading weekly summaries…</p>;
+ if(!d)return <Loader>Loading weekly summaries…</Loader>;
  return <section className="accounts-list-panel">
   <header className="accounts-panel-heading"><h2>Weekly summaries</h2><Button variant="primary" loading={busy==='make'} loadingLabel="Making the summary" onClick={()=>void run('make',()=>post('/summaries',{}),'Summary made for the 7 days to today.')}>Make it now</Button></header>
   <p className="pz-caption">A summary is made every {weekdays[d.schedule.weekday]} at {d.schedule.time} PKT for the 7 days up to that day (on a weekend or listed holiday, the next working day; if the server was off, at the next start, up to 6 days late). It goes to MBL as the weekly status email, which is {d.schedule.emailEnabled?'on':'off'}{d.schedule.emailEnabled&&!d.schedule.contactsReady?', but has no recipients yet':''}.</p>
@@ -331,7 +332,7 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
  const dirty=!!s&&!!f&&JSON.stringify(f)!==JSON.stringify(formOf(s));useUnsavedChanges(dirty||!!password);
  const body=useMemo(()=>f&&({version:s.version,mblTo:lines(f.mblTo),mblCc:lines(f.mblCc),internalCc:lines(f.internalCc),signature:f.signature,firstFollowUpDays:Number(f.firstFollowUpDays),weeklyEnabled:f.weeklyEnabled,digestEnabled:f.digestEnabled,digestTime:f.digestTime,holidays:lines(f.holidays),replyTo:f.replyTo.trim(),summaryWeekday:Number(f.summaryWeekday),summaryTime:f.summaryTime,sendMode:f.sendMode,deliveryMode:f.deliveryMode,senderName:f.senderName.trim(),senderAddress:f.senderAddress.trim(),smtpHost:f.smtpHost.trim(),smtpPort:Number(f.smtpPort),footerAddress:f.footerAddress,footerUan:f.footerUan}),[f,s]);
  if(error)return <p role="alert" className="form-error">{error}</p>;
- if(!s||!f)return <p role="status">Loading settings…</p>;
+ if(!s||!f)return <Loader>Loading settings…</Loader>;
  const set=(k:string,v:unknown)=>setF((old:any)=>({...old,[k]:v}));
  async function save(acknowledgeQueue=false){
   setBusy('save');setSaveError('');setMessage('');

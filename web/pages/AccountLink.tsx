@@ -133,7 +133,7 @@ export function AccountLink({
               {error}
             </p>
           )}
-          <button className="primary" disabled={busy}>
+          <button className="primary pz-button pz-button--primary" disabled={busy}>
             {busy
               ? "Processing…"
               : recover
@@ -142,7 +142,7 @@ export function AccountLink({
           </button>
         </form>
       )}
-      <button onClick={onBack}>Back to sign in</button>
+      <button className="pz-button pz-button--neutral" onClick={onBack}>Back to sign in</button>
     </section>
   );
 }

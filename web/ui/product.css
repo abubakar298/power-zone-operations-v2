@@ -66,6 +66,7 @@ button:disabled{cursor:not-allowed}
 .pz-status--danger{background:var(--pz-danger-bg);color:var(--pz-danger)}
 .pz-feedback{padding:var(--pz-space-4);border-radius:var(--pz-radius-control);font-size:var(--pz-text-sm)}
 .pz-feedback--success,.success{background:var(--pz-success-bg);color:var(--pz-success)}
+.pz-feedback--warning{background:var(--pz-warning-bg);color:var(--pz-warning)}
 .pz-feedback--danger,.form-error{background:var(--pz-danger-bg);color:var(--pz-danger)}
 .pz-stack{display:grid;gap:var(--pz-space-5)}
 .pz-panel{background:var(--pz-surface);border:1px solid var(--pz-border);border-radius:var(--pz-radius-card);padding:var(--pz-space-5)}
@@ -258,9 +259,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .coordinator-shortcuts .pz-button { padding:8px; }
 }
 @media(max-width:850px) {
- .workspace.coordinator-layout { --coordination-header-height:128px; }
  .fixed-header-layout .topbar { flex-wrap:wrap; align-content:center; gap:8px; }
- .coordinator-layout .coordinator-shortcuts { order:5; width:100%; justify-content:center; }
  .fixed-header-layout .topbar .account { width:auto; }
 }
 @media(max-width:700px) {
@@ -268,6 +267,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .fixed-header-layout > .sidebar:not(.sidebar-open) { padding:0; border:0; }
  .fixed-header-layout .topbar .mobile-nav-toggle { display:grid; }
  .coordinator-shortcuts .pz-button { white-space:normal; font-size:12px; padding:6px 8px; }
+}
+
+/* The page's own buttons, top right, in front of its heading. */
+.page-heading:has(>.page-heading-actions) { align-items:flex-start; }
+.page-heading-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; flex-shrink:0; padding-top:7px; }
+.page-heading-actions:empty { display:none; }
+@media(max-width:700px) {
+ .page-heading:has(>.page-heading-actions:not(:empty)) { flex-direction:column; }
+ .page-heading-actions { width:100%; padding-top:0; }
+ .page-heading-actions .pz-button { flex:1 1 140px; }
 }
 
 /* Net total remains bold on a plain surface in internal and PDF previews. */
@@ -548,3 +557,6 @@ body.pz-acting{padding-bottom:64px}
 /* Management bank programmes: switch buttons, same look as the Operations board's Solar / UPS / Delivery-Only. */
 .bank-programme-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--pz-space-5)}
 .bank-programme-tabs .selected{background:var(--pz-secondary-bg);border-color:var(--pz-primary);color:var(--pz-primary)}
+
+/* A form opened in the Databases window uses the window's own frame. */
+.master-dialog>.pz-panel { border:0; padding:0; box-shadow:none; background:transparent; }

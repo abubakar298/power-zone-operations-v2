@@ -1,3 +1,4 @@
+import {topBack} from './navigation.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -26,7 +27,7 @@ test('Management keeps View as beside account controls across shared module shel
  await expect(page.getByRole('heading',{name:'Stock overview',exact:true})).toBeVisible();
  await expect(page.getByRole('navigation',{name:'Procurement workspace',exact:true}).getByRole('button')).toHaveText(['Stock overview','Requests & RFQs','Suppliers','Owner approvals','Accounts · Salaas','Inventory · IGPO']);
  const createButton=page.getByRole('button',{name:'Create request',exact:true});
- await expect(createButton).toHaveCSS('background-color','rgb(81, 67, 148)');
+ await expect(createButton).toHaveCSS('background-color','rgb(236, 232, 255)');
  await expect(createButton).toHaveCSS('border-radius','8px');
  expect(await page.locator('.procurement-workspace').evaluate(element=>getComputedStyle(element).fontFamily)).toMatch(/BlinkMacSystemFont|system-ui/);
  await page.screenshot({path:'test-results/procurement-stock-desktop.png',fullPage:false});
@@ -60,12 +61,12 @@ test('Management keeps View as beside account controls across shared module shel
  await expect(page.getByText('Dummy request from the old portal')).toHaveCount(0);
  await page.getByRole('button',{name:'Select items for a new request',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Create request',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Back to stock overview',exact:true}).click();
+ await topBack(page);
  await expect(page.getByLabel('Warehouse',{exact:true})).toHaveValue('');
  const first=page.getByRole('row').filter({hasText:items[0][0]}).first();
  await first.getByRole('button',{name:'Add to request',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Add selected items',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Back to stock overview',exact:true}).click();
+ await topBack(page);
  await page.getByRole('button',{name:'Clear selection',exact:true}).click();
  for(const [id,unit] of items)await page.getByRole('checkbox',{name:`Select ${id} (${unit}) at ${warehouse}`,exact:true}).check();
  await page.getByRole('button',{name:'Add selected to request',exact:true}).click();

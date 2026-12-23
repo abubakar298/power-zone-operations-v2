@@ -34,6 +34,8 @@ test('IPOs Shared shows Order No., Target Sites and the salesperson, never "213/
  assert.match(html,/Order No\. 213 · Target Sites 250/);
  assert.doesNotMatch(html,/213\/250/);
  assert.match(html,/Salesperson: Waqas ul Haq/);
+ // Same as Customer Follow-up: full name, short code under it (owner request, 22 December 2026).
+ assert.match(html,/<td>United Bank Limited<span class="pz-followup-secondary">UBL<\/span><\/td>/);
  const noSales=renderToStaticMarkup(React.createElement(IposSharedList,{records:[{...record,data:{...record.data,ipoSalesPerson:null,sharedOrderNumber:null}}],onPreview:()=>{}}));
  assert.doesNotMatch(noSales,/Salesperson|Order No\./,'nothing extra when the IPO has no order or salesperson');
 });
