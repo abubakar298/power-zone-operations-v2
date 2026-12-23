@@ -11,6 +11,7 @@ import { DocumentPreview } from "./DocumentPreview.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges.js";
+import {DeleteButton} from '../ui/DeleteButton.js';
 const empty = () => ({
   key: crypto.randomUUID(),
   siteName: "",
@@ -368,16 +369,13 @@ export function ApprovedConfigurationBatch({
                         </>
                       )}
                       <td>
-                        <Button
-                          variant="neutral"
+                        <DeleteButton label="Remove"
                           disabled={rows.length === 1 || busy}
                           aria-label={"Remove site " + (i + 1)}
                           onClick={() =>
                             setRows((old) => old.filter((v) => v.key !== r.key))
                           }
-                        >
-                          Remove
-                        </Button>
+                        />
                       </td>
                     </tr>
                   );

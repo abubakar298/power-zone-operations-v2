@@ -9,6 +9,7 @@ import { Field } from "../../ui/Field.js";
 import { PocPhone } from "../../components/SiteContactDetails.js";
 import { ListPagination, paginateRows, useListPage } from "../../ui/ListPagination.js";
 import { fmtDay, type RequestDetail } from "./types.js";
+import {SearchInput} from '../../ui/SearchInput.js';
 
 interface Reservation {
   ipoId: string;
@@ -305,7 +306,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
       </div>
       <div className="pz-panel procurement-stock-toolbar">
         <Field id="procurement-stock-find" label="Find an item">
-          <input id="procurement-stock-find" type="search" placeholder="Item ID or description" value={query} onChange={event => setQuery(event.target.value)} />
+          <SearchInput id="procurement-stock-find" type="search" placeholder="Item ID or description" value={query} onChange={event => setQuery(event.target.value)} />
         </Field>
         <Field id="procurement-stock-warehouse" label="Warehouse">
           <select id="procurement-stock-warehouse" value={warehouse} onChange={event => setWarehouse(event.target.value)}>

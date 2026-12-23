@@ -11,6 +11,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {usePageChoice} from '../navigation/page-steps.js';
 import { api, ApiError, type Session } from "../api.js";
 import { canWriteMaster } from "../../server/masters/permissions.js";
+import {SearchInput} from '../ui/SearchInput.js';
 type Kind = "customers" | "sites" | "brands" | "rates" | "rules" | "items";
 type Row = Record<string, string | number | null>;
 type Data = Record<Kind, Row[]> & {
@@ -306,7 +307,7 @@ export function Masters({
       <label className="search-label" htmlFor="master-search">
         Search {titles[kind].toLowerCase()}
       </label>
-      <input
+      <SearchInput type="text"
         id="master-search"
         className="master-search"
         value={query}

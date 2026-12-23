@@ -27,6 +27,7 @@ import { money } from "../numbers.js";
 import { priceCni, cniPolicy, CNI_BELOW_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
 import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
 import { displayDate } from "../../server/display/dates.js";
+import {DeleteButton} from '../ui/DeleteButton.js';
 /** A version saved with the removed "Management-approved discount" tick box: tell the coordinator to type it in. */
 function managementDiscountNote(pricing: any) {
   return pricing?.addManagementDiscount === true
@@ -461,9 +462,7 @@ export function CniProposals({
               <div key={index} className="cni-extra-item">
                 <div className="cni-extra-head">
                   <strong>Additional item {index + 1}</strong>
-                  <button className="pz-button pz-button--danger" type="button" onClick={() => { setExtras((list) => list.filter((_, i) => i !== index)); setDirty(true); }}>
-                    Remove item
-                  </button>
+                  <DeleteButton label="Remove item" onClick={() => { setExtras((list) => list.filter((_, i) => i !== index)); setDirty(true); }}/>
                 </div>
                 <div className="survey-grid">
                   <AdditionalItemIdField

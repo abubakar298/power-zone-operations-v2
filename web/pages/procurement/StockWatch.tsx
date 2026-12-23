@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button.js";
 import "../ops/ops.css";
 import "./procurement.css";
 import { fmtAt, fmtDay, qty } from "./types.js";
+import {DeleteButton} from '../../ui/DeleteButton.js';
 
 type Level = "ok" | "on_order" | "plan" | "urgent";
 interface WatchRow {
@@ -154,7 +155,7 @@ export function StockWatch({ session }: { session: Session }) {
                       <td className="site"><b>{name(l.itemKey)}</b><small>{unit(l.itemKey)}</small></td>
                       <td className="num"><input aria-label={`${name(l.itemKey)} quantity`} inputMode="decimal" value={l.quantity} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, quantity: e.target.value } : x)))} /></td>
                       <td className="num"><input aria-label={`${name(l.itemKey)} rate`} inputMode="decimal" placeholder="PKR" value={l.rate} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, rate: e.target.value } : x)))} /></td>
-                      <td><button type="button" className="sw-link pz-button pz-button--danger" onClick={() => setLines(lines.filter((_, n) => n !== i))}>Remove</button></td>
+                      <td><DeleteButton label="Remove" onClick={() => setLines(lines.filter((_, n) => n !== i))}/></td>
                     </tr>
                   ))}</tbody>
                 </table></div>

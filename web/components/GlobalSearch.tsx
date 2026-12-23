@@ -81,7 +81,7 @@ export function GlobalSearch({ session, onOpenSite, onOpenHeadsUp }: { session: 
 
   return (
     <div className="gs" ref={root} role="search">
-      <label className="gs-box">
+      <label className="gs-box pz-search-box">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         <input ref={input} type="search" value={q} placeholder="Search sites and heads-ups: site, code, customer, IPO, region…" aria-label={`Search the ${session.user.role} workspace`}
           aria-expanded={showMenu} aria-controls="gs-menu" autoComplete="off"

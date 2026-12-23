@@ -11,6 +11,7 @@ import {StatusBadge} from '../ui/StatusBadge.js';
 import './programme-dashboard.css';
 
 import type {ManagementProgrammes,ProgrammeRow as ProgrammeRowModel,ProgrammeMetric,ManagementProgramme} from '../../server/director/management-programmes.js';
+import {SearchInput} from '../ui/SearchInput.js';
 export type ProgrammeRow=ProgrammeRowModel;
 type Metric=ProgrammeMetric;
 type Summary=ManagementProgramme['summary'];
@@ -56,7 +57,7 @@ export function ProgrammeDashboard({userId,onOpenSite,endpoint='/director/progra
  return <section className="programme-dashboard" aria-label="Bank programme progress" aria-busy={loading}>
   <div className="programme-heading"><div><h2>{title}</h2><p>Delivery, installation and payments</p></div></div>
   {error&&<p className="form-error" role="alert">{error}{data?' Showing the last successful refresh.':''}</p>}
-  <div className="programme-toolbar"><label>Programme<select value={programmeKey} onChange={e=>{setProgrammeKey(e.target.value);setSelectionKey('active');setSearch('');remember(e.target.value,'active','');}}>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Search sites<input type="search" value={search} onChange={e=>{setSearch(e.target.value);remember(programmeKey,selectionKey,e.target.value);}} maxLength={200} placeholder="IPO, order, site, customer PO or invoice"/></label></div>
+  <div className="programme-toolbar"><label>Programme<select value={programmeKey} onChange={e=>{setProgrammeKey(e.target.value);setSelectionKey('active');setSearch('');remember(e.target.value,'active','');}}>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Search sites<SearchInput type="search" value={search} onChange={e=>{setSearch(e.target.value);remember(programmeKey,selectionKey,e.target.value);}} maxLength={200} placeholder="IPO, order, site, customer PO or invoice"/></label></div>
   {!data&&!error?<Loader>Loading programme progress…</Loader>:!programme?<p role="status">This programme is not available in the current record. Refresh to check again.</p>:<>
    <OrderCounts orders={programme.orders}/>
    <div className="programme-buckets">{buckets.map(([key,label])=><Button key={key} variant="neutral" className={'programme-bucket'+(selectionKey===key?' is-selected':'')} aria-pressed={selectionKey===key} onClick={()=>choose(key)}><span className="programme-bucket-label">{label}</span><strong className="programme-count">{programme.summary[key].sites}</strong><div className="programme-bucket-value"><Amount metric={programme.summary[key]}/></div><small className="programme-bucket-note">{cardNote(key)}</small></Button>)}</div>

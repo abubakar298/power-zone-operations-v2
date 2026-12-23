@@ -4,14 +4,15 @@ import {useState} from 'react';
 import {Button} from '../ui/Button.js';
 import {navigateInventory} from './navigation.js';
 import type {InventoryBatch} from '../../server/inventory/operations-batches.js';
+import {SearchInput} from '../ui/SearchInput.js';
 const dates=(b:InventoryBatch)=>[...new Set(b.stops.map(s=>s.date).filter(Boolean))].sort();
 const day=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function compare(a:InventoryBatch,b:InventoryBatch){const x=dates(a)[0]??'',y=dates(b)[0]??'',today=day();if(!x||!y)return x?-1:y?1:0;const futureX=x>=today,futureY=y>=today;return futureX!==futureY?futureX?-1:1:futureX?x.localeCompare(y):y.localeCompare(x);}
 const work=(s:InventoryBatch['stops'][number])=>s.work==='labour'?'Installation only':s.work==='delivery'?'Delivery only':'Delivery + installation';
 export function InventoryBatchList({batches,onView}:{batches:InventoryBatch[];onView:(b:InventoryBatch)=>void}){
  const [search,setSearch]=useState('');
- const matching=batches.filter(b=>`${b.number} ${b.stops.map(s=>s.name+' '+s.ipo).join(' ')}`.toLowerCase().includes(search.toLowerCase())).sort(compare),rows=search.trim()?matching:matching.slice(0,5);
- return <section className="pz-stack"><h2>Operations batches</h2><label>Search batches dispatched by Operations<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Batch number, IPO or site"/></label><div className="pz-table-scroll"><table className="ob-table"><thead><tr><th>Batch ID</th><th>Scheduled delivery date</th><th>Sites</th><th>Action</th></tr></thead><PagedTableBody label="batch records">{rows.map(b=><tr key={b.id}><td><strong>{b.number||b.id}</strong></td><td>{dates(b).join(', ')||'No material delivery scheduled'}</td><td>{b.stops.length}</td><td><Button variant="secondary" onClick={()=>onView(b)}>View</Button></td></tr>)}</PagedTableBody></table></div>{!rows.length&&<p>No scheduled batches match this search.</p>}</section>;
+ const rows=batches.filter(b=>`${b.number} ${b.stops.map(s=>s.name+' '+s.ipo).join(' ')}`.toLowerCase().includes(search.toLowerCase())).sort(compare);
+ return <section className="pz-panel pz-stack"><label className="pz-field">Search batches dispatched by Operations<SearchInput type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Batch number, IPO or site"/></label><div className="pz-table-scroll"><table className="ob-table"><thead><tr><th>SR#</th><th>Batch ID</th><th>Scheduled delivery date</th><th>Sites</th><th>Action</th></tr></thead><PagedTableBody label="batch records">{rows.map((b,i)=><tr key={b.id}><td>{i+1}</td><td><strong>{b.number||b.id}</strong></td><td>{dates(b).join(', ')||'No material delivery scheduled'}</td><td>{b.stops.length}</td><td><Button variant="secondary" onClick={()=>onView(b)}>View</Button></td></tr>)}</PagedTableBody></table></div>{!rows.length&&<p>No scheduled batches match this search.</p>}</section>;
 }
 export function InventoryBatchDetail({batch,plans,onBack,onParent}:{batch?:InventoryBatch;plans:{id:string;siteId:string}[];onBack:()=>void;onParent:(ids:string[])=>void}){
  if(!batch)return <section className="pz-panel pz-stack"><BackStep address onBack={onBack}/><p>This batch is no longer in the current schedule. Refresh to see its latest Operations state.</p></section>;

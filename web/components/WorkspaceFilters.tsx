@@ -3,6 +3,7 @@ import { Field } from "../ui/Field.js";
 import { Button } from "../ui/Button.js";
 import { taskDay } from "../workspaces/tasks.js";
 import { useState, type ReactNode } from "react";
+import {SearchInput} from '../ui/SearchInput.js';
 export const emptyWorkspaceFilters = {
   search: "",
   customer: "",
@@ -64,7 +65,7 @@ export function WorkspaceFilters({
     </div>}
     <div className="pz-filter-toolbar">
       <div className="pz-filter-search"><Field id="task-search" label={searchLabel}>
-        <input id="task-search" type="search" placeholder="Customer, site, reference, amount or solution type" value={value.search} onChange={(e) => change("search", e.target.value)} />
+        <SearchInput id="task-search" type="search" placeholder="Customer, site, reference, amount or solution type" value={value.search} onChange={(e) => change("search", e.target.value)} />
       </Field></div>
       <Button variant="neutral" aria-expanded={filtersOpen} aria-controls="task-extra-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
         Filters{activeFilters ? ` (${activeFilters})` : ""}
@@ -111,7 +112,7 @@ export function WorkspaceFilters({
       </div>
       <div className="pz-form-grid">
         <Field id="task-search" label={searchLabel} hint="Search customer, site or reference within these records.">
-          <input
+          <SearchInput
             id="task-search"
             value={value.search}
             onChange={(e) => change("search", e.target.value)}

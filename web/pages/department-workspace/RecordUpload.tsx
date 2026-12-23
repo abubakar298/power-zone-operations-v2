@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
+import {DeleteButton} from "../../ui/DeleteButton.js";
 
 export function Upload({
   files = [],
@@ -111,7 +112,7 @@ export function Upload({
               <a href={`/api/project-workflow/${id}/files/${saved.id}`} target="_blank" rel="noreferrer">
                 {saved.filename}
               </a></td><td>
-              <Button variant="danger" disabled={busy} aria-label={`Remove ${saved.filename}`} onClick={async () => {
+              <DeleteButton label="Remove" disabled={busy} aria-label={`Remove ${saved.filename}`} onClick={async () => {
                 if (!window.confirm(`Remove “${saved.filename}” from this survey request? You can attach it again if needed.`)) return;
                 setBusy(true);
                 setError("");
@@ -120,7 +121,7 @@ export function Upload({
                   await onSaved();
                 } catch (e) { setError((e as Error).message); }
                 finally { setBusy(false); }
-              }}>Remove</Button>
+              }}/>
             </td></tr>
           ))}
           </tbody></table></div>

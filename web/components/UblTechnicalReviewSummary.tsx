@@ -8,6 +8,7 @@ import {Button} from '../ui/Button.js';
 import {Field} from '../ui/Field.js';
 import {decimalDisplay} from '../numbers.js';
 import {useUnsavedChanges,confirmLeaveWorkspace} from '../hooks/useUnsavedChanges.js';
+import {SearchInput} from '../ui/SearchInput.js';
 export const readyUblReview=(r:any)=>r.customerCode?.toUpperCase()==='UBL'&&r.route==='survey-framework'&&['report_received','technical_review','technical_revision'].includes(r.stage)&&!!r.data?.surveyInputs;
 export function submittedUblReviews(records:any[]) {return records.filter(r=>r.customerCode?.toUpperCase()==='UBL'&&r.route==='survey-framework'&&r.data?.designHandoffAt&&r.data?.reviewDocumentId).sort((a,b)=>Number(!!b.data.ublStandardsReview?.needsReview)-Number(!!a.data.ublStandardsReview?.needsReview)||String(a.siteCode).localeCompare(String(b.siteCode),undefined,{numeric:true})||a.id.localeCompare(b.id));}
 export function UblTechnicalReviewSummary({session,records,onBack,onOpen,onBatchSaved}:{session:Session;records:any[];onBack:()=>void;onOpen:(id:string)=>void;onBatchSaved?:()=>Promise<void>}) {
@@ -34,7 +35,7 @@ export function UblTechnicalReviewSummary({session,records,onBack,onOpen,onBatch
  return <section className="pz-stack" aria-label="UBL Technical Review Summary">
  <div className="pz-action-row"><BackStep disabled={busy} onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/><Button disabled={busy} aria-pressed={!history} onClick={()=>switchHistory(false)}>Awaiting submission ({ready.length})</Button><Button disabled={busy} aria-pressed={history} onClick={()=>switchHistory(true)}>Sent to Atif ({submitted.length})</Button></div>
  <h2>UBL Technical Review Summary</h2><p>{history?'Saved submitted technical reviews.':'Review all ready UBL surveys, their current saved inputs and technical remarks, then send the selected batch to Atif.'}</p>
- <Field id="ubl-technical-summary-search" label="Search branch code, site, BESS ID or remarks"><input id="ubl-technical-summary-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
+ <Field id="ubl-technical-summary-search" label="Search branch code, site, BESS ID or remarks"><SearchInput id="ubl-technical-summary-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
  <p role="status">Showing {rows.length} of {source.length} {history?'submitted':'awaiting submission'} UBL sites.</p>
  {outcomes.batch&&<p role="alert">{outcomes.batch}</p>}
  {!history&&<div className="pz-action-row"><Button disabled={busy} onClick={()=>setSelected(new Set(ready.map(r=>r.id)))}>Select all</Button><Button disabled={busy} onClick={()=>setSelected(new Set())}>Clear selection</Button><Button variant="primary" disabled={busy||!sendable} onClick={()=>setConfirm(true)}>Send Batch to Atif ({targets.length})</Button></div>}

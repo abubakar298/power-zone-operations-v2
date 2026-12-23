@@ -26,4 +26,7 @@ import './components/staff-sidebar.css';
 // Loaded last: responsive safety net for every screen.
 import './ui/loader.css';
 import './ui/buttons.css';
+import './ui/delete-button.css';
+import './ui/upload-button.css';
+import './ui/search-input.css';
 import './ui/responsive.css';

@@ -7,6 +7,8 @@ import { Field } from "../../ui/Field.js";
 import { StatusBadge } from "../../ui/StatusBadge.js";
 import "./procurement.css";
 import { fmtAt, qty } from "./types.js";
+import {DeleteButton} from '../../ui/DeleteButton.js';
+import {SearchInput} from '../../ui/SearchInput.js';
 
 export interface MiscCatItem { itemKey: string; name: string; unit: string; active: boolean }
 export interface MiscCatalogue { items: MiscCatItem[]; options: { key: string; label: string; items: { itemKey: string; quantity: string }[] }[]; can: { addItem: boolean; editItems: boolean } }
@@ -140,7 +142,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
                           {edit ? <input className="pz-misc-qty" aria-label={`${item?.name ?? l.itemKey} quantity`} inputMode="decimal" value={l.quantity}
                             onChange={(e) => change(lines.map((x, i) => (i === n ? { ...x, quantity: e.target.value } : x)))} /> : qty(l.quantity)}
                         </td>
-                        {edit && <td><button type="button" className="pz-misc-remove pz-button pz-button--danger" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}>Remove</button></td>}
+                        {edit && <td><DeleteButton label="Remove" aria-label={`Remove ${item?.name ?? l.itemKey}`} onClick={() => change(lines.filter((_, i) => i !== n))}/></td>}
                       </tr>
                     );
                   })}
@@ -151,7 +153,7 @@ export function MiscItemsBoq({ session, recordId }: { session: Session; recordId
           {edit && (
             <>
               <Field id={`misc-add-${recordId}`} label="Add an item" hint="Search the misc items list; if it is not there, add it as a new item.">
-                <input id={`misc-add-${recordId}`} value={search} placeholder="Type at least two letters: screw, pipe, clamp…" onChange={(e) => setSearch(e.target.value)} />
+                <SearchInput type="text" id={`misc-add-${recordId}`} value={search} placeholder="Type at least two letters: screw, pipe, clamp…" onChange={(e) => setSearch(e.target.value)} />
               </Field>
               {hits.length > 0 && (
                 <PagedResults className="pz-misc-hits" label="matching items">

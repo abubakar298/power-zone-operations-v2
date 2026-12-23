@@ -10,6 +10,7 @@ import {useUnsavedChanges,confirmLeaveWorkspace} from '../hooks/useUnsavedChange
 import {dispatchSiteRemovalText,type DispatchDocumentSiteRow} from '../../shared/dispatch-document-status.js';
 import {MaterialDocuments} from './MaterialDocuments.js';
 import {EvidencePreview} from './EvidencePreview.js';
+import {DeleteButton} from '../ui/DeleteButton.js';
 const qty=(v:string|null|undefined)=>v==null?'Pending':decimalDisplay(v).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1');
 export function MaterialReturnLedger({site,session,onChanged,onBusyChange}:{onBusyChange:(busy:boolean)=>void;site:DispatchDocumentSiteRow;session:Session;onChanged:()=>void}){
  const choices=[...new Map(site.dispatches.flatMap(({dispatch:d,site:s})=>(d.preparationIds??[d.draftId]).map(id=>[id,{id,siteId:s.siteId,label:d.number+' · '+(d.parent?'Parent pool':(d.preparationKinds?.[id]??'issued')+' items')+' · '+d.warehouse} as const]))).values()];
@@ -66,7 +67,7 @@ function ReturnedDos({dos,canDelete,session,onDeleted}:{dos:{id:string;number:st
   {dos.filter(d=>d.blocker).map(d=><p key={d.id}><strong>{d.number}</strong> cannot be deleted yet: {d.blocker}.</p>)}
   {!!ready.length&&<p role="status">All material on {ready.map(d=>d.number).join(', ')} is back in the warehouse. {canDelete?'Delete the DO so Operations can cancel the site or plan it again. Its signed copy and stock history stay saved.':'Waiting for the Inventory head to delete the DO.'}</p>}
   {canDelete&&!!ready.length&&<><label>Reason for deleting the DO<textarea disabled={post.busy} maxLength={2000} value={reason} onChange={e=>{setReason(e.target.value);post.setError('');}}/></label>
-   <div className="ob-actions">{ready.map(d=><Button key={d.id} variant="danger" loading={post.busy} disabled={post.busy} onClick={()=>void remove(d.id)}>Delete {d.number}</Button>)}</div></>}
+   <div className="ob-actions">{ready.map(d=><DeleteButton labelled label={`Delete ${d.number}`} key={d.id} loading={post.busy} disabled={post.busy} onClick={()=>void remove(d.id)}/>)}</div></>}
   {post.error&&<p role="alert" className="form-error">{post.error}</p>}
  </section>;
 }

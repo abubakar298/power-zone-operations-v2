@@ -11,6 +11,8 @@ import { Field } from "../../ui/Field.js";
 import "./procurement.css";
 import { RfqPanel } from "./RfqPanel.js";
 import { fmtAt, fmtDay, pkr, qty, STATUS_CHIP, type RequestDetail, type RequestRow, type RequestStatus } from "./types.js";
+import {DeleteButton} from '../../ui/DeleteButton.js';
+import {SearchInput} from '../../ui/SearchInput.js';
 
 const TABS: { key: string; label: string; match: (s: RequestStatus) => boolean }[] = [
   { key: "all", label: "All", match: () => true },
@@ -237,7 +239,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
                       {l.chosen ? <><b>{pkr(l.chosen.rate)}</b><br /><small className="pr-muted">{l.chosen.vendor}</small>{l.difference != null && Number(l.difference) !== 0 && <><br /><span className={`sw-chip ${Number(l.difference) < 0 ? "sw-chip--ok" : "sw-chip--danger"}`}>{Number(l.difference) < 0 ? "" : "+"}{pkr(l.difference)} vs last</span></>}</> : "—"}
                     </td>
                     <td className="num">{l.chosen ? pkr(l.lineTotal) : "—"}</td>
-                    {d.can.edit && <td><button type="button" className="sw-link pz-button pz-button--danger" onClick={() => void post(`/lines/${l.id}/remove`, {}, `${l.name} removed.`)}>Remove</button></td>}
+                    {d.can.edit && <td><DeleteButton label="Remove" onClick={() => void post(`/lines/${l.id}/remove`, {}, `${l.name} removed.`)}/></td>}
                   </tr>
                 );
               })}
@@ -257,7 +259,7 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
         {d.can.edit && (
           <div className="pr-additem">
             <Field id="pr-search" label="Add an item from the rate master" hint="Batteries, BMS and inverters are not bought through Procurement.">
-              <input id="pr-search" placeholder="Type at least two letters: cable, MCB, breaker…" value={search} onChange={(e) => { setSearch(e.target.value); setAdding(null); }} />
+              <SearchInput type="text" id="pr-search" placeholder="Type at least two letters: cable, MCB, breaker…" value={search} onChange={(e) => { setSearch(e.target.value); setAdding(null); }} />
             </Field>
             {hits.length > 0 && !adding && (
               <PagedResults className="pr-hits" label="matching items">

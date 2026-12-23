@@ -6,6 +6,7 @@ import {bessConfigurations} from '../../server/boq/bess.js';
 import {singlePhaseConfigurations} from '../../server/boq/equipment.js';
 import {displayUnit} from '../../server/boq/unit.js';
 import {groupProducts,productHeading} from './product-headings.js';
+import {DeleteButton} from '../ui/DeleteButton.js';
 // 'custom': a row added in this document only, with an existing or new Item ID (owner request, 15 December 2026).
 type Selection={kind:'item'|'bess'|'custom';key:string;qty:string;brandId?:number;description?:string;unitPrice?:string;unit?:string;withPrevious?:boolean};
 /** Empty optional text is left out so the saved selection stays as before when nothing was changed. */
@@ -45,5 +46,5 @@ export function DirectProductFields({masters,initial}:{masters:any;initial:Selec
  {row.kind==='item'&&<label>Customer description (this document only)<input aria-label={`Product ${index+1} customer description`} maxLength={1500} value={row.description??''} placeholder="Leave blank to use the standard wording" onChange={e=>update(index,{description:optional(e.target.value)})}/></label>}
  {row.kind!=='bess'&&<label>Selling price per unit before tax (PKR)<input aria-label={`Product ${index+1} selling price`} required={row.kind==='custom'} type="number" min="0" step="0.0001" value={row.unitPrice??''} placeholder={row.kind==='custom'?'':'Leave blank for the standard price'} onChange={e=>update(index,{unitPrice:optional(e.target.value)})}/></label>}
  {index>0&&<label className="grid-checkbox"><input type="checkbox" aria-label={`Product ${index+1} one price with the row above`} checked={row.withPrevious===true} onChange={e=>update(index,{withPrevious:e.target.checked||undefined})}/>Show with the row above as one price</label>}
- <Button variant="neutral" disabled={rows.length===1} onClick={()=>remove(index)}>Remove product</Button></div>)}<Button variant="neutral" disabled={rows.length>=60} onClick={()=>setRows([...rows,{kind:'item',key:'',qty:'1'}])}>Add product / BESS package</Button></div>;
+ <DeleteButton label="Remove product" disabled={rows.length===1} onClick={()=>remove(index)}/></div>)}<Button variant="neutral" disabled={rows.length>=60} onClick={()=>setRows([...rows,{kind:'item',key:'',qty:'1'}])}>Add product / BESS package</Button></div>;
 }

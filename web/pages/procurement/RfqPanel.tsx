@@ -8,6 +8,7 @@ import "./procurement.css";
 import type { Supplier } from "./Suppliers.js";
 import { readRfqReply } from "./rfq-reader.js";
 import { fmtAt, fmtDay, qty, type RequestDetail } from "./types.js";
+import {DeleteButton} from "../../ui/DeleteButton.js";
 
 interface Rfq {
   id: string; number: string; dueOn: string; createdAt: string; createdBy: string; terms: string[]; items: { itemKey: string }[];
@@ -140,7 +141,7 @@ export function RfqPanel({ session, d, post }: { session: Session; d: RequestDet
               <div className="pr-addrow" key={i}>
                 <input aria-label={`Vendor ${i + 1}`} list={`rfq-vendors-${d.id}`} placeholder="Vendor name" value={v.name} maxLength={200} onChange={(e) => setVendors(vendors.map((x, n) => (n === i ? { ...x, name: e.target.value } : x)))} />
                 <input aria-label={`Vendor ${i + 1} contact`} placeholder="Contact (optional): person, phone, email" value={v.contact} maxLength={300} onChange={(e) => setVendors(vendors.map((x, n) => (n === i ? { ...x, contact: e.target.value } : x)))} />
-                {vendors.length > 1 && <button type="button" className="sw-link pz-button pz-button--danger" onClick={() => setVendors(vendors.filter((_, n) => n !== i))}>Remove</button>}
+                {vendors.length > 1 && <DeleteButton label="Remove" onClick={() => setVendors(vendors.filter((_, n) => n !== i))}/>}
               </div>
             ))}
             <div className="pr-actions"><button type="button" className="sw-link pz-button pz-button--neutral" onClick={() => setVendors([...vendors, { name: "", contact: "" }])}>+ Add another vendor</button></div>

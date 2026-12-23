@@ -5,6 +5,7 @@ import { api } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { confirmTransition } from "../../confirm.js";
 import { Action, FrameworkSelect, ApprovedQuoteSelect, Input, label, ErrorText } from "./parts.js";
+import {DeleteButton} from "../../ui/DeleteButton.js";
 
 export function DifferenceTable({ differences }: any) {
   return differences.length ? (
@@ -275,16 +276,14 @@ export function ComparisonEditor({ value, onChange }: any) {
                       </td>
                     ))}
                     <td>
-                      <Button
+                      <DeleteButton label="Remove line"
                         onClick={() =>
                           update(
                             k,
                             value[k].filter((_: any, n: number) => n !== i),
                           )
                         }
-                      >
-                        Remove line
-                      </Button>
+                      />
                     </td>
                   </tr>
                 ))}

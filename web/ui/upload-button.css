@@ -1,0 +1,14 @@
+/* From Uiverse.io by elijahgummer - https://uiverse.io/elijahgummer/purple-sloth-17
+   MIT License, Copyright (c) elijahgummer (Elijah W Gummer) */
+/* Used through web/ui/UploadButton.tsx, in Power Zone purple. */
+:root .pz-upload.pz-upload.pz-upload{
+ display:inline-flex;align-items:center;justify-content:center;gap:0;min-height:44px;padding:8px 20px;cursor:pointer;color:#fff;font-weight:700;
+ border:2px solid color-mix(in srgb,var(--pz-brand-primary) 62%,#fff);border-radius:100px;background:linear-gradient(45deg,var(--pz-brand-primary),var(--pz-primary));
+ box-shadow:0 0 14px color-mix(in srgb,var(--pz-brand-primary) 30%,transparent);text-shadow:2px 2px 5px rgb(0 0 0/30%);transition:box-shadow .3s ease,text-shadow .3s ease;
+ &:focus-visible{outline:3px solid var(--pz-focus);outline-offset:3px}
+ @media(hover:hover){&:hover:not(:disabled){box-shadow:0 0 24px color-mix(in srgb,var(--pz-brand-primary) 55%,transparent);text-shadow:0 0 4px color-mix(in srgb,var(--pz-brand-primary) 40%,#fff)}}
+ &:disabled{border-color:var(--pz-border);background:var(--pz-disabled-bg);color:var(--pz-disabled-text);box-shadow:none;text-shadow:none;cursor:not-allowed}
+ @media(prefers-reduced-motion:reduce){transition:none}
+}
+.pz-upload__icon{flex:none;margin-right:6px;filter:drop-shadow(2px 2px 5px rgb(0 0 0/30%))}
+.pz-upload:disabled .pz-upload__icon{filter:none}

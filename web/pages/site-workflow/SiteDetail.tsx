@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { StatusBadge } from "../../ui/StatusBadge.js";
 import { STAGE_KEYS, STAGE_LABELS, STAGE_COLOURS, pathFor, fmtDay, fmtAt, today, missingDocs, OVERDUE_TEXT, type SiteRow, type StageKey } from "./stages.js";
+import {DeleteButton} from '../../ui/DeleteButton.js';
 
 export interface Reference {
   stages: { key: StageKey; label: string }[];
@@ -283,7 +284,7 @@ export function SiteDetail({ session, id, reference, onBack }: { session: Sessio
                         <td><strong>{current.vendorName}</strong>{(current.contactPerson || current.phone) && <><br /><small>{[current.contactPerson, current.phone].filter(Boolean).join(" · ")}</small></>}</td>
                         <td>{fmtDay(current.agreedDate)}</td>
                         <td>{current.notes || "—"}<br /><small>{current.assignedBy} · {fmtAt(current.assignedAt)}</small></td>
-                        {canEdit && <td><Button variant="neutral" loading={busy} onClick={() => void post(`/site-workflow/${id}/vendors/${current.id}/remove`, { reason: "" }, `${cat} vendor removed.`)}>Remove</Button></td>}
+                        {canEdit && <td><DeleteButton label="Remove" loading={busy} onClick={() => void post(`/site-workflow/${id}/vendors/${current.id}/remove`, { reason: "" }, `${cat} vendor removed.`)}/></td>}
                       </>
                     ) : canEdit ? (
                       <>

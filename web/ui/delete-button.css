@@ -1,0 +1,35 @@
+/* From Uiverse.io by Tsiangana - https://uiverse.io/Tsiangana/sweet-rattlesnake-28
+   MIT License, Copyright (c) Tsiangana (Tsiangana Zau) */
+/* Used through web/ui/DeleteButton.tsx, in the Power Zone delete red. The hidden copy of the label in the slot
+   reserves the opened width, so opening the button never moves its neighbours or the table row. */
+.pz-delete-slot{display:inline-grid;justify-items:start;align-items:start;vertical-align:baseline;min-width:44px;max-width:100%}
+.pz-delete-slot::before{content:attr(data-label);grid-area:1/1;visibility:hidden;height:44px;padding:0 18px 0 44px;overflow:hidden;font-size:var(--pz-text-md);font-weight:600;line-height:44px;white-space:nowrap}
+:root .pz-delete.pz-delete.pz-delete{
+ grid-area:1/1;position:relative;display:flex;align-items:center;justify-content:flex-start;gap:0;width:44px;min-width:44px;max-width:100%;height:44px;min-height:44px;margin:0;padding:0;overflow:hidden;
+ border:0;border-radius:40px;color:#fff;cursor:pointer;font-size:var(--pz-text-md);font-weight:600;line-height:1.2;text-align:left;
+ background:linear-gradient(250deg,color-mix(in srgb,var(--pz-danger) 88%,#fff) 15%,var(--pz-danger) 65%);box-shadow:2px 2px 10px rgb(0 0 0/20%);transition:width .3s,box-shadow .3s;
+ &:focus-visible{outline:3px solid var(--pz-focus);outline-offset:3px}
+ &:active:not(:disabled){transform:translate(2px,2px)}
+ &:disabled{background:var(--pz-disabled-bg);color:var(--pz-disabled-text);box-shadow:none;cursor:not-allowed}
+}
+.pz-delete__sign{flex:0 0 44px;display:flex;align-items:center;justify-content:center}
+.pz-delete__text{flex:none;padding-right:18px;white-space:nowrap;opacity:0;transform:translateX(12px);transition:opacity .3s,transform .3s}
+:root .pz-delete.pz-delete.pz-delete:focus-visible{width:100%}
+.pz-delete:focus-visible .pz-delete__text{opacity:1;transform:none}
+@media(hover:hover){
+ :root .pz-delete.pz-delete.pz-delete:hover{width:100%}
+ .pz-delete:hover .pz-delete__text{opacity:1;transform:none}
+}
+/* Same gap as every other button in a table cell (td button in styles.css), so Delete stays level with Edit. */
+td .pz-delete-slot{margin:4px}
+/* Label always shown: final confirmations, and every touch screen, where there is no hover. */
+.pz-delete-slot--labelled .pz-delete__text{opacity:1;transform:none}
+:root .pz-delete-slot--labelled .pz-delete.pz-delete.pz-delete{width:100%}
+@media(hover:none),(pointer:coarse){
+ .pz-delete-slot::before{padding:0 12px 0 36px}
+ .pz-delete__sign{flex-basis:36px}
+ .pz-delete__text{flex:0 1 auto;min-width:0;padding-right:12px;white-space:normal;opacity:1;transform:none}
+ :root .pz-delete.pz-delete.pz-delete{width:100%;height:auto}
+}
+@media(max-width:700px){.pz-action-row>.pz-delete-slot{flex:1 1 140px}}
+@media(prefers-reduced-motion:reduce){:root .pz-delete.pz-delete.pz-delete,.pz-delete__text{transition:none}}

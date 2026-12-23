@@ -11,6 +11,7 @@ import {Button} from '../ui/Button.js';
 import {LibraryDocumentPreview,type PreviewDocument} from '../components/LibraryDocumentPreview.js';
 import {ProjectWorkspace,familyLabel} from './ProjectWorkspace.js';
 import {Field} from '../ui/Field.js';
+import {SearchInput} from '../ui/SearchInput.js';
 type RecordLink=PreviewDocument & {task:any;project_key?:string;site_code?:string;proposal_id?:string;created_at?:string;version?:number;version_status?:string;status_explanation?:string};
 /** Read-only navigation index. Existing endpoints remain the authority for ownership. */
 export function CoordinatorLibrary({mode,onOpen,active,initialProjectKey,initialDocumentId,session}:{session:Session;initialDocumentId?:string;initialProjectKey?:string;mode:'projects'|'documents';active:boolean;onOpen:(task:any)=>void}) {
@@ -42,7 +43,7 @@ export function CoordinatorLibrary({mode,onOpen,active,initialProjectKey,initial
  return <section className="pz-panel pz-stack coordinator-library" aria-busy={loading}>
  <header><h2>{mode==='projects'?'Customer & site work':'Document library'}</h2><p>{mode==='projects'?'Search a customer or site to open its project.':'Search saved documents by reference, customer or site.'}</p></header>
  <div className="library-search-bar">
- <Field id="library-search" label="Search projects and documents"><input id="library-search" type="search" placeholder="Customer, site, code or document reference" value={query} onChange={e=>setQuery(e.target.value)}/></Field>
+ <Field id="library-search" label="Search projects and documents"><SearchInput id="library-search" type="search" placeholder="Customer, site, code or document reference" value={query} onChange={e=>setQuery(e.target.value)}/></Field>
  <Button variant="neutral" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(value=>!value)}>Filters</Button>
  <Button variant="neutral" disabled={!query&&!customer&&!site&&!type} onClick={()=>{setQuery('');setCustomer('');setSite('');setType('')}}>Clear filters</Button>
  </div>

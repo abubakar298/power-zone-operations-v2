@@ -4,6 +4,7 @@ import {Fragment,useEffect,useState,type FormEvent} from 'react';
 import {api,type Session} from '../api.js';
 import {Button} from '../ui/Button.js';
 import {Field} from '../ui/Field.js';
+import {SearchInput} from '../ui/SearchInput.js';
 
 export function UpsDataRequired({customer,onSaved}:{customer:'UBL'|'MBL',onSaved:()=>Promise<void>}){
  const [data,setData]=useState<any>(),[search,setSearch]=useState(''),[editing,setEditing]=useState<any>(),[values,setValues]=useState<any>(),[notes,setNotes]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
@@ -23,7 +24,7 @@ export function UpsDataRequired({customer,onSaved}:{customer:'UBL'|'MBL',onSaved
  const rows=recentFirst<any>(data?.rows??[]).filter((r:any)=>[r.siteName,r.orderNumber,r.status,...r.missing].join(' ').toLowerCase().includes(search.toLowerCase())).map((r:any,i:number)=>({...r,sr:i+1}));
  return <section className="pz-panel pz-stack" aria-label="UPS Data Required">
   <div className="pz-action-row"><h3>Data Required · {data?.required??'—'} Sites</h3></div>
-  <label className="pz-field">Search sites<input type="search" placeholder="Site name, order number or missing detail" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+  <label className="pz-field">Search sites<SearchInput type="search" placeholder="Site name, order number or missing detail" value={search} onChange={e=>setSearch(e.target.value)}/></label>
   {notice&&<p role="status">{notice}</p>}
   {!editing&&error&&<p className="form-error" role="alert">{error}</p>}
   <div className="pz-table-scroll"><table className="master-table"><thead><tr><th>Sr. No.</th><th>Site name</th><th>Order number</th><th>What's missing</th><th>Status</th><th>Next action</th></tr></thead><PagedTableBody label="sites and documents">{rows.map((row:any)=><Fragment key={row.id}>
