@@ -9,6 +9,7 @@ import { Button } from "../ui/Button.js";
 import { Field } from "../ui/Field.js";
 import { StatusBadge } from "../ui/StatusBadge.js";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges.js";
+import {SearchInput} from '../ui/SearchInput.js';
 const stages = [
   "Survey Requests & Tracking",
   "Recommendations—Pending Submission",
@@ -389,7 +390,7 @@ export function UblWorkflow({
             id="ubl-workflow-search"
             label="Search site, branch, job ID or configuration"
           >
-            <input
+            <SearchInput type="text"
               id="ubl-workflow-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

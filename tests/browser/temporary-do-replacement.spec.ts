@@ -27,6 +27,8 @@ test('Inventory links a temporary DO to its delivered site and saves the proper 
   if(path==='/site-plans'&&method==='POST'){saves.push(route.request().postDataJSON());return route.fulfill({json:{id:planId,version:saves.length+1}});}
   if(path==='/site-plans/'+planId+'/issue'){issues.push(route.request().postDataJSON());return route.fulfill({json:{id:'d1',number:'SIM-DO-1'}});}
   if(path==='/site-plans/'+planId+'/issued')return route.fulfill({json:{dispatches:issues.length?[{id:'d1',number:'SIM-DO-1',createdAt:'2026-12-02T05:00:00Z',partialDelivery:false,additional:false,variable:false,lines:[{key:vpd.key,itemId:vpd.itemId,unit:'piece',quantity:'4'}]}]:[]}});
+  // The saved DO opens in the document preview, which needs the whole printed document.
+  if(path==='/issued/d1/document.pdf')return route.fulfill({json:{kind:'fixed-do',status:'prepared',title:'Delivery Order',reference:'SIM-DO-1',warehouse:'Lahore warehouse',sites:[{name:candidate.siteName,ipo:candidate.ipo,customer:candidate.customer}],rows:[{itemId:vpd.itemId,description:vpd.description,unit:'piece',issued:'4',used:null,returned:null}],note:'',issuedLabel:'Issued Qty',signatures:[],stockPosting:false,date:'2026-12-02',transport}});
   if(path==='/stock')return route.fulfill({json:{authority:{state:'active',source_sha256:'a'.repeat(64),version:1},positions:[{itemId:vpd.itemId,unit:'piece',currentClosing:'10',ledgerRevision:0}]}});
   if(path==='/transport-choices')return route.fulfill({json:{choices:[]}});
   return route.fulfill({json:{versions:[],files:[],dispatches:[],receipts:[],lines:[]}});

@@ -18,7 +18,7 @@ type Db=Pool|PoolClient;
  * Fulfilment and warehouse IN commit together; historical receipts are not replayed. */
 export class PurchaseReceivingRepository{
  constructor(private pool:Pool){}
- private async candidates(c:Db,itemKey:string){return (await c.query(`SELECT item_id,payload->>'stockDescription' description,payload->'stockUnits' units FROM inventory_catalogue_final_current WHERE payload->>'finalStockId'='true' AND (item_id=$1 OR rate_key=$1 OR item_id IN(SELECT item_id FROM inventory_item_aliases_current WHERE alias=$1)) ORDER BY item_id`,[itemKey])).rows;}
+ private async candidates(c:Db,itemKey:string){return (await c.query(`SELECT item_id,payload->>'stockDescription' description,payload->'stockUnits' units FROM inventory_catalogue_in_use WHERE payload->>'finalStockId'='true' AND (item_id=$1 OR rate_key=$1 OR item_id IN(SELECT item_id FROM inventory_item_aliases_current WHERE alias=$1)) ORDER BY item_id`,[itemKey])).rows;}
  private async checkReceivingWarehouse(c:Db,requestId:string,destination:string,warehouse:string){
   if(destination!==warehouse&&(await c.query("SELECT 1 FROM purchase_request_events WHERE request_id=$1 AND kind='inventory_forwarded'",[requestId])).rowCount)
    throw new HttpError(422,`This purchase was forwarded to ${destination}.`);

@@ -38,7 +38,7 @@ export function InventoryRoleGate({session,onLogout}:{session:Session;onLogout:(
   if(path.startsWith('/inventory/temporary-documents'))return <TemporaryDocuments key={path} session={session} initialCreate={new URLSearchParams(path.split('?')[1]).has('new')}/>;
   if(path.startsWith('/inventory/materials/')||path.split('?')[0]==='/inventory/materials'&&new URLSearchParams(location.search).has('site'))return <SiteMaterials key={path} {...props}/>;
   if(path.startsWith('/inventory/parent-dos/review'))return <ApprovedParentReconciliation key={path} session={session}/>;
-  if(path.startsWith('/inventory/parent-dos')||path.split('?')[0]==='/inventory/materials')return <ParentDos key={path} {...props}/>;
+  if(path.startsWith('/inventory/parent-dos')||path.startsWith('/inventory/batches')||path.split('?')[0]==='/inventory/materials')return <ParentDos key={path} {...props}/>;
   if(path.startsWith('/inventory/reconciliations'))return <ClosingReconciliations/>;
   if(path.startsWith('/inventory/transfers'))return <WarehouseTransfers key={path} {...props}/>;
   if(path.startsWith('/inventory/replacements'))return <MaterialReplacements key={path} {...props}/>;

@@ -16,9 +16,10 @@ test('Atif’s buying price for a new item waits for Management approval, then s
  await dialog.getByRole('button',{name:'Add item',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'sent to Management for approval'})).toBeVisible();
  const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:id,exact:true})});
- await expect(row).toContainText('No approved price');
+ await expect(row).toContainText('No approved price yet');
+ await expect(row).not.toContainText('1,500');
  await expect(row).toContainText('awaiting Management approval');
- await expect(row.getByRole('button',{name:/^(Add|Change) price/})).toHaveCount(0);
+ await expect(row.getByRole('button',{name:/^(Add|Change) buying price/})).toHaveCount(0);
 
  await login(page.request,'management-release@example.test');
  await page.goto('/dashboard');
@@ -36,7 +37,9 @@ test('Atif’s buying price for a new item waits for Management approval, then s
  await page.goto('about:blank');await page.goto('/dashboard#workspace=masters');
  await page.getByRole('tab',{name:/Item Descriptions/}).click();
  await page.getByLabel('Search PT Item ID or commercial description').fill(id);
- await expect(row).toContainText('1,500');
- await expect(row).toContainText('approved');
- await expect(row.getByRole('button',{name:`Change price: ${id}`})).toBeVisible();
+ // The Coordinator sees the selling price for quotations, not the buying price (user, 23 December 2026).
+ await expect(row).toContainText('1,950 per No.');
+ await expect(row).toContainText('With 18% GST: 2,301');
+ await expect(row).not.toContainText('1,500');
+ await expect(row.getByRole('button',{name:`Change buying price: ${id}`})).toBeVisible();
 });

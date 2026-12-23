@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {DocumentPreview} from '../../components/AccountsDocumentPreview.js';
 import '../../components/material-documents.css';
 import {Button} from '../../ui/Button.js';
+import {DeleteButton} from '../../ui/DeleteButton.js';
 import {FileUpload} from '../../ui/FileUpload.js';
 import {useUnsavedChanges} from '../../hooks/useUnsavedChanges.js';
 import type {Evidence} from './types.js';
@@ -17,12 +18,12 @@ export function useSave(session:Session){
  }
  return {busy,error,setError,save};
 }
-export function Editor({dirty,children,onCancel,onSubmit,busy,error,label='Save',reason,onReason}:{dirty:boolean;children:ReactNode;onCancel:()=>void;onSubmit:()=>void;busy:boolean;error:string;label?:string;reason?:string;onReason?:(value:string)=>void}){
+export function Editor({dirty,children,onCancel,onSubmit,busy,error,label='Save',deletes=false,reason,onReason}:{deletes?:boolean;dirty:boolean;children:ReactNode;onCancel:()=>void;onSubmit:()=>void;busy:boolean;error:string;label?:string;reason?:string;onReason?:(value:string)=>void}){
  useUnsavedChanges(dirty);
  return <form className="ob-editor pz-stack" onSubmit={e=>{e.preventDefault();onSubmit();}}>
   <fieldset disabled={busy}>{children}{onReason&&<label>Reason for this change<textarea required value={reason??''} onChange={e=>onReason(e.target.value)} maxLength={2000}/></label>}</fieldset>
   {error&&<p className="form-error" role="alert">{error}</p>}
-  <div className="ob-actions"><Button variant="primary" type="submit" loading={busy} loadingLabel="Saving…">{label}</Button><Button variant="neutral" disabled={busy} onClick={onCancel}>Cancel</Button></div>
+  <div className="ob-actions">{deletes?<DeleteButton labelled type="submit" label={label} loading={busy} loadingLabel="Saving…"/>:<Button variant="primary" type="submit" loading={busy} loadingLabel="Saving…">{label}</Button>}<Button variant="neutral" disabled={busy} onClick={onCancel}>Cancel</Button></div>
  </form>;
 }
 export function Section({title,children,action}:{title:string;children:ReactNode;action?:ReactNode}){return <section className="pz-panel pz-stack"><header className="ob-section-title"><h2>{title}</h2>{action}</header>{children}</section>;}

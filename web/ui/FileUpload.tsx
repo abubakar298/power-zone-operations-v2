@@ -1,5 +1,6 @@
 import {forwardRef,useId,useRef,useState,type InputHTMLAttributes,type ChangeEvent} from 'react';
 import {Button} from './Button.js';
+import {UploadButton} from './UploadButton.js';
 import {withKnownType} from './known-file-type.js';
 
 export type UploadAttachment={id:string;filename:string;url?:string};
@@ -32,7 +33,7 @@ export const FileUpload=forwardRef<HTMLInputElement,Props>(function FileUpload({
   <input {...props} id={pickerId} type="file" multiple={multiple} disabled={disabled} className="pz-file-upload__input"
    ref={node=>{input.current=node;if(typeof forwardedRef==='function')forwardedRef(node);else if(forwardedRef)forwardedRef.current=node;}}
    onChange={event=>{const node=event.target,picked=Array.from(node.files??[]),files=picked.map(withKnownType);if(!files.length)return;if(files.some((file,i)=>file!==picked[i])){const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));node.files=transfer.files;}setChosen(files);onChange?.(event);}}/>
-  <Button variant="neutral" className="pz-file-upload__choose" disabled={disabled} aria-controls={pickerId} onClick={()=>input.current?.click()}>Choose {multiple?'files':'file'}</Button>
+  <UploadButton className="pz-file-upload__choose" disabled={disabled} aria-controls={pickerId} onClick={()=>input.current?.click()}>Choose {multiple?'files':'file'}</UploadButton>
   <div className="pz-file-upload__files" aria-live="polite">
    {attachments?.map(file=><span className="pz-file-upload__file" key={file.id} title={file.filename}>
     {file.url?<a className="pz-file-upload__name" href={file.url} target="_blank" rel="noreferrer">{file.filename}</a>:<span className="pz-file-upload__name">{file.filename}</span>}

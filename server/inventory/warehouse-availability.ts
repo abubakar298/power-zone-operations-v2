@@ -11,7 +11,7 @@ export async function warehouseAvailability(c:Pool|PoolClient,requested:{itemKey
  if(!authorities.length)return null;
  const byWarehouse=new Map(authorities.map(r=>[r.warehouse,r]));
  const positions=(await Promise.all([...new Set(authorities.map(r=>r.source_sha256 as string))].map(source=>warehousePositions(c,source)))).flat();
- const catalogue=(await c.query("SELECT item_id,rate_key FROM inventory_catalogue_final_current WHERE payload->>'finalStockId'='true' ORDER BY item_id")).rows;
+ const catalogue=(await c.query("SELECT item_id,rate_key FROM inventory_catalogue_in_use WHERE payload->>'finalStockId'='true' ORDER BY item_id")).rows;
  const finalIds=new Set(catalogue.map(r=>r.item_id as string)),aliases=(await c.query('SELECT alias,item_id FROM inventory_item_aliases_current')).rows;
  const sourceIds=new Set(positions.map(r=>r.baseline.itemId as string));
  const inputs=new Map(requested.map(r=>[r.itemKey,r.unit]));

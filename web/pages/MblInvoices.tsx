@@ -15,6 +15,8 @@ import {downloadDepartmentFile} from '../download-file.js';
 import {displayDate,mblHighlightDays,mblStatuses,type MblStatus} from '../../shared/mbl-invoices.js';
 import '../ui/accounts.css';
 import './mbl-invoices.css';
+import {DeleteButton} from '../ui/DeleteButton.js';
+import {SearchInput} from '../ui/SearchInput.js';
 
 /** MBL (Meezan Bank) invoice tracking, in Accounts. Brief: Muaz, November 2026.
  * Emails are notify-only; every email waits in the Outbox in Review mode. */
@@ -83,7 +85,7 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
   </dl>
   {data.totals.billingUnreadable&&<p className="mbl-mode mbl-mode--live" role="status"><strong>Accounts → Billing could not be read</strong><span>Payments recorded in Billing are not shown just now. Refresh in a minute.</span></p>}
   <div className="mbl-filters">
-   <Field id="mbl-search" label="Search invoice, PO, branch or description"><input id="mbl-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
+   <Field id="mbl-search" label="Search invoice, PO, branch or description"><SearchInput id="mbl-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
    <div className="mbl-status-filter" role="group" aria-label="Filter by status">
     <Button variant="neutral" aria-pressed={!status} onClick={()=>setStatus('')}>All · {data.items.length}</Button>
     {mblStatuses.map(s=><Button key={s} variant="neutral" aria-pressed={status===s} onClick={()=>setStatus(status===s?'':s)}>{s} · {counts[s]}</Button>)}
@@ -235,9 +237,9 @@ function PaymentsSection({item,post,onSaved}:{item:any;post:<T>(p:string,b:unkno
   {item.billing?.detail&&<p className="pz-caption">{item.billing.detail}</p>}
   {item.billing?.notInBilling&&<p className="mbl-mode mbl-mode--live" role="status"><strong>Not in Billing</strong><span>{item.billing.notInBilling}</span></p>}
   {item.payments.length>0&&<div className="pz-table-scroll"><table className="mbl-table"><thead><tr><th>SR#</th><th>Date received</th><th className="accounts-money">Received · PKR</th><th className="accounts-money">Tax withheld · PKR</th><th>Reference</th><th>Action</th></tr></thead><tbody>
-   {item.payments.map((p:any,k:number)=><tr key={p.id} className={p.removed?'mbl-removed':''}><td>{k+1}</td><td><span className="mbl-primary">{p.received_on?displayDate(p.received_on):'Date not recorded'}</span><small>{p.entered_by_name}{p.source==='here'&&fromBilling?' · entered here':''}{p.removed?` · Removed by ${p.removed_by_name}: ${p.removal_reason}`:''}</small></td><td className="accounts-money"><FinancialValue value={p.amount}/>{p.uncounted&&<small>Not counted: Billing counts payments</small>}</td><td className="accounts-money"><FinancialValue value={p.tax_withheld}/></td><td><span className="mbl-primary">{p.reference||'—'}</span>{p.note&&<small>{p.note}</small>}</td><td>{p.source==='billing'?<small>In Accounts → Billing</small>:!p.removed&&<Button variant="neutral" onClick={()=>setRemoving(p)}>Remove</Button>}</td></tr>)}
+   {item.payments.map((p:any,k:number)=><tr key={p.id} className={p.removed?'mbl-removed':''}><td>{k+1}</td><td><span className="mbl-primary">{p.received_on?displayDate(p.received_on):'Date not recorded'}</span><small>{p.entered_by_name}{p.source==='here'&&fromBilling?' · entered here':''}{p.removed?` · Removed by ${p.removed_by_name}: ${p.removal_reason}`:''}</small></td><td className="accounts-money"><FinancialValue value={p.amount}/>{p.uncounted&&<small>Not counted: Billing counts payments</small>}</td><td className="accounts-money"><FinancialValue value={p.tax_withheld}/></td><td><span className="mbl-primary">{p.reference||'—'}</span>{p.note&&<small>{p.note}</small>}</td><td>{p.source==='billing'?<small>In Accounts → Billing</small>:!p.removed&&<DeleteButton label="Remove" onClick={()=>setRemoving(p)}/>}</td></tr>)}
   </tbody></table></div>}
-  {removing&&<div className="mbl-confirm" role="group" aria-label="Remove payment"><Field id="mbl-remove-reason" label={`Reason for removing the payment of PKR ${removing.amount} (required)`}><input id="mbl-remove-reason" value={reason} onChange={e=>setReason(e.target.value)}/></Field><div className="pz-action-row"><Button variant="neutral" onClick={()=>{setRemoving(undefined);setReason('');}}>Keep payment</Button><Button variant="danger" disabled={reason.trim().length<3} loading={busy} loadingLabel="Removing" onClick={()=>void remove()}>Remove payment</Button></div></div>}
+  {removing&&<div className="mbl-confirm" role="group" aria-label="Remove payment"><Field id="mbl-remove-reason" label={`Reason for removing the payment of PKR ${removing.amount} (required)`}><input id="mbl-remove-reason" value={reason} onChange={e=>setReason(e.target.value)}/></Field><div className="pz-action-row"><Button variant="neutral" onClick={()=>{setRemoving(undefined);setReason('');}}>Keep payment</Button><DeleteButton labelled label="Remove payment" disabled={reason.trim().length<3} loading={busy} loadingLabel="Removing" onClick={()=>void remove()}/></div></div>}
   {item.billing?.state==='unavailable'?null:item.invoice_pending?<p className="pz-caption">Payments can be added once the invoice is raised.</p>:<>
    <div className="pz-form-grid mbl-payment-grid">
     <Field id="mbl-pay-date" label={fromBilling?'Date (required)':'Date received (required)'}><input id="mbl-pay-date" type="date" max={todayPkt()} value={f.receivedOn} onChange={e=>setF({...f,receivedOn:e.target.value})}/></Field>

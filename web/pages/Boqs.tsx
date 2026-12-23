@@ -31,6 +31,7 @@ import { BoqCosting } from "./BoqCosting.js";
 import { NewCustomer } from "../components/NewCustomer.js";
 import { AdditionalItemIdField, AdditionalItemIdList, catalogueFill, type CatalogueEntry } from "../components/AdditionalItemIdField.js";
 import { canWriteMaster } from "../../server/masters/permissions.js";
+import {DeleteButton} from '../ui/DeleteButton.js';
 const brandFields = {
   solar: "Solar Panel",
   inverter: "Inverter",
@@ -1619,8 +1620,7 @@ export function Boqs({
                     <div key={index} className="cni-extra-item">
                       <div className="cni-extra-head">
                         <strong>Additional item {index + 1}</strong>
-                        <button className="pz-button pz-button--danger"
-                          type="button"
+                        <DeleteButton label="Remove item"
                           aria-label={`Remove item ${index + 1}`}
                           onClick={() => {
                             // The new first item has no additional item above it to share a price with.
@@ -1629,9 +1629,7 @@ export function Boqs({
                             );
                             setPreview(undefined);
                           }}
-                        >
-                          Remove item
-                        </button>
+                        />
                       </div>
                       <div className="survey-grid">
                         <AdditionalItemIdField

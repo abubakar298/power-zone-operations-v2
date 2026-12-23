@@ -32,7 +32,7 @@ export async function requireDatabaseAdditionalItem(c: Pool | PoolClient, boq: a
   for (const { id, name, line } of added) {
     if (!id)
       throw new HttpError(422, `${name} has no Item ID. Add the item to the Items database and get its rate approved by Management. ${revise}`);
-    const stock = (await c.query("SELECT item_id,rate_key FROM inventory_catalogue_final_current WHERE item_id=$1", [id])).rows[0];
+    const stock = (await c.query("SELECT item_id,rate_key FROM inventory_catalogue_in_use WHERE item_id=$1", [id])).rows[0];
     if (!stock)
       throw new HttpError(422, `Item ID ${id} (${name}) is not in the Items database. Add it to the Items database and get its rate approved by Management. ${revise}`);
     const rate = stock.rate_key

@@ -1,5 +1,6 @@
 import {sitesAwaitingQcUsage} from '../inventory/qc-usage-pending.js';
 import {isBoqViewer,siteBoqDetails} from './site-boq.js';
+import {siteContact} from './site-contact.js';
 import {readLocalPurchases,saveLocalPurchases,requireLocalPurchaseSite} from './local-purchases.js';
 import {siteDispatchChoices,siteHasOwnDeliveryDocument} from '../inventory/dispatch-document-status.js';
 import {canRecordSiteDelivery,noSiteDoEditMessage,noSiteDoMessage} from '../../shared/operations-delivery-ready.js';
@@ -41,6 +42,8 @@ export class OperationsBoardRepository{
  constructor(private pool:Pool){}
  /** Read-only automatic email status for a site the user can open. */
  async emailStatus(actor:string,siteId:string){await this.site(actor,siteId);return {status:await siteEmailStatus(this.pool,siteId)};}
+ /** POC name and number saved by Coordination, for a site the user can open. Read only. */
+ async siteContact(actor:string,siteId:string){return siteContact(this.pool,siteId,await this.site(actor,siteId));}
  async localPurchases(actor:string,siteId:string){await requireLocalPurchaseSite(actor,siteId,this.pool);return readLocalPurchases(this.pool,siteId);}
  async saveLocalPurchases(actor:string,siteId:string,raw:unknown){return saveLocalPurchases(this.pool,actor,siteId,raw);}
  private async access(actor:string,c:Pool|PoolClient=this.pool):Promise<Access>{

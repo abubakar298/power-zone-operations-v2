@@ -20,7 +20,7 @@ export async function procurementWarehouseStock(db: Db, includeReservations = tr
         coalesce(direct.key,linked.key) item_key,
         CASE WHEN direct.key IS NULL THEN linked.display_name ELSE direct.display_name END name,
         CASE WHEN direct.key IS NULL THEN linked.unit ELSE direct.unit END unit
-      FROM inventory_catalogue_final_current c
+      FROM inventory_catalogue_in_use c
       JOIN inventory_final_stock_ids f ON f.item_id=c.item_id
       LEFT JOIN purchase_items direct ON direct.key=c.item_id
       LEFT JOIN purchase_items linked ON direct.key IS NULL AND linked.key=c.rate_key
@@ -28,6 +28,7 @@ export async function procurementWarehouseStock(db: Db, includeReservations = tr
   const minimumRows = await db.query<{ warehouse: string; item_id: string; unit: string; minimum: string }>(`
       SELECT DISTINCT ON (warehouse,item_id,unit) warehouse,item_id,unit,minimum::text
       FROM inventory_minimum_stock_versions ORDER BY warehouse,item_id,unit,version DESC`);
+  const deleted = new Set((await db.query<{ item_id: string }>("SELECT item_id FROM inventory_item_removals")).rows.map(row => row.item_id));
   const authority = new Map(authorityRows.rows.map(row => [row.warehouse, row.source_sha256]));
   const catalogue = new Map(catalogueRows.rows.map(row => [row.item_id, row]));
   const countsByPurchaseItem = new Map<string, number>();
@@ -42,7 +43,7 @@ export async function procurementWarehouseStock(db: Db, includeReservations = tr
   }
   const rows = positions.flatMap(position => {
     const { warehouse, itemId, unit, description } = position.baseline;
-    if (!sources.has(warehouse) || sources.get(warehouse) !== position.sourceSha256) return [];
+    if (deleted.has(itemId) || !sources.has(warehouse) || sources.get(warehouse) !== position.sourceSha256) return [];
     const item = catalogue.get(itemId);
     const buyerItem = boughtByBuyer(item?.item_key ?? itemId, item?.name ?? description);
     const linkedPurchaseItem = item?.item_key && countsByPurchaseItem.get(item.item_key) === 1 && item.unit && sameUnit(unit, item.unit)

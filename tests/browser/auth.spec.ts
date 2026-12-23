@@ -182,6 +182,8 @@ test('Coordinator can embed a revision discount, save it, export all six formats
  await openSavedQuote(page,quote.number);if(await page.getByRole('button',{name:'Create new quotation version',exact:true}).isVisible())await page.getByRole('button',{name:'Create new quotation version',exact:true}).click();
  await page.getByLabel('Revision reason',{exact:true}).fill('Customer requests the approved discount in item prices');await page.getByLabel('Requires costing change').selectOption('no');
  await page.getByRole('button',{name:'Start revision',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Confirm and send',exact:true}).click();
+ // Back closes the preview only once it is open; pressed earlier, it leaves the quotation.
+ await expect(page.getByRole('heading',{name:'Quotation Preview',exact:true})).toBeVisible();
  await topBack(page);
  await expect(page.getByLabel('Discount (%)',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Add discount to selling price')).toBeVisible();

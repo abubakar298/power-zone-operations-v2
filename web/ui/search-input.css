@@ -1,0 +1,20 @@
+/* From Uiverse.io by chethan025 - https://uiverse.io/chethan025/tasty-gecko-98
+   MIT License, Copyright (c) chethan025 (Chethan) */
+/* Used through web/ui/SearchInput.tsx, and .pz-search-box for the top-bar search. The box grows on hover and again
+   on focus, but only inside its own column, so filters beside it never move. */
+:root input.pz-search.pz-search.pz-search,:root .pz-search-box.pz-search-box.pz-search-box{
+ border:1px solid var(--pz-border);border-radius:50px;color:var(--pz-text);
+ background:linear-gradient(142.99deg,var(--pz-button-tint) 15.53%,var(--pz-surface) 88.19%);box-shadow:0 8px 18px -6px color-mix(in srgb,var(--pz-primary) 28%,transparent);
+ transition:width .5s,border-color .3s;
+}
+:root input.pz-search.pz-search.pz-search{display:block;box-sizing:border-box;height:44px;min-height:44px;padding:8px 18px;font:inherit;font-size:var(--pz-text-sm);font-weight:400;text-align:center}
+:root input.pz-search.pz-search.pz-search::placeholder{color:var(--pz-muted);opacity:1}
+:root input.pz-search.pz-search.pz-search:focus{border-color:var(--pz-focus);outline:3px solid color-mix(in srgb,var(--pz-focus) 35%,transparent);outline-offset:1px}
+:root .pz-search-box.pz-search-box.pz-search-box:focus-within{border-color:var(--pz-focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--pz-focus) 35%,transparent)}
+:root input.pz-search.pz-search.pz-search,:root .pz-search-box.pz-search-box.pz-search-box{width:100%}
+@media(hover:hover) and (pointer:fine) and (min-width:701px){
+ :root input.pz-search.pz-search.pz-search,:root .pz-search-box.pz-search-box.pz-search-box{width:86%}
+ :root input.pz-search.pz-search.pz-search:hover,:root .pz-search-box.pz-search-box.pz-search-box:hover{width:93%}
+ :root input.pz-search.pz-search.pz-search:focus,:root .pz-search-box.pz-search-box.pz-search-box:focus-within{width:100%}
+}
+@media(prefers-reduced-motion:reduce){:root input.pz-search.pz-search.pz-search,:root .pz-search-box.pz-search-box.pz-search-box{transition:none}}

@@ -10,6 +10,7 @@ import { fmtAt, fmtDay, qty } from "./types.js";
 import {PurchaseReceiving} from '../../components/PurchaseReceiving.js';
 import {WarehouseStock} from '../../components/WarehouseStock.js';
 import { MiscSites } from "./MiscSites.js";
+import {SearchInput} from '../../ui/SearchInput.js';
 
 interface StoreItem { itemKey: string; name: string; unit: string; inRateMaster: boolean; misc?: boolean; inStock: string; counted: boolean; lastCountAt: string | null; stockUnit: string | null }
 interface ToReceive {
@@ -138,7 +139,7 @@ export function InventoryStoreStock({ session }: { session: Session }) {
         {data?.warehouseReceivingRequired?<WarehouseStock warehouses={data.warehouses??[]} revision={warehouseRevision}/>:<section className="ops-card">
           <div className="ops-tc-h"><h3>Stock count</h3><span className="pr-muted">enter what is physically in the store; receipts after your count are added automatically</span></div>
           <div className="ops-tools">
-            <input className="sto-filter" aria-label="Filter items" placeholder="Filter items: cable, MCB, breaker…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <SearchInput type="text" className="sto-filter" aria-label="Filter items" placeholder="Filter items: cable, MCB, breaker…" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <span className="count">{rows.length} item{rows.length === 1 ? "" : "s"}</span>
           </div>
           <div className="pz-table-scroll">
@@ -168,7 +169,7 @@ export function InventoryStoreStock({ session }: { session: Session }) {
           <ListPagination pagination={stockPagination} onPageChange={setStockPage} label="stock items"/>
           <div className="pr-additem">
             <label className="pr-muted" htmlFor="sto-search">Count an item that is not listed</label>
-            <input id="sto-search" className="sto-filter" placeholder="Search the rate master: type at least two letters" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <SearchInput type="text" id="sto-search" className="sto-filter" placeholder="Search the rate master: type at least two letters" value={search} onChange={(e) => setSearch(e.target.value)} />
             {hits.length > 0 && (
               <PagedResults className="pr-hits" label="matching items">
                 {hits.map((h) => (

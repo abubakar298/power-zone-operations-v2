@@ -30,6 +30,7 @@ export function operationsBoardHttp(repo:OperationsBoardRepository,requireSessio
  r.get('/sites/:id/intimations',async(req,res)=>res.json(await repo.intimations(req.authSession!.user.id,siteId(req.params.id))));
  r.post('/sites/:id/intimations',json({limit:'16kb'}),async(req,res)=>res.status(201).json(await repo.recordIntimation(req.authSession!.user.id,siteId(req.params.id),parse(intimationSchema,req.body))));
  r.post('/sites/:id/intimations/:intimationId/clear',json({limit:'16kb'}),async(req,res)=>res.json(await repo.clearIntimation(req.authSession!.user.id,siteId(req.params.id),parse(z.uuid(),req.params.intimationId),parse(clearIntimationSchema,req.body))));
+ r.get('/sites/:id/contact',async(req,res)=>res.json(await repo.siteContact(req.authSession!.user.id,siteId(req.params.id))));
  r.get('/sites/:id/email-status',async(req,res)=>res.json(await repo.emailStatus(req.authSession!.user.id,siteId(req.params.id))));
  r.get('/sites/:id',async(req,res)=>res.json(await repo.site(req.authSession!.user.id,siteId(req.params.id))));
  r.post('/sites/:id/files',async(req,_res,next)=>{await repo.site(req.authSession!.user.id,siteId(req.params.id));next();},json({limit:'36mb'}),async(req,res)=>res.status(201).json(await repo.upload(req.authSession!.user.id,siteId(req.params.id),parse(fileSchema,req.body))));

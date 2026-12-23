@@ -23,6 +23,7 @@ import { StatusBadge } from "../ui/StatusBadge.js";
 import { confirmTransition, confirmRevision } from "../confirm.js";
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
+import {SearchInput} from '../ui/SearchInput.js';
 export type CoordinatorTarget =
   "boqs" | "pricing" | "quotes" | "orders" | "operations";
 const stages = [
@@ -578,7 +579,7 @@ export function LegacyCoordinator({
         </div>
         <div className="workspace-filters">
           <Field id="workspace-search" label="Search work">
-            <input
+            <SearchInput
               id="workspace-search"
               type="search"
               placeholder="Customer, site, document or stage"

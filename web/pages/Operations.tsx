@@ -12,6 +12,7 @@ import { quotationTypeLabel } from "../../server/orders/sale-type.js";
 import { useEffect, useState, useRef } from "react";
 import {usePageChoice} from '../navigation/page-steps.js';
 import { api, type Session } from "../api.js";
+import {UploadButton} from "../ui/UploadButton.js";
 type DeliveryDetails = {
   deliveryAddress: string;
   siteContact: string;
@@ -287,7 +288,7 @@ export function Operations({
     <section className="detail-panel operations-panel">
       <Button variant="secondary" onClick={()=>setCheckpoints(!checkpoints)} aria-expanded={checkpoints}>Installation checkpoints</Button>
       {checkpoints&&<ProjectCheckpoints session={session}/>}
-      {["Admin","Management","Operations"].includes(session.user.role)&&<><Button variant="secondary" onClick={()=>setIrrUpload(!irrUpload)}>Upload installation report to Inventory</Button>{irrUpload&&<InventoryWorkspace session={session} receiveOnly/>}</>}
+      {["Admin","Management","Operations"].includes(session.user.role)&&<><UploadButton onClick={()=>setIrrUpload(!irrUpload)}>Upload installation report to Inventory</UploadButton>{irrUpload&&<InventoryWorkspace session={session} receiveOnly/>}</>}
       {(portal || workspace === "received") && (
         <section aria-label="Operations buckets">
           <h2>Operations delivery portal</h2>

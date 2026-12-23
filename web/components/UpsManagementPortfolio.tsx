@@ -11,6 +11,7 @@ import {Button} from '../ui/Button.js';
 import {Icon} from './Icon.js';
 import {DocumentPreview} from './DocumentPreview.js';
 import {dashboardCheckDue,dashboardRefreshIntervalMs,dashboardReturnGapMs} from '../workspaces/dashboard-refresh.js';
+import {SearchInput} from '../ui/SearchInput.js';
 
 export function UpsManagementPortfolio({customer}:{customer:'MBL'|'UBL'}){
  const requestGeneration=useRef(0);
@@ -36,7 +37,7 @@ export function UpsManagementPortfolio({customer}:{customer:'MBL'|'UBL'}){
   </section>}
   </UpsActiveSites>}
   <UpsDataRequired key={customer} customer={customer} onSaved={load}/>
-  <div className="pz-ups-toolbar"><label className="pz-field">Search confirmed UPS orders<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="IPO, branch, code, configuration or order number"/></label></div>
+  <div className="pz-ups-toolbar"><label className="pz-field">Search confirmed UPS orders<SearchInput type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="IPO, branch, code, configuration or order number"/></label></div>
   {error&&<p className="form-error" role="alert">{error}</p>}
   {!data&&loading&&<Loader>Loading confirmed UPS orders…</Loader>}
   {data&&<><p className="pz-caption">{rows.length} of {data.rows.length} confirmed orders</p><div className="pz-table-scroll"><table className="pz-ups-orders"><thead><tr>{['Site / branch code','IPO / order','Configuration','Approval date','Payable incl. GST','Budgeted cost excl. GST','Budgeted profit excl. GST','Markup','Next actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><PagedTableBody label="sites and documents">

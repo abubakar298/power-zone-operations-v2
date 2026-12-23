@@ -16,6 +16,8 @@ import {
   type InventoryLine,
 } from "../../server/inventory/reconciliation.js";
 import { confirmTransition,confirmRevision } from "../confirm.js";
+import {DeleteButton} from '../ui/DeleteButton.js';
+import {SearchInput} from '../ui/SearchInput.js';
 const empty: ReportEntry = {
   start: "",
   end: "",
@@ -722,16 +724,14 @@ export function InventoryWorkspace({
                       )
                     }
                   />
-                  <Button
+                  <DeleteButton label="Remove line"
                     onClick={() =>
                       update(
                         "extra",
                         entry.extra.filter((_, n) => n !== i),
                       )
                     }
-                  >
-                    Remove line
-                  </Button>
+                  />
                 </div>
               ))}
               <Button
@@ -872,7 +872,7 @@ export function InventoryWorkspace({
                 ))}
               </div>
               <div className="pz-action-row">
-                <input
+                <SearchInput type="text"
                   aria-label="Search Job ID or site"
                   placeholder="Job ID, site or document"
                   value={search}
@@ -982,7 +982,7 @@ export function InventoryWorkspace({
               {!accounts && (
                 <>
                   <label htmlFor="irr-job-search">Search Job ID or site</label>
-                  <input
+                  <SearchInput type="text"
                     id="irr-job-search"
                     placeholder="CHP-320 / Adda Jahan"
                     value={search}

@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button.js";
 import "./procurement.css";
 import type { MiscCatalogue, MiscCatItem } from "./MiscItemsBoq.js";
 import { fmtAt, fmtDay, qty } from "./types.js";
+import {SearchInput} from '../../ui/SearchInput.js';
 
 interface MiscSite {
   recordId: string; siteName: string; siteCode: string; customer: string | null; region: string | null;
@@ -87,7 +88,7 @@ export function MiscSites({ session, mode }: { session: Session; mode: "buyer" |
               <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label} <span className="n">{n}</span></button>
             ))}
           </div>
-          <input className="sto-filter" aria-label="Filter sites" placeholder="Filter: site, code, customer, item…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <SearchInput type="text" className="sto-filter" aria-label="Filter sites" placeholder="Filter: site, code, customer, item…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         {!data ? <Loader/> : sites.length === 0 ? <p className="ops-empty">{tab === "open" ? "No misc items waiting to be sent." : "No sites here."}</p> : (
           <PagedResults className="sto-receive" label="sites">

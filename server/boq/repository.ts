@@ -2,6 +2,7 @@ import {editableDraftCondition} from './draft-access.js';
 import {assertPreparationEditable,lockBoqPreparation,preparationState,workingPreparationState} from './preparation.js';
 import {sentSurveyAwaitingDesign} from '../../shared/sent-survey-requests.js';
 import {frameworkCosting} from './framework-costing.js';
+import {revisionToFollow} from './revision-base.js';
 import { allocateReference, familyReference, isShortReference, revisedReference } from "../documents/references.js";
 import { ownedCondition } from "../http/permissions.js";
 import { ReviewRepository } from "./reviews.js";
@@ -282,17 +283,7 @@ export class BoqRepository {
           d.base_revision_id,
         ])
       ).rows[0];
-      const latest = (
-        await c.query(
-          "SELECT * FROM boq_revisions WHERE boq_id=$1 ORDER BY revision DESC LIMIT 1",
-          [base.boq_id],
-        )
-      ).rows[0];
-      if (latest.id !== base.id)
-        throw new HttpError(
-          409,
-          "A newer BOQ revision exists. Start from the latest revision.",
-        );
+      const previous = await revisionToFollow(c, d.id, base);
       if (!d.revision_reason.trim())
         throw new HttpError(400, "Enter a revision reason.");
       if (
@@ -301,7 +292,7 @@ export class BoqRepository {
       )
         throw new HttpError(400, "Revision identity cannot change.");
       boq = base.boq_id;
-      revision = base.revision + 1;
+      revision = previous.revision + 1;
       // Short numbers: a BOQ revision keeps its family number (BOQ-1003-R1) instead of taking a new one.
       const familyNumber = await familyReference(c,'PBQ',base.boq_id);
       number = familyNumber && isShortReference(familyNumber)

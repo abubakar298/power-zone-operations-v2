@@ -125,7 +125,7 @@
 .procurement-stock-table { min-width: 790px; }
 .procurement-stock-table tbody tr:nth-child(even) td { background: var(--pz-canvas); }
 .procurement-stock-table tbody td:nth-child(2) strong { color: var(--pz-primary); }
-.procurement-stock-dialog { width: min(680px, calc(100% - 28px)); border: 1px solid var(--pz-border); border-radius: 12px; padding: 20px; color: var(--pz-text); }
+.procurement-stock-dialog { width: min(920px, calc(100% - 28px)); border: 1px solid var(--pz-border); border-radius: 12px; padding: 20px; color: var(--pz-text); }
 .procurement-stock-dialog::backdrop { background: rgb(36 37 43 / 40%); }
 @media (max-width: 760px) {
   .procurement-workspace { --procurement-header-height: 72px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--procurement-header-height) auto minmax(0, 1fr); }

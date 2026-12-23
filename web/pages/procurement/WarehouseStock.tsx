@@ -6,14 +6,18 @@ import { api, ApiError, type Session } from "../../api.js";
 import { decimalDisplay } from "../../numbers.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
+import { PocPhone } from "../../components/SiteContactDetails.js";
 import { ListPagination, paginateRows, useListPage } from "../../ui/ListPagination.js";
 import { fmtDay, type RequestDetail } from "./types.js";
+import {SearchInput} from '../../ui/SearchInput.js';
 
 interface Reservation {
   ipoId: string;
   ipoNumber: string;
   customer: string | null;
   site: string | null;
+  pocName: string;
+  pocPhone: string;
   warehouse: string | null;
   itemId: string | null;
   itemKey: string;
@@ -302,7 +306,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
       </div>
       <div className="pz-panel procurement-stock-toolbar">
         <Field id="procurement-stock-find" label="Find an item">
-          <input id="procurement-stock-find" type="search" placeholder="Item ID or description" value={query} onChange={event => setQuery(event.target.value)} />
+          <SearchInput id="procurement-stock-find" type="search" placeholder="Item ID or description" value={query} onChange={event => setQuery(event.target.value)} />
         </Field>
         <Field id="procurement-stock-warehouse" label="Warehouse">
           <select id="procurement-stock-warehouse" value={warehouse} onChange={event => setWarehouse(event.target.value)}>
@@ -408,10 +412,11 @@ function IncomingTable({ rows, showWarehouse = false }: { rows: Incoming[]; show
 function ReservationTable({ rows, showWarehouse = false }: { rows: Reservation[]; showWarehouse?: boolean }) {
   return <div className="pz-table-scroll">
     <table className="ops-table">
-      <thead><tr><th>SR#</th><th>IPO / site</th><th>Customer</th><th>Item ID</th>{showWarehouse && <th>Warehouse</th>}<th className="num">Reserved</th><th>Expected use date</th></tr></thead>
+      <thead><tr><th>SR#</th><th>IPO / site</th><th>Customer</th><th>POC Name</th><th>POC No.</th><th>Item ID</th>{showWarehouse && <th>Warehouse</th>}<th className="num">Reserved</th><th>Expected use date</th></tr></thead>
       <tbody>{rows.map((row, index) => <tr key={JSON.stringify([row.ipoId, row.itemKey, row.unit])}>
         <td>{index + 1}</td><td><strong>{row.ipoNumber}</strong>{row.site && <small>{row.site}</small>}</td>
-        <td>{row.customer || "Customer not recorded"}</td><td>{row.itemId || row.itemKey}{!row.itemId && <small>Inventory link needs review</small>}</td>
+        <td>{row.customer || "Customer not recorded"}</td><td>{row.pocName || "Not recorded"}</td><td><PocPhone value={row.pocPhone} /></td>
+        <td>{row.itemId || row.itemKey}{!row.itemId && <small>Inventory link needs review</small>}</td>
         {showWarehouse && <td>{row.warehouse}</td>}
         <td className="num">{displayed(row.quantity)} {row.unit}{row.sharedDispatchPending && <small>Shared dispatch needs review</small>}</td>
         <td>{row.expectedUseDate ? fmtDay(row.expectedUseDate) : "Not yet planned"}</td>

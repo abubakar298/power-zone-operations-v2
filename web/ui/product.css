@@ -560,3 +560,11 @@ body.pz-acting{padding-bottom:64px}
 
 /* A form opened in the Databases window uses the window's own frame. */
 .master-dialog>.pz-panel { border:0; padding:0; box-shadow:none; background:transparent; }
+
+/* POC number (Operations site page, Procurement reservations): tap to call. */
+.poc-phone{display:block;width:fit-content;color:var(--pz-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (pointer:coarse){
+ .poc-phone{display:flex;align-items:center;min-height:44px;min-width:44px}
+ .poc-phone:first-child{margin-top:-12px}
+ .poc-phone:last-child{margin-bottom:-12px}
+}

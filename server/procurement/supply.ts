@@ -12,6 +12,8 @@ export const boughtByBuyer = (key: string, name = key) => !NOT_BOUGHT_BY_BUYER.t
 export const isMiscItem = (key: string) => /^MSC-\d+$/.test(key);
 /** Every item Procurement and Store can use: the rate master plus the active misc items. */
 export const PROCUREMENT_ITEMS = "(SELECT key, display_name, unit FROM item_master UNION ALL SELECT key, name, unit FROM misc_items WHERE active)";
+/** For choosing an item for a new request: leaves out items deleted from the Databases page (migration 335). */
+export const NOT_DELETED = "NOT IN(SELECT key FROM inventory_removed_rate_keys)";
 
 export const num = (v: unknown) => (v == null ? 0 : Number(v));
 /** Plain decimal text without trailing zeros: 12.500000 → "12.5". */

@@ -4,6 +4,7 @@ import { api, type Session } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { PagedTableBody } from "../../ui/PagedTableBody.js";
+import { FileUpload } from "../../ui/FileUpload.js";
 
 export interface Supplier { id: string; name: string; email: string; phone: string }
 type SupplierInput = Omit<Supplier, "id">;
@@ -52,6 +53,7 @@ export function ProcurementSuppliers({ session }: { session: Session }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [csv, setCsv] = useState<File[]>([]);
   const load = useCallback(async () => {
     try { setRows((await api<{ suppliers: Supplier[] }>("/procurement/suppliers")).suppliers); }
     catch (error) { setError(error instanceof Error ? error.message : "Unable to load suppliers."); }
@@ -82,7 +84,7 @@ export function ProcurementSuppliers({ session }: { session: Session }) {
     const file = input.files?.[0];
     if (!file) return;
     if (file.size > 1_000_000) { setError("Choose a CSV smaller than 1 MB."); return; }
-    try { if (await save(readSupplierCsv((await file.text()).replace(/^\uFEFF/, "")))) input.value = ""; }
+    try { if (await save(readSupplierCsv((await file.text()).replace(/^\uFEFF/, "")))) { input.value = ""; setCsv([]); } }
     catch (error) { setError(error instanceof Error ? error.message : "Unable to read the CSV."); }
   }
 
@@ -103,7 +105,7 @@ export function ProcurementSuppliers({ session }: { session: Session }) {
     <h3>Import supplier CSV</h3>
     <form className="pz-stack" onSubmit={event => void upload(event)}>
       <Field id="suppliers-csv" label="Supplier CSV" hint="Use columns name, email and phone. Only name is required.">
-        <input id="suppliers-csv" name="suppliers-csv" type="file" accept=".csv,text/csv" required aria-describedby="suppliers-csv-hint" />
+        <FileUpload id="suppliers-csv" name="suppliers-csv" accept=".csv,text/csv" required aria-describedby="suppliers-csv-hint" selectedFiles={csv} onChange={event => setCsv(Array.from(event.target.files ?? []))} />
       </Field>
       <div><Button variant="secondary" type="submit" loading={pending}>Import suppliers</Button></div>
     </form>

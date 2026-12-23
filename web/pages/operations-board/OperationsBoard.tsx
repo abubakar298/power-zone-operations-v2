@@ -21,11 +21,12 @@ import {StatusBadge} from '../../ui/StatusBadge.js';
 import {Field} from '../../ui/Field.js';
 import {confirmLeaveWorkspace} from '../../hooks/useUnsavedChanges.js';
 import {intimationReasonLabel,intimationChannelLabel,blockedFor} from '../../../shared/operations-intimation.js';
-import {normalise,boardBucket,boardCounts,matchesSiteSearch,stageNames,teamName,accessTeamsName,day,sitePath,type Site,type Board} from './types.js';
+import {normalise,boardBucket,boardCounts,matchesSiteSearch,matchesSiteButtons,stageNames,teamName,accessTeamsName,day,sitePath,type Site,type Board} from './types.js';
 import {SiteDetail} from './SiteDetail.js';
 import {Targets,Alerts} from './Workspaces.js';
 import {Batches} from './Batches.js';
 import './operations-board.css';
+import {SearchInput} from '../../ui/SearchInput.js';
 const links=[['sites','site','Site updates'],['physical-documents','file','Physical Documents'],['vendors','users','Vendors'],['members','users','Team members'],['vehicles','route','Vehicles'],['alerts','bell','Alerts'],['targets','target','Stage targets'],['batches','route','Batch planning']] as const;
 const qcPendingStage='qc-usage-pending';
 const qcStageNames={
@@ -40,7 +41,7 @@ const stageHints:Record<string,string>={
 };
 function route(){const parts=location.pathname.split('/').filter(Boolean);let id:string|undefined;try{id=parts[1]==='sites'&&parts[2]?decodeURIComponent(parts[2]):undefined;}catch{}return {page:parts[1]??'sites',id};}
 export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=>void}){
- const [data,setData]=useState<Board>(),[error,setError]=useState(''),[loading,setLoading]=useState(true),[where,setWhere]=useState(route),[search,setSearch]=useState(''),[type,setType]=usePageChoice('boardType',null,''),[team,setTeam]=useState(''),[stage,setStage]=usePageChoice('boardStage',null,''),[mobile,setMobile]=useState(false),[notice,setNotice]=useState('');
+ const [data,setData]=useState<Board>(),[error,setError]=useState(''),[loading,setLoading]=useState(true),[where,setWhere]=useState(route),[search,setSearch]=useState(''),[type,setType]=usePageChoice('boardType',null,''),[bank,setBank]=usePageChoice('boardBank',['','UBL','MBL'],''),[team,setTeam]=useState(''),[stage,setStage]=usePageChoice('boardStage',null,''),[mobile,setMobile]=useState(false),[notice,setNotice]=useState('');
  const [canOpenProcurement,setCanOpenProcurement]=useState(false);
  useEffect(()=>{let active=true;setCanOpenProcurement(false);if(session.user.role==='Operations')void api<{buyer:boolean;operationsBoard?:boolean}>('/procurement/me').then(me=>{if(active)setCanOpenProcurement(me.buyer===true&&me.operationsBoard===true);}).catch(()=>{});return()=>{active=false;};},[session.user.id,session.user.role]);
  const currentPath=useRef(location.pathname+location.search);
@@ -59,13 +60,13 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
   return qcView&&original==='completed'&&site.qcUsagePending?qcPendingStage:original;
  };
  const completionDateView=currentStage==='completed'||currentStage===qcPendingStage;
- const scoped=(data?.sites??[]).filter(s=>showOperationsSite(s)&&(!team||(team==='unassigned'?!s.operationsTeam:s.operationsTeam===team))&&(!type||(type==='solar'?['solar','solar-bess'].includes(s.projectType??''):type==='ups'?s.projectType==='ups':s.installation===false)));
+ const scoped=(data?.sites??[]).filter(s=>showOperationsSite(s)&&(!team||(team==='unassigned'?!s.operationsTeam:s.operationsTeam===team))&&matchesSiteButtons(s,type,bank));
  // Cancelled sites leave All sites; they show under Cancelled or when searched for.
  const intimatedView=currentStage==='intimated';
- // The cards count the same searched sites as the list (search, team and tab), so a search such as an IPO number shows its own stage counts.
+ // The cards count the same searched sites as the list (search, team, tab and bank), so a search such as an IPO number shows its own stage counts.
  const searched=scoped.filter(s=>matchesSiteSearch(s,search));
  const matching=searched.filter(s=>currentStage==='total'||(currentStage?displayBucket(s)===currentStage:displayBucket(s)!=='cancelled'||!!search.trim()));
- const [page,setPage]=useListPage(JSON.stringify([stage,search,team,type]));
+ const [page,setPage]=useListPage(JSON.stringify([stage,search,team,type,bank]));
  const ordered=completionDateView?[...matching].sort((a,b)=>(operationsCompletionDate(b)??'').localeCompare(operationsCompletionDate(a)??'')||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)):recentFirst(matching);
  const pagination=paginateRows(ordered,page),visible=pagination.rows,counts=boardCounts(searched,displayBucket);
  const restricted=access?.kind==='qc'&&['vendors','members','vehicles','batches'].includes(where.page)||!supervisor&&where.page==='targets';
@@ -79,7 +80,7 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
     {restricted?<section className="pz-panel pz-stack"><h1>Page unavailable</h1><p>This page is managed by your Operations lead.</p><Button variant="primary" onClick={()=>go('/operations/sites')}>Open assigned sites</Button></section>:where.id?<SiteDetail key={where.id} site={selected} siteId={where.id} access={data.access} session={session} onSaved={value=>{saved(value);if(qcView)void load();}} onMaterialUsageSaved={()=>void load()} onIntimationChanged={()=>void load()} onBack={()=>go('/operations/sites')} onBatches={()=>go('/operations/batches')}/>:
     where.page==='sites'?<>
      <div className="ob-page-title"><div><h1>Site updates</h1><p>{supervisor?'Plan dispatches and follow site progress.':`${accessTeamsName(access)} · assigned sites`}</p></div></div>
-     <div className="ob-type-filters" aria-label="Project type">{[['solar','Solar'],['ups','UPS'],['delivery','Delivery-Only']].map(([id,label])=><Button variant="neutral" key={id} aria-pressed={type===id} className={type===id?'selected':''} onClick={()=>setType(type===id?'':id)}>{label}</Button>)}</div>
+     <div className="ob-type-filters" role="group" aria-label="Project type and bank">{[['solar','Solar'],['ups','UPS'],['delivery','Delivery-Only']].map(([id,label])=><Button variant="neutral" key={id} aria-pressed={type===id} className={type===id?'selected':''} onClick={()=>setType(type===id?'':id)}>{label}</Button>)}{(['UBL','MBL'] as const).map(id=><Button variant="neutral" key={id} aria-pressed={bank===id} className={bank===id?'selected':''} onClick={()=>setBank(bank===id?'':id)}>{id}</Button>)}</div>
      {search.trim()&&<p role="status">Cards show only sites matching “{search.trim()}”. Clear the search to see every site.</p>}
      <section className="ob-buckets" aria-label="Site stages">
       {Object.entries(labels).map(([id,label])=>{
@@ -92,7 +93,7 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
        </Button>;
       })}
      </section>
-     <section className="pz-panel pz-stack"><div className="ob-section-title"><h2>{currentStage?labels[currentStage]:'All sites'}</h2><span>{visible.length<matching.length?`Showing ${visible.length} of ${matching.length} sites`:`${visible.length} sites`}</span></div><div className="ob-search-row"><Field id="ob-search" label="Search site, IPO or customer PO"><input id="ob-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Site name or reference"/></Field>{supervisor&&<Field id="ob-team-filter" label="Operations team"><select id="ob-team-filter" value={team} onChange={e=>setTeam(e.target.value)}><option value="">All teams</option><option value="unassigned">Unassigned sites</option><option value="central">Central Operations</option><option value="south">South Operations</option></select></Field>}{<Button variant="neutral" disabled={!stage&&!type&&!search&&!team} onClick={()=>{setStage('');setType('');setSearch('');setTeam('');}}>Clear filters</Button>}</div>
+     <section className="pz-panel pz-stack"><div className="ob-section-title"><h2>{currentStage?labels[currentStage]:'All sites'}</h2><span>{visible.length<matching.length?`Showing ${visible.length} of ${matching.length} sites`:`${visible.length} sites`}</span></div><div className="ob-search-row"><Field id="ob-search" label="Search site, IPO or customer PO"><SearchInput id="ob-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Site name or reference"/></Field>{supervisor&&<Field id="ob-team-filter" label="Operations team"><select id="ob-team-filter" value={team} onChange={e=>setTeam(e.target.value)}><option value="">All teams</option><option value="unassigned">Unassigned sites</option><option value="central">Central Operations</option><option value="south">South Operations</option></select></Field>}{<Button variant="neutral" disabled={!stage&&!type&&!bank&&!search&&!team} onClick={()=>{setStage('');setType('');setBank('');setSearch('');setTeam('');}}>Clear filters</Button>}</div>
       <div className="pz-table-scroll"><table className="ob-table"><thead><tr><th>Site / IPO</th><th>Operations team</th><th>Stage</th><th>{completionDateView?'Completed date':intimatedView?'Intimated on':'Planned date'}</th><th>Action</th></tr></thead><tbody>{visible.map(s=>{const siteStage=displayBucket(s);return <tr key={s.id}><td><strong>{s.name}</strong><small>{s.ipo}{s.program?` · ${s.program}`:''}</small></td><td>{teamName(s.operationsTeam)}</td><td><StatusBadge tone={siteStage==='completed'?'success':siteStage==='cancelled'?'danger':siteStage==='intimated'||s.scopePending?'warning':'pending'}>{siteStage!=='cancelled'&&siteStage!=='intimated'&&s.scopePending?'Scope needs confirmation':labels[siteStage]}</StatusBadge>{siteStage==='intimated'&&s.intimation&&<small>{intimationReasonLabel(s.intimation)} · {blockedFor(s.intimation.intimatedOn)}</small>}</td><td>{intimatedView&&s.intimation?<><strong>{day(s.intimation.intimatedOn)}</strong><small>{intimationChannelLabel(s.intimation.channel)} · recorded by {s.intimation.recordedBy}</small></>:<><strong>{day(completionDateView?operationsCompletionDate(s):s.installationPlanDate??s.dispatchDate)}</strong><small>{s.installation===false?'Delivery':'Installation'}</small></>}</td><td><Button variant="secondary" onClick={()=>go(sitePath(s.id))}>Open site</Button></td></tr>;})}</tbody></table>{!visible.length&&<div className="ob-empty"><h3>No matching sites</h3><p>{data.sites.length?'Clear a filter or search another reference.':'Sites appear here when they are assigned to your team.'}</p></div>}</div>
      <ListPagination pagination={pagination} onPageChange={setPage} label="sites"/></section>
     </>:where.page==='physical-documents'?<OperationsPhysicalDocuments sites={data.sites} session={session} loading={loading} onRefresh={()=>void load()} onSaved={saved}/>:where.page==='members'?<RegionalDirectory session={session} access={data.access} kind="member"/>:where.page==='vehicles'?<RegionalDirectory session={session} access={data.access} kind="vehicle"/>:where.page==='vendors'?<RegionalDirectory session={session} access={data.access}/>:where.page==='targets'?<Targets session={session} access={data.access}/>:where.page==='alerts'?<Alerts onOpen={id=>go(sitePath(id))}/>:where.page==='batches'?<Batches sites={data.sites} session={session} access={data.access} onSaved={()=>void load()}/>:<section className="pz-panel"><h1>Page not found</h1><Button variant="primary" onClick={()=>go('/operations/sites')}>Open site updates</Button></section>}
