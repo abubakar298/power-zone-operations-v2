@@ -146,6 +146,7 @@ function savedFrameworkSelected(r: any, selectedId: unknown): boolean {
     typeof selectedId === "string" &&
     (selectedId === r.framework_id || selectedId === r.data.basis.source.id);
 }
+const sharedBranchName = (name: string) => name.trim().replace(/\s+/g, " ");
 export class ProjectWorkflowRepository {
   constructor(private pool: Pool) {}
   async user(actor: string, c: Pool | PoolClient = this.pool) {
@@ -4064,19 +4065,27 @@ export class ProjectWorkflowRepository {
       const revisionId = uuid(input.boqRevisionId);
       const br = (
         await c.query(
-          "SELECT br.*,b.customer_id,b.site_id,b.created_by,s.name,s.code,s.location FROM boq_revisions br JOIN boqs b ON b.id=br.boq_id JOIN sites s ON s.id=b.site_id WHERE br.id=$1",
+          "SELECT br.*,b.customer_id,b.site_id,b.created_by,s.name,s.code,s.location,c.short_code FROM boq_revisions br JOIN boqs b ON b.id=br.boq_id JOIN sites s ON s.id=b.site_id JOIN customers c ON c.id=b.customer_id WHERE br.id=$1",
           [revisionId],
         )
       ).rows[0];
       if (!br || (!management(u.role) && br.created_by !== actor))
         throw new HttpError(404, "BOQ not available to your account.");
-      const old = (
+      // UBL branches without a code yet share 0999 and one site entry, so the BOQ's own site name identifies the
+      // branch (owner request, 23 December 2026). Any other code still identifies one site.
+      const shared = br.short_code === "UBL" && br.code === "0999";
+      const siteName = shared ? sharedBranchName(br.snapshot.survey?.siteName ?? br.name) : br.name;
+      const open = (
         await c.query(
-          "SELECT id FROM project_workflow_records WHERE customer_id=$1 AND lower(site_code)=lower($2) AND stage NOT IN('issued','declined')",
+          "SELECT r.id,r.site_name,l.boq_id,l.snapshot->'survey'->>'siteName' AS boq_site_name FROM project_workflow_records r LEFT JOIN boq_revisions l ON l.id::text=r.data->>'linkedBoqRevisionId' WHERE r.customer_id=$1 AND lower(r.site_code)=lower($2) AND r.stage NOT IN('issued','declined')",
           [br.customer_id, br.code],
         )
-      ).rows[0];
-      if (old) return old;
+      ).rows;
+      const old = shared
+        ? open.find((r) => r.boq_id === br.boq_id) ??
+          open.find((r) => sharedBranchName(r.boq_site_name ?? r.site_name).toLowerCase() === siteName.toLowerCase())
+        : open[0];
+      if (old) return { id: old.id };
       const draft = (
         await c.query(
           "SELECT draft_id FROM boq_draft_finalizations WHERE revision_id=$1",
@@ -4088,6 +4097,7 @@ export class ProjectWorkflowRepository {
           draftId: draft?.draft_id,
           notes: "Existing commercial workflow retained",
           linkedBoqRevisionId: revisionId,
+          ...(shared ? { sharedConstructionBranch: "UBL-QUOTATION" } : {}),
         };
       await c.query(
         "INSERT INTO project_workflow_records(id,customer_id,site_id,site_name,site_code,region,route,stage,coordinator_id,data,request_key,created_by) VALUES($1,$2,$3,$4,$5,$6,'quick-quote','design_handed_off',$7,$8,$9,$10)",
@@ -4095,7 +4105,7 @@ export class ProjectWorkflowRepository {
           id,
           br.customer_id,
           br.site_id,
-          br.name,
+          siteName,
           br.code,
           br.location ?? "",
           br.created_by,
