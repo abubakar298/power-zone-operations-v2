@@ -5,6 +5,7 @@ import {QcMaterialUsage} from './QcMaterialUsage.js';
 import {SiteBoq} from './SiteBoq.js';
 import {SiteIntimation} from './SiteIntimation.js';
 import {SiteEmailStatus} from './SiteEmailStatus.js';
+import {SiteContact} from './SiteContact.js';
 import {completionEvidence} from '../../../shared/qc-completion-evidence.js';
 import {canRecordSiteDelivery,noSiteDoEditMessage,noSiteDoMessage} from '../../../shared/operations-delivery-ready.js';
 import {solarStages,bessStages} from '../../../shared/operations-stages.js';
@@ -43,6 +44,7 @@ export function SiteDetail({site,siteId,access,session,onSaved,onMaterialUsageSa
   {access.boqViewer&&boqOpen&&<SiteBoq siteId={s.id} onClose={()=>setBoqOpen(false)}/>}
   {cancelled&&<section className="ob-batch-delete pz-stack" aria-label="Site cancelled"><p><strong>Cancelled{cancelled.cancelledBy?` by ${cancelled.cancelledBy}`:''}{cancelled.cancelledAt?` on ${day(cancelled.cancelledAt)}`:''}.</strong> Reason: {cancelled.reason||'Not recorded'}</p><p>This site no longer appears in active work. Its history and documents stay available; no new work can be recorded.</p>{cancelled.proof.length>0&&<div><strong>Proof of cancellation</strong><EvidenceLinks siteId={s.id} files={cancelled.proof}/></div>}</section>}
   {editor==='cancel-site'&&!cancelled&&<CancelSiteForm site={s} session={session} onSaved={saved} onCancel={()=>setEditor(null)}/>}
+  <SiteContact key={'contact:'+s.id} site={s}/>
   <SiteIntimation key={s.id} site={s} access={access} session={session} onChanged={onIntimationChanged}/>
   <SiteEmailStatus site={s}/>
    <Section title="Operations team" action={supervisor?action('team',s.operationsTeam?'Edit':'Assign team'):undefined}>{editor==='team'?<TeamForm key={s.version} site={s} session={session} onSaved={saved} onCancel={()=>setEditor(null)}/>:<div className="ob-facts"><div><span>Team</span><strong>{teamName(s.operationsTeam)}</strong></div><div><span>Reservation warehouse</span><strong>{s.procurementWarehouse || "Warehouse unassigned"}</strong></div><div><span>Project</span><strong>{({'ups':'UPS','bess':'BESS','solar':'Solar','solar-bess':'Solar + BESS','delivery-only':'Delivery-only'} as Record<string,string>)[String(s.projectType??s.type)]??'Scope pending'}</strong>{s.scopePending&&<p>Approved delivery and installation scope needs confirmation before planning.</p>}</div></div>}{(reviewFlags.length>0||sourceRefs.length>0)&&<details><summary>Source review & references</summary>{reviewFlags.length>0&&<ul>{reviewFlags.map((flag,index)=><li key={index}>{flag}</li>)}</ul>}{sourceRefs.length>0&&<><p>Original source records only; these are not signed delivery or customer evidence.</p><dl>{sourceRefs.map(([key,value])=><div key={key}><dt>{({ipoId:'IPO record',operationsIssuanceId:'Operations handoff',legacyWorkflowId:'Original site workflow',boqRevisionId:'BOQ revision',customerPoDocumentId:'Customer PO document'} as Record<string,string>)[key]??key}</dt><dd style={{marginInlineStart:0,overflowWrap:'anywhere'}}>{value}</dd></div>)}</dl></>}</details>}</Section>

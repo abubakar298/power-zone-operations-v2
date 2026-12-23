@@ -4,6 +4,7 @@ import { z } from "zod";
 import { sameUnit } from "../../shared/stock-units.js";
 import { ipoReservationWarehouses } from "../../shared/procurement-warehouse.js";
 import { plannedInventoryDelivery, plannedInventoryInstallation } from "../operations-board/batch-delivery.js";
+import { siteContactsByIpo } from "../operations-board/site-contact.js";
 import { localPreviewDocumentIdCtes } from "../maintenance/archived-documents.js";
 import { SERVICE_LINE } from "./supply.js";
 
@@ -71,6 +72,7 @@ export async function receivedIpoReservations(db: Db, stock: StockIdentity[]) {
   });
 
   const activeIpos = [...new Set(activeDemand.map(line => line.ipo_id))];
+  const contacts = await siteContactsByIpo(db, activeIpos);
   const posted = activeIpos.length ? (await db.query<{ ipo_id: string; item_id: string; unit: string; quantity: string; shared: boolean }>(`
     SELECT site.ipo_id,l.item_id,l.unit,sum(m.out_delta)::text quantity,
       cardinality(allocated.site_ids)>1 AS shared
@@ -114,6 +116,7 @@ export async function receivedIpoReservations(db: Db, stock: StockIdentity[]) {
     const plannedDate = dateSchema.safeParse(matchedBoard?.plan.dispatchDate);
     return [{
       ipoId: line.ipo_id, ipoNumber: line.number, customer: line.customer, site: line.site,
+      pocName: contacts.get(line.ipo_id)?.pocName ?? "", pocPhone: contacts.get(line.ipo_id)?.pocPhone ?? "",
       warehouse: assigned.success ? assigned.data : null,
       itemId, itemKey: line.item_key, unit: line.unit,
       quantity: quantity.toString(),
