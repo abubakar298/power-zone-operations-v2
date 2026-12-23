@@ -34,7 +34,7 @@ async function transferNumber(c:PoolClient,id:string){
  const number=`CPZ-TRF-${String(year).slice(-2)}-${String(sequence).padStart(4,'0')}`;
  await c.query("INSERT INTO document_reference_roots(document_type,family_id,reference) VALUES('TRF',$1,$2)",[id,number]);return number;
 }
-async function finalItem(c:Db,id:string){const row=(await c.query("SELECT item_id,payload FROM inventory_catalogue_final_current WHERE item_id=$1 AND payload->>'finalStockId'='true'",[id])).rows[0];if(!row)throw new HttpError(422,'Select the exact final merged stock ID.');return row;}
+async function finalItem(c:Db,id:string){const row=(await c.query("SELECT item_id,payload FROM inventory_catalogue_in_use WHERE item_id=$1 AND payload->>'finalStockId'='true'",[id])).rows[0];if(!row)throw new HttpError(422,'Select the exact final merged stock ID.');return row;}
 /** Owner instruction, 25 November 2026 (stock not yet fully reconciled): while the stock-reconciliation
  * window in shared/stock-reconciliation-window.ts is open, a transfer may go to a warehouse that has no
  * stock line yet for the item. The destination line is started exactly like a DO's: same item ID and unit,
@@ -51,7 +51,7 @@ export class WarehouseTransferRepository{
   const authority=async(warehouse:string)=>(await this.pool.query('SELECT warehouse,source_sha256,version,state FROM inventory_warehouse_authority_current WHERE warehouse=$1',[warehouse])).rows[0]??null;
   const source=await authority(sourceWarehouse),destination=await authority(destinationWarehouse);
   const from=source?await warehousePositions(this.pool,source.source_sha256,sourceWarehouse):[],to=destination?await warehousePositions(this.pool,destination.source_sha256,destinationWarehouse):[];
-  const finalIds=new Set((await this.pool.query("SELECT item_id FROM inventory_catalogue_final_current WHERE payload->>'finalStockId'='true'")).rows.map(r=>r.item_id));
+  const finalIds=new Set((await this.pool.query("SELECT item_id FROM inventory_catalogue_in_use WHERE payload->>'finalStockId'='true'")).rows.map(r=>r.item_id));
   const projected=(p:Position)=>({ledgerKey:p.ledgerKey,itemId:p.baseline.itemId,description:p.baseline.description,unit:p.baseline.unit,ledgerRevision:p.ledgerRevision,reviewedClosing:true});
   const destinationHas=(p:Position)=>to.some(d=>d.baseline.itemId===p.baseline.itemId&&sameUnit(d.baseline.unit,p.baseline.unit));
   return {source:{warehouse:sourceWarehouse,authority:source,positions:from.filter(p=>finalIds.has(p.baseline.itemId)).map(p=>({...projected(p),currentClosing:p.currentClosing,...(destination&&!destinationHas(p)?{newDestinationLedgerKey:newDestinationKey(p.baseline.itemId,destinationWarehouse,p.baseline.unit)}:{})}))},destination:{warehouse:destinationWarehouse,authority:destination,positions:to.filter(p=>finalIds.has(p.baseline.itemId)).map(projected)}};

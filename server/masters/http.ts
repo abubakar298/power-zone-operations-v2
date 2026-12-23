@@ -69,7 +69,7 @@ export function mastersHttp(
 ) {
   const router = Router();
   router.use(requireSession);
-  router.get("/", async (_req, res) => res.json(await repo.list()));
+  router.get("/", async (req, res) => res.json(req.authSession!.user.role === "Coordinator" ? await repo.listForCoordinator() : await repo.list()));
   router.post('/catalogue-items',async(req,res)=>{
     const session=req.authSession!;
     if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
@@ -79,6 +79,12 @@ export function mastersHttp(
     const session=req.authSession!;
     if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
     res.json(await repo.enableQuotationUse(session.user.id,req.body));
+  });
+  // "Delete item" (migration 335): takes a duplicate or wrong entry out of use; nothing is erased.
+  router.post('/catalogue-items/remove',async(req,res)=>{
+    const session=req.authSession!;
+    if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
+    res.json(await repo.removeCatalogueItem(session.user.id,req.body));
   });
   // Quotation item prices: Coordination submits, Management approves or rejects (migration 325).
   router.post('/item-price-requests',async(req,res)=>{

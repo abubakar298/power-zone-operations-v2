@@ -5,12 +5,12 @@ import {money} from '../numbers.js';
 
 const priceText=/^\d{1,14}(\.\d{1,4})?$/;
 
-/** Item Descriptions price column. An item added for quotations shows its approved buying price (owner request,
- * 14 December 2026: quotations add the standard markup); items saved earlier as selling-price items (10 December
- * 2026) keep a selling price, quoted as entered. Every price Coordination/Admin enter here goes to Management
- * for approval (migration 325): until one is approved the item cannot be used in a BOQ, and a later change keeps
- * the approved price in use until approved. An Item ID with no price link can be brought into quotations here;
- * other costed items keep their rate in the Rates database. */
+/** Item Descriptions price column (Coordinator). Shows the standard quotation price of one unit, worked out on the
+ * server (server/masters/coordinator-view.ts); the buying price and markup never reach this page (owner request,
+ * 23 December 2026). An item added for quotations still takes its buying price here (14 December 2026) and items saved
+ * earlier as selling-price items a selling price (10 December 2026). Every price entered goes to Management for
+ * approval (migration 325): until one is approved the item cannot be used in a BOQ, and a later change keeps the
+ * approved price in use until approved. An Item ID with no price link can be brought into quotations here. */
 export function QuotationPriceCell({item,rate,request,session,onSaved}:{item:any;rate:any;request?:any;session:Session;onSaved:()=>Promise<void>}) {
  const [editing,setEditing]=useState(false),[value,setValue]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const selling=rate?.pricing_basis==='selling',buying=!selling&&!!rate?.default_category,quotation=selling||buying,unlinked=!item.rate_key;
@@ -32,16 +32,15 @@ export function QuotationPriceCell({item,rate,request,session,onSaved}:{item:any
   <div className="pz-action-row"><Button variant="primary" loading={busy} loadingLabel="Sending…" disabled={!valid} onClick={()=>void save()}>{unlinked?'Add to quotations':'Send for approval'}</Button><Button variant="neutral" disabled={busy} onClick={()=>setEditing(false)}>Cancel</Button></div>
   {error&&<p className="form-error" role="alert">{error}</p>}
  </td>;
- const primary=approved?`${money(rate.rate)} / ${rate.unit}`:quotation?'No approved price':'—';
- const note=awaiting?`${kind} price ${money(request.price)} awaiting Management approval`
-  :rejected?`Rejected by Management: ${request.reason}`
-  :approved?`${kind} price, before tax · approved`
-  :quotation?'Cannot be used in quotations until a price is approved'
-  :unlinked?'Not in quotations':'Priced by costing';
- const action=!canEdit?null:unlinked?'Use in quotations':approved?'Change price':'Add price';
+ const price=item.sellingPrice,known=price&&'beforeTax' in price;
+ const change=awaiting?`New ${kind.toLowerCase()} price awaiting Management approval`
+  :rejected?`${kind} price rejected by Management: ${request.reason}`
+  :quotation&&!approved?'Cannot be used in quotations until a price is approved':'';
+ const action=!canEdit?null:unlinked?'Use in quotations':`${approved?'Change':'Add'} ${kind.toLowerCase()} price`;
  return <td>
-  <span className="pz-quotation-price-primary">{primary}</span>
-  <small className="pz-quotation-price-note">{note}</small>
+  <span className="pz-quotation-price-primary">{known?`${money(price.beforeTax)}${price.per?` per ${price.per}`:''}`:'No price'}</span>
+  <small className="pz-quotation-price-note">{known?`Before tax. With ${price.taxRate}% GST: ${money(price.afterTax)}${price.per?'':'. Unit not confirmed'}`:price?.reason??'Not in quotations'}</small>
+  {change&&<small className="pz-quotation-price-note">{change}</small>}
   {notice&&<small className="pz-quotation-price-note" role="status">{notice}</small>}
   {action&&<Button variant="neutral" aria-label={`${action}: ${item.item_id}`} onClick={()=>{setValue('');setError('');setNotice('');setEditing(true);}}>{action}</Button>}
  </td>;

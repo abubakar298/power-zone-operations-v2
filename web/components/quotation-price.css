@@ -8,3 +8,15 @@
 .master-table .pz-top-aligned-row>td .pz-action-row{margin-top:8px}
 /* Management item price queue: amounts right-aligned on the primary line. */
 .pz-item-prices th.num,.pz-item-prices td.num{text-align:right}
+/* Edit and Delete item side by side; they stack when the column is narrow. */
+.pz-item-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* Phone: each item stacks, so its price is read without scrolling the list sideways. */
+@media screen and (max-width:700px){
+ .pz-item-price-list{display:block;min-width:0}
+ .pz-item-price-list>tbody{display:block}
+ .pz-item-price-list>thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .pz-item-price-list>tbody>.pz-top-aligned-row{display:block;padding:12px 14px;border-bottom:1px solid var(--pz-border,#e6e0ef)}
+ .pz-item-price-list>tbody>.pz-top-aligned-row>td{display:block;width:auto;max-width:none;padding:0;border:0;overflow-wrap:anywhere}
+ .pz-item-price-list>tbody>.pz-top-aligned-row>td+td{margin-top:6px}
+ .pz-item-price-list>tbody>.pz-top-aligned-row>td:first-child{font-weight:600}
+}

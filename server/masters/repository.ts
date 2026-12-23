@@ -6,6 +6,8 @@ import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
 import { canWriteMaster } from "./permissions.js";
 import { canSeeBessCost, isBessEquipment } from "../http/cost-visibility.js";
+import {coordinatorMasters} from './coordinator-view.js';
+import {removeCatalogueItem,removedItem} from './item-removal.js';
 import { isQuotationItem } from "../../shared/quotation-item-price.js";
 
 export class MastersRepository {
@@ -45,10 +47,11 @@ export class MastersRepository {
       "SELECT * FROM inverter_configurations ORDER BY total_kw,configuration",
       "SELECT * FROM costing_classifications",
       "SELECT * FROM master_imports",
-      "SELECT * FROM inventory_catalogue_final_current ORDER BY item_id",
+      "SELECT * FROM inventory_catalogue_in_use ORDER BY item_id",
       "SELECT * FROM engineering_profiles_current ORDER BY key",
-      "SELECT * FROM inventory_item_aliases_current ORDER BY alias",
+      "SELECT * FROM inventory_item_aliases_current WHERE item_id NOT IN(SELECT item_id FROM inventory_item_removals) ORDER BY alias",
       "SELECT DISTINCT ON(p.key) p.id,p.key,p.price,p.status,p.reason,p.requested_at,p.decided_at,i.item_group FROM item_price_requests p JOIN item_master i ON i.key=p.key ORDER BY p.key,p.requested_at DESC",
+      "SELECT key FROM inventory_removed_rate_keys",
     ];
     const results = [];
     if (this.serial) {
@@ -66,15 +69,17 @@ export class MastersRepository {
       items,
       inverters,
       classifications,
-      imports, catalogue, engineeringProfiles, itemAliases, priceRequests,
+      imports, catalogue, engineeringProfiles, itemAliases, priceRequests, removedKeys,
     ] = results;
+    const removed=new Set(removedKeys.rows.map(r=>r.key));
     return {
       customers: customers.rows,
       sites: sites.rows,
       brands: brands.rows,
       rates: rates.rows.map(r=>({...r,pt_item_ids:catalogue.rows.filter(i=>i.rate_key===r.key).map(i=>i.item_id).join(" · ")})),
       rules: rules.rows,
-      items: items.rows,
+      // A price-list item whose Item ID was deleted is Inactive: not offered, and refused in a new BOQ.
+      items: items.rows.map(i=>removed.has(i.key)?{...i,status:'Inactive'}:i),
       inverters: inverters.rows,
       classifications: classifications.rows,
       imports: imports.rows,
@@ -85,6 +90,12 @@ export class MastersRepository {
       priceRequests: priceRequests.rows.filter(r=>!isBessEquipment({key:r.key,item_group:r.item_group})).map(({item_group:_group,...r})=>r),
     };
   }
+  /** The same lists for a Coordinator: selling prices instead of buying rates. */
+  async listForCoordinator(){
+    const policy=(await this.pool.query('SELECT version,policy FROM standard_commercial_policy_versions ORDER BY version DESC LIMIT 1')).rows[0];
+    return coordinatorMasters(await this.list(),policy);
+  }
+  removeCatalogueItem(actor:string,raw:unknown){return removeCatalogueItem(this.pool as Pool,actor,raw);}
   private async catalogueAccess(c:Pool|PoolClient,actor:string){
     const user=(await c.query('SELECT active,role FROM users WHERE id=$1 FOR SHARE',[actor])).rows[0];
     const dispatcher=user?.active&&user.role==='Inventory'&&(await c.query("SELECT 1 FROM inventory_material_access WHERE user_id=$1 AND capability='dispatcher' LIMIT 1",[actor])).rowCount;
@@ -93,7 +104,7 @@ export class MastersRepository {
   }
   async catalogueDescriptions(actor:string){
     await this.catalogueAccess(this.pool,actor);
-    const rows=(await this.pool.query('SELECT item_id,version,payload FROM inventory_catalogue_final_current ORDER BY item_id')).rows;
+    const rows=(await this.pool.query('SELECT item_id,version,payload FROM inventory_catalogue_in_use ORDER BY item_id')).rows;
     const keys=['itemId','commercialDescription','technicalDescription','itemGroup','category','unit','brandCategory','itemType','status'];
     return {catalogue:rows.map(row=>({...row,payload:Object.fromEntries(keys.filter(k=>k in row.payload).map(k=>[k,row.payload[k]]))}))};
   }
@@ -110,6 +121,8 @@ export class MastersRepository {
         UNION ALL SELECT 1 FROM inventory_item_aliases_current WHERE lower(btrim(alias))=lower($1)
         UNION ALL SELECT 1 FROM inventory_final_stock_aliases WHERE lower(btrim(old_id))=lower($1)
         UNION ALL SELECT 1 FROM item_master WHERE lower(btrim(key))=lower($1) LIMIT 1`,[input.itemId])).rowCount;
+      const deleted=duplicate?await removedItem(c,input.itemId):undefined;
+      if(deleted)throw new HttpError(409,`${input.itemId} cannot be added again: ${deleted.itemId===input.itemId?'it':deleted.itemId} was deleted on ${deleted.on} by ${deleted.by} (${deleted.reason}). Old documents still use this ID. Choose a different Item ID.`);
       if(duplicate)throw new HttpError(409,'This item ID or an existing alias is already recorded. Search for the existing item.');
       let rateKey:string|null=null;
       if(input.useInQuotations){
@@ -206,7 +219,7 @@ export class MastersRepository {
     return transaction(this.pool as Pool,async c=>{
       await c.query('SELECT pg_advisory_xact_lock(742019002)');
       const role=await this.catalogueAccess(c,actor);
-      const current=(await c.query('SELECT * FROM inventory_catalogue_final_current WHERE item_id=$1',[input.itemId])).rows[0];
+      const current=(await c.query('SELECT * FROM inventory_catalogue_in_use WHERE item_id=$1',[input.itemId])).rows[0];
       if(!current)throw new HttpError(404,'Item ID not found.');
       if(current.version!==input.version)throw new HttpError(409,'This item changed. Refresh and try again.');
       if(current.rate_key)throw new HttpError(409,'This item is already priced through costing or quotations.');
@@ -227,7 +240,7 @@ export class MastersRepository {
     return transaction(this.pool as Pool, async c => {
       await c.query("SELECT pg_advisory_xact_lock(742019002)");
       await this.catalogueAccess(c,actor);
-      const current = (await c.query("SELECT * FROM inventory_catalogue_final_current WHERE item_id=$1", [itemId])).rows[0];
+      const current = (await c.query("SELECT * FROM inventory_catalogue_in_use WHERE item_id=$1", [itemId])).rows[0];
       if (!current) throw new HttpError(404, "Item ID not found.");
       if (current.version !== version) throw new HttpError(409, "This item changed. Refresh and review its latest description.");
       const wording = description.trim();

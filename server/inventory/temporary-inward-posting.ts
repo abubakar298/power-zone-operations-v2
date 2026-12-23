@@ -71,7 +71,7 @@ async function prepare(db: Db, doc: SavedInward, source: string, lock = false) {
     seen.add(itemId);
     if (sameUnit(line.unit, 'No.') && !new Decimal(line.quantity).isInteger())
       throw new HttpError(422, 'Enter a whole quantity for items received by the piece.');
-    const master = (await db.query('SELECT payload FROM inventory_catalogue_final_current WHERE item_id=$1', [itemId])).rows[0]?.payload;
+    const master = (await db.query('SELECT payload FROM inventory_catalogue_in_use WHERE item_id=$1', [itemId])).rows[0]?.payload;
     if (!master) throw new HttpError(422, `Select the registered item ID for ${itemId}.`);
     const balances = (await db.query(`SELECT ledger_key,payload FROM inventory_warehouse_source_balances
       WHERE source_sha256=$1 AND payload->>'warehouse'=$2 AND lower(btrim(payload->>'itemId'))=lower($3)`,

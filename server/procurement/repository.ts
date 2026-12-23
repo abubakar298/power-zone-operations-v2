@@ -7,7 +7,7 @@ import { transaction } from "../db/transaction.js";
 import { STATUS_LABELS, type RequestStatus, type suppliersSchema, type warehouseDraftSchema } from "./schema.js";
 import { reviewedWarehouses } from "../inventory/warehouse-reference.js";
 import { procurementWarehouseStock } from "./warehouse-stock.js";
-import { boughtByBuyer, computeSupply, fixed, isMiscItem, lastRates, num, PROCUREMENT_ITEMS, rateMaster, sameUnit, toDay } from "./supply.js";
+import { boughtByBuyer, computeSupply, fixed, isMiscItem, lastRates, NOT_DELETED, num, PROCUREMENT_ITEMS, rateMaster, sameUnit, toDay } from "./supply.js";
 
 type Db = Pool | PoolClient;
 const READ_ROLES = new Set(["Admin", "Management", "Inventory"]);
@@ -173,10 +173,10 @@ export class ProcurementRepository {
     return (await this.pool.query(
       `SELECT m.key, m.display_name, m.unit,
         (SELECT rate FROM rate_versions v WHERE v.key=m.key AND v.status='Active' ORDER BY version DESC LIMIT 1) AS rate
-       FROM ${PROCUREMENT_ITEMS} m WHERE lower(m.key) LIKE $1 OR lower(m.display_name) LIKE $1
+       FROM ${PROCUREMENT_ITEMS} m WHERE m.key ${NOT_DELETED} AND (lower(m.key) LIKE $1 OR lower(m.display_name) LIKE $1
          -- Also the Item ID Database: its stock ID, brand or description finds the linked price-list item.
-         OR m.key IN (SELECT c.rate_key FROM inventory_catalogue_final_current c WHERE c.rate_key IS NOT NULL AND (lower(c.item_id) LIKE $1
-           OR lower(c.payload->>'commercialDescription') LIKE $1 OR lower(c.payload->>'technicalDescription') LIKE $1 OR lower(c.payload->>'stockDescription') LIKE $1))
+         OR m.key IN (SELECT c.rate_key FROM inventory_catalogue_in_use c WHERE c.rate_key IS NOT NULL AND (lower(c.item_id) LIKE $1
+           OR lower(c.payload->>'commercialDescription') LIKE $1 OR lower(c.payload->>'technicalDescription') LIKE $1 OR lower(c.payload->>'stockDescription') LIKE $1)))
        ORDER BY m.display_name LIMIT 40`,
       [text],
     )).rows
@@ -192,7 +192,7 @@ export class ProcurementRepository {
       // Store keeps the counts; the Procurement buyer reads them but cannot change them (Moaz, 21 Oct 2026).
       if (me.role !== "Inventory") throw new HttpError(403, "Only Store can enter stock counts.");
       await this.inventoryDispatcher(actor,c);await this.legacyStockWrite(c);
-      const item = (await c.query(`SELECT unit FROM ${PROCUREMENT_ITEMS} i WHERE key=$1`, [input.itemKey])).rows[0];
+      const item = (await c.query(`SELECT unit FROM ${PROCUREMENT_ITEMS} i WHERE key=$1 AND key ${NOT_DELETED}`, [input.itemKey])).rows[0];
       if (!item) throw new HttpError(400, "That item is not in the rate master or the misc items list.");
       await c.query(
         "INSERT INTO stock_on_hand_entries(item_key,kind,quantity,unit,note,created_by) VALUES($1,'count',$2,$3,$4,$5)",
@@ -495,7 +495,7 @@ export class ProcurementRepository {
   async addLine(actor: string, id: string, input: { itemKey: string; quantity: string; unit: string; note: string }) {
     return transaction(this.pool, async (c) => {
       await this.draft(c, actor, id);
-      const item = (await c.query(`SELECT unit, display_name FROM ${PROCUREMENT_ITEMS} i WHERE key=$1`, [input.itemKey])).rows[0];
+      const item = (await c.query(`SELECT unit, display_name FROM ${PROCUREMENT_ITEMS} i WHERE key=$1 AND key ${NOT_DELETED}`, [input.itemKey])).rows[0];
       if (!item) throw new HttpError(400, "Choose an item from the rate master or the misc items list.");
       if (!boughtByBuyer(input.itemKey, item.display_name ?? "")) throw new HttpError(422, NOT_FOR_BUYER);
       const dup = (await c.query("SELECT 1 FROM purchase_request_lines WHERE request_id=$1 AND item_key=$2", [id, input.itemKey])).rowCount;

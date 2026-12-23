@@ -124,7 +124,9 @@ export class MaterialDraftRepository{
   const candidates=new Map<string,Set<string>>();
   for(const row of (await c.query('SELECT alias,item_id FROM inventory_item_aliases_current ORDER BY alias,item_id')).rows){const targets=candidates.get(row.alias)??new Set<string>();targets.add(row.item_id);candidates.set(row.alias,targets);}
   const aliases=Object.fromEntries([...candidates].filter(([,targets])=>targets.size===1&&map.has([...targets][0])).map(([alias,targets])=>[alias,[...targets][0]]));
-  return {catalogue:[...map.values()].sort((a,b)=>a.itemId.localeCompare(b.itemId)),aliases,warehouses:[...warehouses].sort()};
+  // Items deleted from the Databases page (migration 335) are not offered for new work; saved records keep them.
+  for(const r of (await c.query('SELECT item_id FROM inventory_item_removals')).rows)map.delete(r.item_id);
+  return {catalogue:[...map.values()].sort((a,b)=>a.itemId.localeCompare(b.itemId)),aliases:Object.fromEntries(Object.entries(aliases).filter(([,id])=>map.has(id))),warehouses:[...warehouses].sort()};
  }
  async documentStatus(actor:string){const access=await this.access(actor);return readDispatchDocuments(this.pool,access.owner?null:access.warehouses);}
  async documentEvidence(actor:string,id:string,file:string){const data=await this.documentStatus(actor);return dispatchDocumentEvidence(this.pool,data.rows,id,file);}
