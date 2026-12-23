@@ -15,6 +15,18 @@ export const bucket=(s:Parameters<typeof operationsSiteBucket>[0])=>s.cancelled=
 export const boardBucket=(s:Parameters<typeof operationsSiteBucket>[0]&{cancelled?:boolean;intimation?:unknown})=>{const stage=bucket(s);return s.intimation&&intimationStages.includes(stage)?'intimated':stage;};
 /** Site updates search: site name, IPO, customer or customer PO contains the typed text. */
 export const matchesSiteSearch=(s:{name:string;ipo:string;customer?:unknown;customerPo?:unknown},search:string)=>`${s.name} ${s.ipo} ${s.customer??''} ${s.customerPo??''}`.toLowerCase().includes(search.toLowerCase());
+const bankNames={UBL:/^(ubl|united bank( (limited|ltd))?( ubl)?)$/,MBL:/^(mbl|meezan( bank( (limited|ltd))?)?( mbl)?)$/};
+/** The bank a site belongs to, from its saved customer (short or full name). An older imported site with no customer
+ * saved uses the bank in its register key ("UBL:UPS:5/250"). Never read from the site name. */
+export function siteBank(s:{id:string;customer?:unknown;sourceKey?:unknown}):'UBL'|'MBL'|null{
+ const customer=String(s.customer??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ if(customer&&!['customer not recorded','not recorded','unknown'].includes(customer))return bankNames.UBL.test(customer)?'UBL':bankNames.MBL.test(customer)?'MBL':null;
+ const key=String(s.sourceKey??s.id).replace(/^registered-/,'');
+ return key.startsWith('UBL:')?'UBL':key.startsWith('MBL:')?'MBL':null;
+}
+/** Site updates buttons: one project type and one bank can be chosen together; an empty choice shows every site. */
+export const matchesSiteButtons=(s:Parameters<typeof siteBank>[0]&{projectType?:unknown;installation?:boolean|null},type:string,bank:string)=>
+ (!type||(type==='solar'?['solar','solar-bess'].includes(String(s.projectType??'')):type==='ups'?s.projectType==='ups':s.installation===false))&&(!bank||siteBank(s)===bank);
 /** Card counts, in card order, plus every site (cancelled included) under Total sites. */
 export function boardCounts<S extends Parameters<typeof boardBucket>[0]>(sites:S[],stageOf:(site:S)=>string=boardBucket){const counts:Record<string,number>={total:sites.length};for(const site of sites){const stage=stageOf(site);counts[stage]=(counts[stage]??0)+1;}return counts;}
 export type Cancellation={reason:string;cancelledBy:string;cancelledAt:string;proof:FileReference[]};
