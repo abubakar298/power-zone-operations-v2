@@ -13,6 +13,7 @@ import { RfqPanel } from "./RfqPanel.js";
 import { fmtAt, fmtDay, pkr, qty, STATUS_CHIP, type RequestDetail, type RequestRow, type RequestStatus } from "./types.js";
 import {DeleteButton} from '../../ui/DeleteButton.js';
 import {SearchInput} from '../../ui/SearchInput.js';
+import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 const TABS: { key: string; label: string; match: (s: RequestStatus) => boolean }[] = [
   { key: "all", label: "All", match: () => true },
@@ -66,9 +67,7 @@ export function PurchaseRequests({ session, mode, openId, onNewRequest, onChange
         <Button variant="primary" onClick={onNewRequest}>Select items for a new request</Button>
       </div>}
       <section className="ops-card">
-        <div className="ops-tabs" role="tablist" aria-label="Status">
-          {TABS.filter(t => !inventoryOnly || ["all", "ordered", "received"].includes(t.key)).map((t) => <button type="button" key={t.key} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label} <span className="n">{counts.get(t.key) ?? 0}</span></button>)}
-        </div>
+        <ChoiceBar className="ops-choice" label="Status" value={tab} onChange={setTab} options={TABS.filter(t => !inventoryOnly || ["all", "ordered", "received"].includes(t.key)).map((t) => [t.key, <>{t.label} <span>{counts.get(t.key) ?? 0}</span></>] as const)}/>
         <div className="pz-table-scroll">
           <table className="ops-table">
             <thead><tr><th>Request</th><th className="num">Items</th><th className="num">Total (PKR)</th><th>Chosen vendors</th><th>Status</th><th>Raised by</th><th>Updated</th></tr></thead>

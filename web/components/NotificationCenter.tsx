@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Session } from "../api.js";
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 type Notice = {
   id: string;
   title: string;
@@ -221,17 +222,7 @@ export function NotificationCenter({
               Close
             </button>
           </header>
-          <div className="notification-filters">
-            {["all", "unread", "pending", "history"].map((f) => (
-              <button
-                key={f}
-                className={`pz-button pz-button--neutral${filter === f ? " selected" : ""}`}
-                onClick={() => setFilter(f)}
-              >
-                {f[0].toUpperCase() + f.slice(1)}
-              </button>
-            ))}
-          </div>
+          <ChoiceBar className="notification-choice" label="Notification list" value={filter} onChange={setFilter} options={["all", "unread", "pending", "history"].map((f) => [f, f[0].toUpperCase() + f.slice(1)] as const)}/>
           {error && <p role="alert">{error}</p>}
           <button className="text-button pz-button pz-button--neutral" onClick={() => void mark()}>
             Mark all as read

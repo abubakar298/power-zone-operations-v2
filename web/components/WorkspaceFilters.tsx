@@ -4,6 +4,9 @@ import { Button } from "../ui/Button.js";
 import { taskDay } from "../workspaces/tasks.js";
 import { useState, type ReactNode } from "react";
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
+
+const taskPeriods=[["all","All pending tasks"],["today","Daily tasks"],["overdue","Overdue tasks"]] as const;
 export const emptyWorkspaceFilters = {
   search: "",
   customer: "",
@@ -60,9 +63,7 @@ export function WorkspaceFilters({
   const dimensions = ["customer", "site", "person", "region", "route", ...(showJobType ? ["solutionType" as const] : [])] as const;
   const activeFilters = [...dimensions, "date" as const].filter((key) => value[key]).length;
   if (compact) return <div className="pz-compact-filters">
-    {showTaskModes && <div className="pz-action-row workspace-groups">
-      {[["all", "All pending tasks"], ["today", "Daily tasks"], ["overdue", "Overdue tasks"]].map(([period, title]) => <Button key={period} variant="neutral" aria-pressed={value.period === period} onClick={() => change("period", period)}>{title}</Button>)}
-    </div>}
+    {showTaskModes && <ChoiceBar label="Task period" value={value.period} onChange={next=>change("period",next)} options={taskPeriods}/>}
     <div className="pz-filter-toolbar">
       <div className="pz-filter-search"><Field id="task-search" label={searchLabel}>
         <SearchInput id="task-search" type="search" placeholder="Customer, site, reference, amount or solution type" value={value.search} onChange={(e) => change("search", e.target.value)} />
@@ -87,22 +88,7 @@ export function WorkspaceFilters({
   return (
     <div className="pz-stack">
       <div className="pz-action-row">
-        {showTaskModes && <>
-        {[
-          ["all", "All pending tasks"],
-          ["today", "Daily tasks"],
-          ["overdue", "Overdue tasks"],
-        ].map(([v, label]) => (
-          <Button
-            key={v}
-            variant="neutral"
-            aria-pressed={value.period === v}
-            onClick={() => change("period", v)}
-          >
-            {label}
-          </Button>
-        ))}
-        </>}
+        {showTaskModes && <ChoiceBar label="Task period" value={value.period} onChange={next=>change("period",next)} options={taskPeriods}/>}
         <Button
           variant="neutral"
           onClick={() => onChange({ ...emptyWorkspaceFilters })}

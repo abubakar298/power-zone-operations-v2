@@ -1,0 +1,40 @@
+/* From Uiverse.io by gleydson_9898 - https://uiverse.io/gleydson_9898/new-treefrog-13
+   MIT License, Copyright (c) gleydson_9898 (Gleydson Dyego) */
+/* Used through web/ui/ChoiceBar.tsx, which places the slider on the chosen button. */
+:root .pz-choice.pz-choice{
+ --gap:6px;--radius:16px;--speed:.55s;--ease:cubic-bezier(.22,.9,.25,1);
+ position:relative;display:flex;flex-wrap:wrap;flex:0 1 auto;box-sizing:border-box;width:fit-content;max-width:100%;margin:0;padding:var(--gap);overflow:hidden;
+ background:var(--pz-button-tint);border:1px solid var(--pz-border);border-radius:var(--radius);
+}
+:root .pz-choice.pz-choice>button.pz-choice-option.pz-choice-option{
+ position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;width:auto;min-width:0;min-height:44px;margin:0;padding:10px 24px;
+ border:0;border-radius:calc(var(--radius) - 4px);background:none;box-shadow:none;color:var(--pz-primary);cursor:pointer;
+ font:inherit;font-size:var(--pz-text-sm);font-weight:500;line-height:1.3;letter-spacing:.5px;text-align:center;white-space:nowrap;
+ transition:color .35s ease,transform .2s ease;
+ &[data-on]{color:#fff}
+ &:active:not(:disabled){transform:scale(.97)}
+ &:focus-visible{outline:3px solid var(--pz-focus);outline-offset:-3px}
+ &[data-on]:focus-visible{outline-color:#fff;outline-width:2px;outline-offset:-5px}
+ &:disabled{cursor:not-allowed}
+ &:disabled:not([data-on]){color:var(--pz-disabled-text)}
+ &[aria-busy=true]{cursor:progress}
+ &>*{margin:0;padding:0;background:none;color:inherit;font-size:inherit;font-weight:inherit;font-variant-numeric:tabular-nums}
+}
+/* Stage colour in front of a stage name. */
+:root .pz-choice.pz-choice>button.pz-choice-option.pz-choice-option>i{flex:none;width:10px;height:10px;border-radius:3px;box-shadow:0 0 0 1px #fff}
+.pz-choice-slider{
+ position:absolute;top:0;left:0;z-index:1;opacity:0;pointer-events:none;border-radius:calc(var(--radius) - 4px);background:var(--pz-primary);
+ transition:transform var(--speed) var(--ease),width var(--speed) var(--ease),height var(--speed) var(--ease),opacity .3s ease;
+}
+.pz-choice-slider[data-shown]{opacity:1}
+.pz-choice-slider::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 1px 1px rgb(255 255 255/.2),inset 0 -1px 2px rgb(0 0 0/.3)}
+/* Two separate choices side by side, such as project type and bank. */
+.pz-choice-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+@media(max-width:700px){:root .pz-choice.pz-choice>button.pz-choice-option.pz-choice-option{padding:10px 14px;white-space:normal}}
+@media(prefers-reduced-motion:reduce){.pz-choice-slider,:root .pz-choice.pz-choice>button.pz-choice-option.pz-choice-option{transition:none}}
+@media(forced-colors:active){:root .pz-choice.pz-choice>button.pz-choice-option.pz-choice-option[data-on]{outline:2px solid Highlight;outline-offset:-3px;color:ButtonText}}
+/* Space around the bar where the page gives none. */
+:root .pz-choice.pz-choice.master-sections,:root .pz-choice.pz-choice.bank-programmes{margin-bottom:var(--pz-space-5)}
+:root .pz-choice.pz-choice.notification-choice{margin-block:var(--pz-space-4)}
+:root .pz-choice.pz-choice.notification-choice>button.pz-choice-option.pz-choice-option{padding-inline:14px}
+:root .pz-choice.pz-choice.ops-choice{margin:12px 14px;max-width:calc(100% - 28px)}

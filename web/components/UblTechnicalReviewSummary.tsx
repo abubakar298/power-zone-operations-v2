@@ -9,6 +9,7 @@ import {Field} from '../ui/Field.js';
 import {decimalDisplay} from '../numbers.js';
 import {useUnsavedChanges,confirmLeaveWorkspace} from '../hooks/useUnsavedChanges.js';
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 export const readyUblReview=(r:any)=>r.customerCode?.toUpperCase()==='UBL'&&r.route==='survey-framework'&&['report_received','technical_review','technical_revision'].includes(r.stage)&&!!r.data?.surveyInputs;
 export function submittedUblReviews(records:any[]) {return records.filter(r=>r.customerCode?.toUpperCase()==='UBL'&&r.route==='survey-framework'&&r.data?.designHandoffAt&&r.data?.reviewDocumentId).sort((a,b)=>Number(!!b.data.ublStandardsReview?.needsReview)-Number(!!a.data.ublStandardsReview?.needsReview)||String(a.siteCode).localeCompare(String(b.siteCode),undefined,{numeric:true})||a.id.localeCompare(b.id));}
 export function UblTechnicalReviewSummary({session,records,onBack,onOpen,onBatchSaved}:{session:Session;records:any[];onBack:()=>void;onOpen:(id:string)=>void;onBatchSaved?:()=>Promise<void>}) {
@@ -33,7 +34,7 @@ export function UblTechnicalReviewSummary({session,records,onBack,onOpen,onBatch
  const rows=source.map((r,i)=>({r,sr:i+1,s:results[r.id]})).filter(({r,s})=>[r.siteCode,r.site,s?.reviewNumber,s?.survey?.bessId,s?.remarks].join(' ').toLowerCase().includes(search.toLowerCase()));
  const switchHistory=(value:boolean)=>{if(!busy&&confirmLeaveWorkspace()){setNotes({});setConfirm(false);setHistoryView(value?'history':'awaiting');}};
  return <section className="pz-stack" aria-label="UBL Technical Review Summary">
- <div className="pz-action-row"><BackStep disabled={busy} onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/><Button disabled={busy} aria-pressed={!history} onClick={()=>switchHistory(false)}>Awaiting submission ({ready.length})</Button><Button disabled={busy} aria-pressed={history} onClick={()=>switchHistory(true)}>Sent to Atif ({submitted.length})</Button></div>
+ <div className="pz-action-row"><BackStep disabled={busy} onBack={()=>{if(confirmLeaveWorkspace())onBack();}}/><ChoiceBar label="Technical reviews" disabled={busy} value={history?'sent':'awaiting'} onChange={next=>switchHistory(next==='sent')} options={[['awaiting',<>Awaiting submission ({ready.length})</>],['sent',<>Sent to Atif ({submitted.length})</>]]}/></div>
  <h2>UBL Technical Review Summary</h2><p>{history?'Saved submitted technical reviews.':'Review all ready UBL surveys, their current saved inputs and technical remarks, then send the selected batch to Atif.'}</p>
  <Field id="ubl-technical-summary-search" label="Search branch code, site, BESS ID or remarks"><SearchInput id="ubl-technical-summary-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
  <p role="status">Showing {rows.length} of {source.length} {history?'submitted':'awaiting submission'} UBL sites.</p>

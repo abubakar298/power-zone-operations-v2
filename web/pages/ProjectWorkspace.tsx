@@ -11,6 +11,7 @@ import {StatusBadge} from '../ui/StatusBadge.js';
 import {LibraryDocumentPreview} from '../components/LibraryDocumentPreview.js';
 import {displayDateTime} from '../../server/display/dates.js';
 import {ProjectFileView} from '../components/ProjectFileView.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 export const familyLabel=(value:string)=>({'solar-hybrid':'Solar Hybrid','bess-only':'BESS Only / UPS with Installation','direct-product':'Direct Product Sale','ci-bess':'C&I BESS'} as Record<string,string>)[value]??value;
 export function ProjectWorkspace({projectKey,onBack,onOpen,session}:{projectKey:string;onBack:()=>void;onOpen:(task:any)=>void;session:Session}) {
  const [data,setData]=useState<any>(),[error,setError]=useState(''),[tab,setTab]=usePageChoice('projectTab',null,'Overview'),[preview,setPreview]=useState<any>();
@@ -19,7 +20,7 @@ export function ProjectWorkspace({projectKey,onBack,onOpen,session}:{projectKey:
  return <section className="pz-panel pz-stack" aria-busy={!data&&!error}>
  <div className="project-heading"><div><h2>Project Workspace</h2>{data&&<p><strong>{data.customer?.name??'Customer not entered'}</strong> · {data.site?.name}</p>}</div><BackStep onBack={onBack}/></div>
  {error&&<p role="alert" className="form-error">{error}</p>}{!data&&!error&&<Loader>Loading project documents and history…</Loader>}
- {data&&<><div className="pz-action-row project-tabs" role="group" aria-label="Project sections">{['Overview','Project file','Documents','Activity','Site Details'].map(t=><Button key={t} variant="neutral" aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</Button>)}</div>
+ {data&&<><ChoiceBar label="Project sections" value={tab} onChange={setTab} options={['Overview','Project file','Documents','Activity','Site Details'].map(t=>[t,t] as const)}/>
  {tab==='Overview'&&<><h3>Project overview</h3><dl className="project-facts"><div><dt>Solution family</dt><dd>{data.families.map(familyLabel).join(' · ')}</dd></div><div><dt>Current workflow stage</dt><dd>{data.tasks.length?[...new Set(data.tasks.map((t:any)=>t.stage))].join(' · '):'No pending task'}</dd></div><div><dt>Responsible person / team</dt><dd>{data.tasks.length?[...new Set(data.tasks.map((t:any)=>t.responsibility))].join(' · '):'No pending responsibility'}</dd></div><div><dt>Documents</dt><dd>{data.documents.length} saved records / versions</dd></div></dl>
  <p>Approvals apply to the exact saved document version. Open Activity for recorded decisions and reasons.</p></>}
  {tab==='Project file'&&<ProjectFileView stages={data.file??[]} onPreview={(id)=>{const d=data.documents.find((x:any)=>x.id===id);if(!d?.pdf_url)return false;setPreview(d);return true;}}/>}

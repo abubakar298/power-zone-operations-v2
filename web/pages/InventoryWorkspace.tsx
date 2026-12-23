@@ -18,6 +18,7 @@ import {
 import { confirmTransition,confirmRevision } from "../confirm.js";
 import {DeleteButton} from '../ui/DeleteButton.js';
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 const empty: ReportEntry = {
   start: "",
   end: "",
@@ -333,8 +334,11 @@ export function InventoryWorkspace({
   if(initialJobKey&&!job)return <section>{error?<p role="alert">{error}</p>:<Loader>Opening the selected site reconciliation…</Loader>}</section>;
   return (
     <section className="pz-inventory">
-      <div className="pz-action-row">
-        {(accounts
+      <ChoiceBar
+        label="Inventory sections"
+        value={tab}
+        onChange={(t) => cleanNavigate(t)}
+        options={(accounts
           ? ["Receipts & Reconciliation"]
           : ops
             ? ["IRR Upload"]
@@ -344,17 +348,8 @@ export function InventoryWorkspace({
                 "Delivery Orders",
                 "Receipts & Reconciliation",
               ]
-        ).map((t) => (
-          <Button
-            key={t}
-            variant={tab === t ? "secondary" : "neutral"}
-            aria-pressed={tab === t}
-            onClick={() => cleanNavigate(t)}
-          >
-            {t}
-          </Button>
-        ))}
-      </div>
+        ).map((t) => [t, t] as const)}
+      />
       <h2>
         {accounts
           ? "Installation reconciliations received"
@@ -1017,17 +1012,18 @@ export function InventoryWorkspace({
                   </div>
                 </>
               )}
-              <div className="pz-action-row">
-                {[
+              <ChoiceBar
+                label="Reconciliation stage"
+                value={bucket}
+                onChange={setBucket}
+                clearTo=""
+                options={[
                   "IRR Received",
                   "Draft Reconciliation",
                   "Sent to Accounts",
-                ].map((b) => (
-                  <Button
-                    key={b}
-                    aria-pressed={bucket === b}
-                    onClick={() => setBucket(bucket === b ? "" : b)}
-                  >
+                ].map((b) => [
+                  b,
+                  <>
                     {b} ·{" "}
                     {
                       reports.filter(
@@ -1036,9 +1032,9 @@ export function InventoryWorkspace({
                           (b !== "IRR Received" || r.has_files || r.has_bulk_source),
                       ).length
                     }
-                  </Button>
-                ))}
-              </div>
+                  </>,
+                ] as const)}
+              />
               <div className="table-scroll">
                 <table>
                   <thead>

@@ -106,6 +106,8 @@ test('removed trips show on both DOs and reach Inventory returns with primary ce
  await ledger.getByLabel('Reason for deleting the DO').fill('Site delayed; material is back');
  const size=page.viewportSize();await page.setViewportSize({width:390,height:844});const remove=ledger.getByRole('button',{name:'Delete DO-TRIP'});await remove.scrollIntoViewIfNeeded();expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);await page.screenshot({path:test.info().outputPath('delete-do-phone.png')});await page.setViewportSize(size!);await remove.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('delete-do-desktop.png')});
  await remove.click();await expect.poll(()=>deletion?.reason).toBe('Site delayed; material is back');
+ // The reason clears once the deletion is saved; switching sooner asks about unsaved changes and stays on this DO.
+ await expect(ledger.getByLabel('Reason for deleting the DO')).toHaveValue('');
  await ledger.getByLabel('Issued material ledger').selectOption(parent.draftId);
  await expect(ledger.getByText(/PDO-TRIP cannot be deleted yet: some of its material/)).toBeVisible();await expect(ledger.getByRole('button',{name:'Delete PDO-TRIP'})).toHaveCount(0);
  await expect(ledger.getByRole('heading',{name:'PDO-TRIP'})).toBeVisible();

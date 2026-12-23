@@ -1,6 +1,7 @@
 import { closureEpcCategory, correctedClosureCategories, issuedUblSolarBasis } from './closure-budget-categories.js';
 import {historicalClosureException} from '../../shared/historical-closure-exceptions.js';
 import {qcMaterialHandoff,qcMaterialHandoffs} from './qc-material-handoff.js';
+import {quotationPayable} from '../../shared/quotation-payable.js';
 import {withAccountsIpo} from '../../shared/accounts-site-reference.js';
 import {ublProgrammeLinks} from '../ubl/programme-links.js';
 import {historicalApprovedOrder} from '../ubl/historical-approved-order.js';
@@ -178,9 +179,8 @@ export class AccountsRepository {
       )
     ).rows;
     const a = i.snapshot.allocation;
-    let approved = q?.snapshot.footer?.find(
-      (f: any) => f.label === "Net Total",
-    )?.amount;
+    // Tax Included quotations with the discount built into the prices save only "Total".
+    let approved = quotationPayable(q?.snapshot);
     let agreement: any;
     let agreementAmountsMatch = false;
     // Read the immutable authorisation behind this exact issuance, never current rates.

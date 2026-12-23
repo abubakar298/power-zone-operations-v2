@@ -17,6 +17,7 @@ import {ManagementApprovals} from './ManagementApprovals.js';
 import {useManagementSolar,ManagementSolarBucket,ManagementSolarDetails} from './ManagementSolarDashboard.js';
 import {dashboardCheckDue,dashboardRefreshIntervalMs,dashboardReturnGapMs} from '../workspaces/dashboard-refresh.js';
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 
 type Row={key:string;customer:string;program:string;variant:string;section:string;orderNumber:string;sourceOrderLabel:string;site:string;siteCode:string;customerPo:string;poReceived:string;delivery:string;installation:string;accountsDelivery?:string;accountsInstallation?:string;accountsReferences:string[];invoiceReferences:string[];accountSourceRows:number[];sourceRow:number;sourceSheet:string;sourceUrl:string;accountsUrl:string;mappingStatus:string;flags:string[];cancelled:boolean;transferred:boolean;active:boolean;delivered:boolean;installed:boolean;remarks:string;suggestedAccounts:{order:string;site:string;invoice:string;row:number}[]};
 type Received={rows:Row[];sourceDate:string;unallocatedAccounts:{customer:string;program:string;order:string;site:string;invoice:string;row:number}[]};
@@ -51,7 +52,7 @@ export function ManagementDashboard({session,onOpen,onOpenUps,onOpenSolar}:{sess
   {group&&<section id="management-received-pos" className="pz-stack" aria-label={`${group.label} received POs`}>
    <h2>{group.label} · POs received</h2>
    <p className="pz-caption">Atif’s IPO order number and Accounts’ invoicing reference are separate. Different numbers are expected; identity conflicts stay flagged. This bulk register is visible to Management only and has not been sent to IPOs Shared.</p>
-   <div className="pz-action-row">{filters.map(([value,label,test])=><Button key={value} variant={filter===value?'secondary':'neutral'} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label} ({all.filter(test).length})</Button>)}{group.customer==='UBL'&&<Button variant="secondary" onClick={onOpenUps}>Open existing UBL UPS costing</Button>}</div>
+   <div className="pz-action-row"><ChoiceBar label="Site filter" value={filter} onChange={setFilter} options={filters.map(([value,label,test])=>[value,<>{label} ({all.filter(test).length})</>] as const)}/>{group.customer==='UBL'&&<Button variant="secondary" onClick={onOpenUps}>Open existing UBL UPS costing</Button>}</div>
    <label className="pz-field">Search received POs<SearchInput type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Site, branch, IPO order, customer PO or invoice"/></label>
    <p className="pz-caption" role="status">{rows.length} orders shown · source checked {data?.sourceDate}. Transferred orders are retained in history and excluded from received totals. Cancelled orders are shown separately.</p>
    <div className="pz-table-scroll"><table className="master-table"><thead><tr><th>Site / branch</th><th>IPO · Atif’s order</th><th>Customer PO</th><th>Accounts’ reference · invoice</th><th>Delivery / installation</th><th>Mapping / evidence</th></tr></thead><PagedTableBody label="sites and documents">

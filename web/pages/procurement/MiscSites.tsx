@@ -9,6 +9,7 @@ import "./procurement.css";
 import type { MiscCatalogue, MiscCatItem } from "./MiscItemsBoq.js";
 import { fmtAt, fmtDay, qty } from "./types.js";
 import {SearchInput} from '../../ui/SearchInput.js';
+import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 interface MiscSite {
   recordId: string; siteName: string; siteCode: string; customer: string | null; region: string | null;
@@ -83,11 +84,7 @@ export function MiscSites({ session, mode }: { session: Session; mode: "buyer" |
           <span className="pr-muted">{mode === "store" ? "filled by Design with the survey report · send them with the site's material" : "filled by Design with the survey report · they count into Inventory status like any other item"}</span>
         </div>
         <div className="ops-tools">
-          <div className="ops-tabs">
-            {([["open", "To send", open], ["sent", "Sent", (data?.sites.length ?? 0) - open], ["all", "All", data?.sites.length ?? 0]] as const).map(([k, label, n]) => (
-              <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label} <span className="n">{n}</span></button>
-            ))}
-          </div>
+          <ChoiceBar label="Sites" value={tab} onChange={setTab} options={([["open", "To send", open], ["sent", "Sent", (data?.sites.length ?? 0) - open], ["all", "All", data?.sites.length ?? 0]] as const).map(([k, label, n]) => [k, <>{label} <span>{n}</span></>] as const)}/>
           <SearchInput type="text" className="sto-filter" aria-label="Filter sites" placeholder="Filter: site, code, customer, item…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         {!data ? <Loader/> : sites.length === 0 ? <p className="ops-empty">{tab === "open" ? "No misc items waiting to be sent." : "No sites here."}</p> : (
