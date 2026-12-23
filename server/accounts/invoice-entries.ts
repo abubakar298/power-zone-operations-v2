@@ -2,7 +2,7 @@ import {historicalInvoiceTerms, issuedInvoiceTerms, invoiceMilestones} from './i
 import {withAccountsIpo} from '../../shared/accounts-site-reference.js';
 import {ublProgrammeLinks,withProgrammeAccounts} from '../ubl/programme-links.js';
 import {partialSolarInvoiceDate} from './partial-solar-delivery.js';
-import {invoiceSubmissions,submissionMatches,submissionReferences,submissionBillingBasis,submissionKey} from './invoice-submission-state.js';
+import {invoiceSubmissions,milestoneSubmissionCovers,submissionMatches,submissionReferences,submissionBillingBasis,submissionKey} from './invoice-submission-state.js';
 import {paymentRegisterData} from './payment-records.js';
 import {applyOperationsStages} from './site-projection.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
@@ -143,12 +143,13 @@ export function invoiceSubmissionRows(ready:any[],issued:any[],entries:any[],sub
   const refs=own.length?own.map(e=>e.pt_reference):candidate.invoiceReferences??[];
   const invoiceCreated=own.length>0||issued.includes(candidate);
   const billingStage=candidate.deliveryOnly===true||candidate.installation===false||candidate.projectType==='delivery-only'?'delivery-only':candidate.milestone==='delivery'?'delivery':'completion';
-  // A milestone-level submission saved before separate invoices covers every invoice then recorded.
+  // A milestone-level submission saved before separate invoices covers every invoice then recorded,
+  // never an extra invoice recorded afterwards.
   const legacySubmission=submissions.find(s=>!s.invoice_entry_id&&submissionMatches(candidate,s));
-  const invoices=own.map(e=>{const state=invoiceState(e,updates),submission=submissions.find(s=>s.invoice_entry_id===e.id)??legacySubmission;
+  const invoices=own.map(e=>{const state=invoiceState(e,updates),submission=submissions.find(s=>s.invoice_entry_id===e.id)??(legacySubmission&&milestoneSubmissionCovers(legacySubmission,e)?legacySubmission:undefined);
    return {key:entryInvoiceKey(e.id),entryId:e.id,reference:e.pt_reference,stage:e.invoice_stage??defaultInvoiceStage({...candidate,billingStage}),label:e.invoice_label??null,entryDate:e.entry_date,notes:e.notes,...state,submittedOn:submission?.submitted_on??null,submissionId:submission?.id??null};});
   const siteUpdate=updates.find(u=>u.invoice_key===siteInvoiceKey(candidate));
-  const row={...candidate,billingStage,invoiceCreated,invoiceReferences:invoiceCreated?refs:[],invoiceEntryId:own[0]?.id,invoices,legacySubmitted:!!legacySubmission,
+  const row={...candidate,billingStage,invoiceCreated,invoiceReferences:invoiceCreated?refs:[],invoiceEntryId:own[0]?.id,invoices,
    unsubmittedInvoices:invoices.filter(i=>!i.submittedOn).length,missingAmounts:invoices.filter(i=>!i.amount).length,
    siteDelay:!own.length&&siteUpdate?.delay_reason?{key:siteInvoiceKey(candidate),version:siteUpdate.version,reason:siteUpdate.delay_reason,label:delayReasonLabels[siteUpdate.delay_reason as keyof typeof delayReasonLabels],note:siteUpdate.delay_note}:null,siteDelayVersion:siteUpdate?.version??0,siteDelayKey:siteInvoiceKey(candidate)};
   if(!result.some(r=>same(r,row)&&r.milestone===row.milestone))result.push(row);
@@ -157,7 +158,7 @@ export function invoiceSubmissionRows(ready:any[],issued:any[],entries:any[],sub
 }
 /** Invoices to Submit keeps a site while any of its separate invoices is unsubmitted. */
 export function pendingSubmission(row:any,submissions:any[]){
- if(row.invoices?.length)return !row.legacySubmitted&&row.invoices.some((i:any)=>!i.submittedOn);
+ if(row.invoices?.length)return row.invoices.some((i:any)=>!i.submittedOn);
  return !submissions.some(e=>submissionMatches(row,e));
 }
 
@@ -169,7 +170,7 @@ export async function invoiceRegister(pool:Pool,actor:string){
  const submissions=await invoiceSubmissions(pool),updates=await latestInvoiceUpdates(pool),submissionRows=invoiceSubmissionRows(rows,alreadyIssued,entries,submissions,updates).filter(r=>pendingSubmission(r,submissions));
  for(const entry of [...entries,...imported]){
   const own=entry.imported?[]:submissions.filter(e=>e.invoice_entry_id===entry.id);
-  entry.submissions=(own.length?own:submissions.filter(e=>!e.invoice_entry_id&&(entry.knownMilestones??[entry.milestone]).some((milestone:string)=>submissionMatches({key:entry.snapshot.sourceKey??entry.site_key,milestone},e)))).map(e=>({milestone:e.milestone,date:e.submitted_on}));
+  entry.submissions=(own.length?own:submissions.filter(e=>!e.invoice_entry_id&&(entry.imported||milestoneSubmissionCovers(e,entry))&&(entry.knownMilestones??[entry.milestone]).some((milestone:string)=>submissionMatches({key:entry.snapshot.sourceKey??entry.site_key,milestone},e)))).map(e=>({milestone:e.milestone,date:e.submitted_on}));
   if(!entry.imported)Object.assign(entry,invoiceState(entry,updates),{invoiceKey:entryInvoiceKey(entry.id)});
  }
  const shown=(rows:any[])=>rows.map(r=>withAccountsIpo(r));
@@ -252,7 +253,7 @@ export async function recordInvoiceSubmission(pool:Pool,actor:string,raw:unknown
   if(!candidate.invoices.length&&input.invoiceEntryId)throw new HttpError(409,'Invoice record not found for this site milestone.');
   const invoice=separate?entries.find(e=>e.id===separate.entryId):undefined;
   if(invoice?.entry_date&&input.submissionDate<invoice.entry_date)throw new HttpError(422,'Submission date cannot be before the recorded invoice date.');
-  if(existing.some(e=>!e.invoice_entry_id&&submissionMatches(candidate,e)))throw new HttpError(409,'This invoice milestone is already marked submitted.');
+  if((!separate||separate.submittedOn)&&existing.some(e=>!e.invoice_entry_id&&submissionMatches(candidate,e)))throw new HttpError(409,'This invoice milestone is already marked submitted.');
   if(separate?.submittedOn)throw new HttpError(409,'This invoice is already marked submitted.');
   if(!separate&&existing.some(e=>submissionMatches(candidate,e)))throw new HttpError(409,'This invoice milestone is already marked submitted.');
   const source=(await c.query('SELECT version,snapshot FROM accounts_source_registers ORDER BY version DESC LIMIT 1')).rows[0];

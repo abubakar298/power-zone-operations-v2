@@ -26,6 +26,16 @@ export async function invoiceSubmissions(c:Pool|PoolClient){
  return rows.map(({linked_customer_name,linked_ipo_id,...event})=>linked_customer_name&&isMissingInvoiceCustomer(event.snapshot.customer)?{...event,snapshot:{...event.snapshot,customer:linked_customer_name,customerLink:{basis:'Exact saved IPO customer',ipoId:linked_ipo_id,originalCustomer:event.snapshot.customer??null}}}:event);
 }
 export function submissionMatches(row:Row,event:Row){return submissionMilestone(row.milestone)===event.milestone&&[row.sourceKey,row.key,row.site_key].filter(Boolean).some(key=>submissionKey(key)===event.source_key);}
+/** Printed numbers in one saved reference, without a programme order suffix: "27-10590-39/70 27-10590-S-39/70". */
+const printedNumbers=(value:unknown)=>String(value??'').split(/\s+\/\s+|,\s*|\s*&\s*|\s+(?=\d{2}-\d{4,})/).map(v=>v.trim().toLowerCase().replace(/-\d+\/\d+$/,'')).filter(Boolean);
+/** A milestone-level submission (no separate invoice named) covers the invoices recorded
+ * before it and any number it names. An extra invoice recorded later is submitted on its own. */
+export function milestoneSubmissionCovers(event:Row,entry:Row){
+ if(event.invoice_entry_id)return false;
+ if(!event.created_at||!entry.created_at||new Date(entry.created_at).getTime()<=new Date(event.created_at).getTime())return true;
+ const named=new Set([event.invoice_reference,...(event.snapshot?.invoiceReferences??[])].flatMap(printedNumbers));
+ return printedNumbers(entry.pt_reference).some(n=>named.has(n));
+}
 /** Reporting overlay only. Never replace invoice references, quantities or money. */
 export function applyInvoiceSubmissionStages(snapshot:Row,events:Row[]):Row{
  return {...snapshot,registers:(snapshot.registers??[]).map((register:Row)=>({...register,rows:register.rows.map((row:Row)=>{
