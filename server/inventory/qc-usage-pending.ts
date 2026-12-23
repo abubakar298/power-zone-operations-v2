@@ -23,6 +23,22 @@ export async function sitesAwaitingQcUsage(db:Pool,sites:{id:string;ipo:string}[
    ) v ON true
    WHERE v.snapshot->>'combinedPlan' IS NULL
     AND EXISTS(SELECT 1 FROM jsonb_array_elements(v.snapshot->'sites') s WHERE s->>'registeredSiteId'=ANY($1::text[]))
+  ), documents AS MATERIALIZED (
+   -- Every active DO is read once here. Reading them again for each prepared site passed the database time limit.
+   SELECT d.id,d.draft_id::text AS draft_id,d.snapshot#>>'{combinedPlan,fixedDraftId}' AS fixed_draft_id,
+    d.snapshot#>>'{combinedPlan,variableDraftId}' AS variable_draft_id,${dispatchReconciliationEligibleSql} AS eligible
+   FROM inventory_material_dispatches_active d
+  ), prepared_documents AS (
+   SELECT DISTINCT link.draft_id,d.id,d.eligible
+   FROM documents d
+   CROSS JOIN LATERAL (VALUES(d.draft_id),(d.fixed_draft_id),(d.variable_draft_id)) link(draft_id)
+   WHERE link.draft_id IS NOT NULL AND (d.eligible OR d.id=ANY($2::uuid[]))
+  ), issued AS (
+   SELECT d.draft_id,jsonb_agg(jsonb_build_object('id',d.id,'key',l.line_key,'quantity',l.quantity::text,
+    'eligible',d.eligible)) AS lines
+   FROM prepared_documents d
+   JOIN inventory_material_dispatch_lines l ON l.dispatch_id=d.id
+   GROUP BY d.draft_id
   )
   SELECT p.snapshot, s->>'registeredSiteId' AS board_id, s->>'siteId' AS site_id, usage.snapshot AS usage,
    issued.lines AS issues
@@ -33,15 +49,7 @@ export async function sitesAwaitingQcUsage(db:Pool,sites:{id:string;ipo:string}[
    WHERE draft_id=p.id AND site_id::text=s->>'siteId'
    ORDER BY version DESC LIMIT 1
   ) usage ON true
-  CROSS JOIN LATERAL (
-   SELECT jsonb_agg(jsonb_build_object('id',d.id,'key',l.line_key,'quantity',l.quantity::text,
-    'eligible',${dispatchReconciliationEligibleSql})) AS lines
-   FROM inventory_material_dispatches_active d
-   JOIN inventory_material_dispatch_lines_active l ON l.dispatch_id=d.id
-   WHERE (d.draft_id=p.id OR d.snapshot#>>'{combinedPlan,fixedDraftId}'=p.id::text
-    OR d.snapshot#>>'{combinedPlan,variableDraftId}'=p.id::text)
-    AND (${dispatchReconciliationEligibleSql} OR d.id=ANY($2::uuid[]))
-  ) issued
+  LEFT JOIN issued ON issued.draft_id=p.id::text
   WHERE s->>'registeredSiteId'=ANY($1::text[])
  `,[ids,qcReviewedDispatches]);
 
