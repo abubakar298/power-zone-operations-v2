@@ -12,6 +12,7 @@ import {usePageChoice} from '../navigation/page-steps.js';
 import { api, ApiError, type Session } from "../api.js";
 import { canWriteMaster } from "../../server/masters/permissions.js";
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 type Kind = "customers" | "sites" | "brands" | "rates" | "rules" | "items";
 type Row = Record<string, string | number | null>;
 type Data = Record<Kind, Row[]> & {
@@ -243,30 +244,27 @@ export function Masters({
   if (kind === "rates") rows.sort((a, b) => compareRateItems(String(a.key), String(b.key)));
   return (
     <section className="masters" aria-label="Master data">
-      <div
-        className="master-tabs"
-        role="tablist"
-        aria-label="Master data sections"
-      >
-        {(allowedKinds ?? Object.keys(titles) as Kind[]).map((k) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={!catalogueOpen && kind === k}
-            className={!catalogueOpen && kind === k ? "selected" : ""}
-            onClick={() => {
-              setCatalogueOpen(false);
-              setKind(k);
-              setQuery("");
-              setFilter("All");
-              setMessage("");
-            }}
-          >
-            {session.user.role === "Coordinator" && k === "customers" ? "Customer Database" : titles[k]} <span>{data?.[k].length ?? "…"}</span>
-          </button>
-        ))}
-        {session.user.role === "Coordinator" && <button role="tab" aria-selected={catalogueOpen} className={catalogueOpen ? "selected" : ""} onClick={()=>setCatalogueOpen(true)}>Item Descriptions <span>{data ? (data as any).catalogue?.length ?? 0 : "…"}</span></button>}
-      </div>
+      <ChoiceBar<Kind | "catalogue">
+        className="master-sections"
+        kind="tabs"
+        label="Master data sections"
+        value={catalogueOpen ? "catalogue" : kind}
+        onChange={(k) => {
+          if (k === "catalogue") {
+            setCatalogueOpen(true);
+            return;
+          }
+          setCatalogueOpen(false);
+          setKind(k);
+          setQuery("");
+          setFilter("All");
+          setMessage("");
+        }}
+        options={[
+          ...(allowedKinds ?? Object.keys(titles) as Kind[]).map((k) => [k, <>{session.user.role === "Coordinator" && k === "customers" ? "Customer Database" : titles[k]} <span>{data?.[k].length ?? "…"}</span></>] as const),
+          ...(session.user.role === "Coordinator" ? [["catalogue", <>Item Descriptions <span>{data ? (data as any).catalogue?.length ?? 0 : "…"}</span></>] as const] : []),
+        ]}
+      />
       {data && session.user.role !== "Coordinator" && (catalogueOpen?<BackStep onBack={()=>setCatalogueOpen(false)}/>:<Button variant="secondary" onClick={()=>setCatalogueOpen(true)}>PT Item catalogue & approved rules</Button>)}
       {catalogueOpen && data ? <InventoryCatalogue data={data} session={session} onSaved={load}/> : <>
       <div className="master-toolbar">

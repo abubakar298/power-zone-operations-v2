@@ -10,6 +10,7 @@ import { Field } from "../ui/Field.js";
 import { StatusBadge } from "../ui/StatusBadge.js";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges.js";
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 const stages = [
   "Survey Requests & Tracking",
   "Recommendations—Pending Submission",
@@ -360,32 +361,18 @@ export function UblWorkflow({
         ))}
       {!selected ? (
         <>
-          <div className="pz-action-row">
-            <Button
-              aria-pressed={filter === "All"}
-              onClick={() => setFilter("All")}
-            >
-              All {departmentRows.length}
-            </Button>
-            {filters.map((s) => (
-              <Button
-                key={s}
-                variant={filter === s ? "secondary" : "neutral"}
-                aria-pressed={filter === s}
-                onClick={() => setFilter(s)}
-              >
-                {s}{" "}
-                <strong>
-                  {departmentRows.filter((r) => matches(r, s)).length}
-                </strong>
-              </Button>
-            ))}
-            <Button onClick={() => setFilter("Deferred")}>Deferred</Button>
-            <Button onClick={() => setFilter("Declined")}>Declined</Button>
-            <Button onClick={() => setFilter("Confirmed BOQ issued")}>
-              Handoff history
-            </Button>
-          </div>
+          <ChoiceBar
+            label="Site filter"
+            value={filter === "Confirmed BOQ issued" && !filters.includes(filter) ? "history" : filter}
+            onChange={(next) => setFilter(next === "history" ? "Confirmed BOQ issued" : next)}
+            options={[
+              ["All", <>All {departmentRows.length}</>],
+              ...filters.map((s) => [s, <>{s} <strong>{departmentRows.filter((r) => matches(r, s)).length}</strong></>] as const),
+              ["Deferred", "Deferred"],
+              ["Declined", "Declined"],
+              ["history", "Handoff history"],
+            ]}
+          />
           <Field
             id="ubl-workflow-search"
             label="Search site, branch, job ID or configuration"

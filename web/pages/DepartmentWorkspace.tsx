@@ -48,6 +48,7 @@ import {
 } from "../components/WorkspaceFilters.js";
 import { bucketLabel, designBuckets, coordinationBuckets, visibleCoordinationBuckets, iposSharedBucket, cancelledSitesBucket } from "../workspaces/project-routes.js";
 import { CancelledSitesList } from "../components/CancelledSitesList.js";
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 const followupPage = coordinationBuckets[5];
 const oldPoReceiptPage = coordinationBuckets[6];
 const directPoPage = "Direct PO";
@@ -567,20 +568,7 @@ export function DepartmentWorkspace({
       {retireBoq&&<RetireBoqDialog task={retireBoq} session={session} onClose={()=>setRetireBoq(undefined)} onRetired={async message=>{setRetireBoq(undefined);setNotice(message);await load();}}/>}
       {closeRevision&&<CloseRevisionDialog task={closeRevision} session={session} onClose={()=>setCloseRevision(undefined)} onClosed={async message=>{setCloseRevision(undefined);setNotice(message);await load();}}/>}
       {manager && (
-        <div className="pz-action-row">
-          <Button
-            aria-pressed={scope === "mine"}
-            onClick={() => setScope("mine")}
-          >
-            My Tasks
-          </Button>
-          <Button
-            aria-pressed={scope === "team"}
-            onClick={() => setScope("team")}
-          >
-            Team Tasks
-          </Button>
-        </div>
+        <ChoiceBar label="Task owner" value={scope} onChange={setScope} options={[["mine", "My Tasks"], ["team", "Team Tasks"]]}/>
       )}
       {page === "Workspace" && (
         <>

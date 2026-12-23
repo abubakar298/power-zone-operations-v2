@@ -17,6 +17,7 @@ import '../ui/accounts.css';
 import './mbl-invoices.css';
 import {DeleteButton} from '../ui/DeleteButton.js';
 import {SearchInput} from '../ui/SearchInput.js';
+import {ChoiceBar} from '../ui/ChoiceBar.js';
 
 /** MBL (Meezan Bank) invoice tracking, in Accounts. Brief: Muaz, November 2026.
  * Emails are notify-only; every email waits in the Outbox in Review mode. */
@@ -86,10 +87,7 @@ function InvoiceList({data,post,onChanged,session}:{data:any;post:<T>(p:string,b
   {data.totals.billingUnreadable&&<p className="mbl-mode mbl-mode--live" role="status"><strong>Accounts → Billing could not be read</strong><span>Payments recorded in Billing are not shown just now. Refresh in a minute.</span></p>}
   <div className="mbl-filters">
    <Field id="mbl-search" label="Search invoice, PO, branch or description"><SearchInput id="mbl-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
-   <div className="mbl-status-filter" role="group" aria-label="Filter by status">
-    <Button variant="neutral" aria-pressed={!status} onClick={()=>setStatus('')}>All · {data.items.length}</Button>
-    {mblStatuses.map(s=><Button key={s} variant="neutral" aria-pressed={status===s} onClick={()=>setStatus(status===s?'':s)}>{s} · {counts[s]}</Button>)}
-   </div>
+   <ChoiceBar className="mbl-status-filter" label="Filter by status" value={status} onChange={setStatus} clearTo="" options={[['',<>All · {data.items.length}</>],...mblStatuses.map(s=>[s,<>{s} · {counts[s]}</>] as const)]}/>
   </div>
   <div className="pz-table-scroll"><table className="mbl-table mbl-table--wide">
    <thead><tr><th>SR#</th><th>Invoice</th><th>PO / reference</th><th>Branch / site</th><th className="accounts-money">Amount · PKR</th><th>Submitted on</th><th className="accounts-money">Days with MBL</th><th className="accounts-money">Balance · PKR</th><th>Status</th><th>Action</th></tr></thead>

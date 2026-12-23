@@ -7,6 +7,7 @@ import { Field } from "../../ui/Field.js";
 import { StatusBadge } from "../../ui/StatusBadge.js";
 import { STAGE_KEYS, STAGE_LABELS, STAGE_COLOURS, pathFor, fmtDay, fmtAt, today, missingDocs, OVERDUE_TEXT, type SiteRow, type StageKey } from "./stages.js";
 import {DeleteButton} from '../../ui/DeleteButton.js';
+import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 export interface Reference {
   stages: { key: StageKey; label: string }[];
@@ -220,11 +221,7 @@ export function SiteDetail({ session, id, reference, onBack }: { session: Sessio
           {needsScope && (
             <>
               <p className="sw-muted">Are we installing and commissioning this site, or is it delivery only?</p>
-              <div className="sw-choice" role="radiogroup" aria-label="Scope">
-                {reference.scopes.map((s) => (
-                  <label key={s.key}><input type="radio" name="sw-scope" checked={f.scope === s.key} onChange={() => { set({ scope: s.key }); void post(`/site-workflow/${id}/update`, { scope: s.key }, "Scope saved."); }} />{s.label}</label>
-                ))}
-              </div>
+              <ChoiceBar label="Scope" value={f.scope ?? ""} onChange={(scope) => { set({ scope }); void post(`/site-workflow/${id}/update`, { scope }, "Scope saved."); }} options={reference.scopes.map((s) => [s.key, s.label] as const)}/>
             </>
           )}
           {next ? (
