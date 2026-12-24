@@ -49,7 +49,7 @@ export function MblInvoices({session}:{session:Session}){
   ['settings','Settings',mode?(mode.delivery==='live'?'Live':'Test'):'…',mode?`${mode.send==='review'?'Review mode':'Auto mode'} · ${mode.contactsReady?'recipients set':'recipients not set'}`:'Loading'],
  ];
  return <section className="mbl-invoices">
-  <header className="mbl-heading"><h2>MBL invoices</h2><p className="pz-caption">Meezan Bank invoices by MBL stamp date, with one daily submission email and one weekly status email to MBL.</p></header>
+  <header className="mbl-heading"><h2>MBL invoices</h2></header>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {mode&&<ModeNotice mode={mode}/>}
   <div className="stage-grid workspace-buckets mbl-buckets" role="group" aria-label="MBL invoice tracking">
@@ -372,7 +372,7 @@ function SettingsPanel({post,session,onChanged}:{post:<T>(p:string,b:unknown)=>P
    <header className="accounts-panel-heading"><h2>Emails to MBL</h2></header>
    <p className="pz-caption">MBL gets at most two kinds of email, never one per invoice. Both go on working days only.</p>
    {!s.contactsReady&&<p className="mbl-mode mbl-mode--live" role="status"><strong>No recipients yet</strong><span>{s.delivery_mode==='test'?'Add our internal CC list above and save: in Test mode emails go only there.':'Add the MBL To addresses above and save.'} Until then no emails are made.</span></p>}
-   <label className="mbl-check"><input type="checkbox" checked={f.digestEnabled} onChange={e=>set('digestEnabled',e.target.checked)}/> <span><strong>Daily submission email</strong><small>One email listing the invoices whose MBL stamp was recorded since the last one, with their stamped copies. Only on days something was submitted.</small></span></label>
+   <label className="mbl-check"><input type="checkbox" checked={f.digestEnabled} onChange={e=>set('digestEnabled',e.target.checked)}/> <span><strong>Daily submission email</strong><small>One email listing the invoices whose MBL stamp was recorded since the last one, with their stamped copies. A submission recorded after the time below goes in the next working day's email.</small></span></label>
    <div className="pz-form-grid">
     <Field id="mbl-digest-time" label="Daily email time (PKT)"><input id="mbl-digest-time" type="time" value={f.digestTime} onChange={e=>set('digestTime',e.target.value)}/></Field>
    </div>

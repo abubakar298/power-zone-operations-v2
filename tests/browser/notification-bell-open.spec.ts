@@ -86,6 +86,21 @@ test('Opening either notification bell persists acknowledgment, retains history 
       await page.unroute('**/api/notifications/read');
       await page.getByRole('button',{name:'Mark all as read',exact:true}).click();
       await expect(page.getByRole('button',{name:'Notifications, 0 unread',exact:true})).toBeVisible();
+      // One "Mark all as read", no per-notice button or filters, and a cross closes the window.
+      const panel = page.locator('.notification-panel');
+      await expect(panel.getByRole('button',{name:/^(Mark read|Mark unread|Unread|Pending|History)$/})).toHaveCount(0);
+      const all = (await panel.locator('.notification-toolbar span').boundingBox())!;
+      const markAll = (await panel.getByRole('button',{name:'Mark all as read',exact:true}).boundingBox())!;
+      const close = panel.getByRole('button',{name:'Close notifications',exact:true});
+      const cross = (await close.boundingBox())!;
+      expect(Math.abs(all.y + all.height / 2 - markAll.y - markAll.height / 2)).toBeLessThan(2);
+      expect(Math.abs(markAll.x + markAll.width - cross.x - cross.width)).toBeLessThan(2);
+      await panel.screenshot({path:`test-results/notification-panel-${route.slice(1)}.png`});
+      await page.setViewportSize({width:375,height:812});
+      await page.screenshot({path:`test-results/notification-phone-${route.slice(1)}.png`});
+      await page.setViewportSize({width:1280,height:720});
+      await close.click();
+      await expect(panel).toHaveCount(0);
     }
   } finally {
     await coordinatorContext.close();

@@ -5,7 +5,7 @@ import {z} from 'zod';
 import {HttpError} from '../http/errors.js';
 import {transaction} from '../db/transaction.js';
 import {storeUpload,withStoredContent} from '../documents/stored-content.js';
-import {addDays,balance,dailyEmailDue,daysWithMbl,inFollowUpWindow,mblBillingCustomer,mblContactsReady,mblRecipients,mblStatus,pktDate,received,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
+import {addDays,balance,dailyEmailDue,dailyEmailWindow,daysWithMbl,inFollowUpWindow,mblBillingCustomer,mblContactsReady,mblRecipients,mblStatus,pktDate,received,weeklyStatusDue,weeklySummary,type MblRecipientSettings,type WeeklyInvoice} from '../../shared/mbl-invoices.js';
 import {billingEntries,matchBilling,rowRecords,type BillingPaymentRecord,type BillingReceipt,type BillingRow} from '../accounts/billing-payments.js';
 import {receiptLedgerKey} from '../accounts/invoice-receipt-state.js';
 import {digestEmail,renderMblEmail,testEmail,weeklyEmail,withoutLogo,type EmailContent} from './email.js';
@@ -603,16 +603,16 @@ export class MblInvoicesRepository {
   for(const f of ordered){if(total+Number(f.size)>MAX_ATTACHMENT_BYTES)break;total+=Number(f.size);attached.push({id:f.id,invoice_id:f.invoice_id});}
   return {attached,left:ordered.length-attached.length};
  }
- /** Items for the daily email: submission recorded in the last 7 days with its stamped scan, not yet in a daily email of this mode. */
- private async dailyItems(c:Db,s:Settings){
+ /** Items for the daily email: submission recorded in the window (by default the last 7 days) with its stamped scan, not yet in a daily email of this mode. */
+ private async dailyItems(c:Db,s:Settings,window:{from:Date;until:Date|null}={from:new Date(this.now().getTime()-7*86400000),until:null}){
   return (await c.query(`SELECT i.id,i.invoice_number,i.po_reference,i.branch,i.description,i.amount::text AS amount,i.submitted_on::text AS submitted_on FROM mbl_invoices i
-   WHERE NOT i.invoice_pending AND i.submitted_on IS NOT NULL AND i.submission_recorded_at>$2::timestamptz-interval '7 days'
+   WHERE NOT i.invoice_pending AND i.submitted_on IS NOT NULL AND i.submission_recorded_at>=$2::timestamptz AND ($3::timestamptz IS NULL OR i.submission_recorded_at<$3::timestamptz)
     AND EXISTS(SELECT 1 FROM mbl_invoice_files f WHERE f.invoice_id=i.id AND f.kind='stamped')
     AND NOT EXISTS(SELECT 1 FROM mbl_email_items x JOIN mbl_email_log e ON e.id=x.email_id WHERE x.invoice_id=i.id AND x.submitted_on=i.submitted_on AND e.kind='digest' AND e.mode=$1 AND NOT(e.status='discarded' AND e.error IS NOT NULL))
-   ORDER BY i.submitted_on,i.invoice_number`,[s.delivery_mode,this.now()])).rows;
+   ORDER BY i.submitted_on,i.invoice_number`,[s.delivery_mode,window.from,window.until])).rows;
  }
  private async queueDaily(c:Db,s:Settings,date:string){
-  const rows=await this.dailyItems(c,s);
+  const rows=await this.dailyItems(c,s,dailyEmailWindow(date,s.digest_time,s.holidays??[]));
   if(!rows.length)return undefined;
   const files=await this.stampedCopies(c,rows.map(r=>r.id));
   const note=`Attached: our MBL-stamped ${files.attached.length===1?'copy':'copies'} of ${files.attached.length===rows.length?'these invoices':`${files.attached.length} of these invoices; the rest are available on request`}.`;
@@ -643,7 +643,7 @@ export class MblInvoicesRepository {
     const w=(await c.query(`SELECT id,week_start::text AS week_start,week_end::text AS week_end FROM mbl_weekly_summaries WHERE automatic AND week_end=$1`,[current.weekEnd])).rows[0];
     if(w&&!summaryError)await this.queueWeekly(c,w,s,null,`weekly:${w.week_end}:${s.delivery_mode}`).catch(e=>console.error(JSON.stringify({event:'mbl_invoices.weekly_email_waiting',error:safeError(e)})));
    }
-   // Daily email: once a working day from its time, only when something was submitted.
+   // Daily email: once a working day from its time, only for submissions recorded before that time.
    const day=dailyEmailDue(now,s.digest_time,holidays);
    let daily=false;
    if(day&&s.digest_enabled&&mblContactsReady(s))daily=!!await this.queueDaily(c,s,day);

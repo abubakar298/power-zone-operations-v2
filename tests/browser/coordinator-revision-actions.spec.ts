@@ -20,7 +20,11 @@ for(const stage of ['ready','followup'] as const)test(`Coordinator starts a ${st
  if(stage==='followup'){
   await expect(page.getByRole('columnheader',{name:'Customer response'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:/^PO Receipt/})).toHaveCount(0);
-  await page.getByRole('button',{name:'Record Heads-up',exact:true}).click();
+  // Record Heads-up sits at the top right, in front of the page heading, and is shown once.
+  const headsUp=page.getByRole('button',{name:'Record Heads-up',exact:true});
+  await expect(headsUp).toHaveCount(1);
+  await expect(page.locator('.page-heading-actions').getByRole('button',{name:'Record Heads-up',exact:true})).toBeVisible();
+  await headsUp.click();
   await expect(page.getByRole('heading',{name:'Record Heads-up',exact:true})).toBeVisible();
   await topBack(page);
   await row.getByRole('button',{name:'Review',exact:true}).click();

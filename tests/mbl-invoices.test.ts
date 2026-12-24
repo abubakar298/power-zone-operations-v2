@@ -83,6 +83,34 @@ test('daily submission email: one batched email a working day, never one per inv
  }finally{await db.close();}
 });
 
+test('daily submission email: the set time is a cut-off; a later submission waits for the next working day',async()=>{
+ const db=await testDatabase();try{
+  const u=await users(db.pool),h=harness(db.pool,pkt('2026-12-03','09:00'));
+  await h.repo.setPassword(u.Accounts,{password:'abcdefghijklmnop'});
+  let s=await h.repo.settings(u.Accounts);
+  await h.repo.saveSettings(u.Accounts,settingsInput(s,{internalCc:['accounts@pz.example'],digestEnabled:true,sendMode:'auto'}));
+  const made=async()=>(await db.pool.query(`SELECT e.dedupe_key,array_agg(i.invoice_number ORDER BY i.invoice_number) AS numbers FROM mbl_email_log e JOIN mbl_email_items x ON x.email_id=e.id JOIN mbl_invoices i ON i.id=x.invoice_id WHERE e.kind='digest' GROUP BY e.dedupe_key ORDER BY e.dedupe_key`)).rows.map(r=>[r.dedupe_key,r.numbers]);
+  // Thursday: nothing waiting at 10:00, one recorded at 15:17. No email that afternoon.
+  h.at(pkt('2026-12-03','10:00'));await h.repo.sweep();
+  h.at(pkt('2026-12-03','15:17'));await submitted(h,u.Accounts,'27-90020','2026-12-03');
+  h.at(pkt('2026-12-03','15:18'));await h.repo.sweep();
+  assert.deepEqual(await made(),[],'recorded after 10:00: not sent the same day');
+  // Friday 09:59 still counts; exactly 10:00 does not. The server was off at 10:00: caught up at 11:30, same cut-off.
+  h.at(pkt('2026-12-04','09:59'));await submitted(h,u.Accounts,'27-90021','2026-12-04');
+  h.at(pkt('2026-12-04','10:00'));await submitted(h,u.Accounts,'27-90022','2026-12-04');
+  h.at(pkt('2026-12-04','11:30'));await h.repo.sweep();await h.repo.sweep();
+  assert.deepEqual(await made(),[['digest:2026-12-04:test',['27-90020','27-90021']]]);
+  assert.equal(h.sent.length,1,'Auto mode sends it once');
+  // Friday's late one waits over a weekend and a holiday week (10 days): it is not forgotten.
+  s=await h.repo.settings(u.Accounts);
+  await h.repo.saveSettings(u.Accounts,settingsInput(s,{holidays:['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11']}));
+  h.at(pkt('2026-12-05','10:00'));await h.repo.sweep();h.at(pkt('2026-12-11','10:00'));await h.repo.sweep();
+  assert.equal((await made()).length,1);
+  h.at(pkt('2026-12-14','10:00'));await h.repo.sweep();
+  assert.deepEqual((await made())[1],['digest:2026-12-14:test',['27-90022']]);
+ }finally{await db.close();}
+});
+
 test('weekly status email: one email for everything with MBL; stamped copies for old, unpaused, unpaid invoices; Live asks first',async()=>{
  const db=await testDatabase();try{
   const u=await users(db.pool),h=harness(db.pool,pkt('2026-11-30','12:00'));

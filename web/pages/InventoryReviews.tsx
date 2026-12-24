@@ -43,7 +43,7 @@ export function InventoryReviews({session,onLogout,reviewScope,mode="closing"}:{
   <header className="ob-header"><Button className="ob-mobile-toggle" aria-label="Open navigation" onClick={()=>setMobile(!mobile)}><Icon name="menu"/></Button><Brand compact/><div className="ob-header-actions"><ManagementHeaderSwitcher session={session} value="inventory"/><WorkspaceAccountMenu name={session.user.displayName} csrfToken={session.csrfToken} label={'Inventory'} onSignOut={async()=>{if(!confirmLeaveWorkspace())return;try{await api('/auth/logout',{csrf:session.csrfToken,body:{}});onLogout();}catch(e){setError((e as Error).message);}}}/></div></header>
   <InventoryNavigation mode="dispatcher" active={mode==='parent'?'parent-dos':'reconciliations'} mobile={mobile}/>
   <main className="ob-main">
-   <div className="ob-page-title"><div><h1>{reviewScope?.title??(mode==='parent'?'Parent DO reconciliation':'Closing reconciliations')}</h1><p>Review differences and preserve verified conclusions.</p></div></div>
+   <div className="ob-page-title"><div><h1>{reviewScope?.title??(mode==='parent'?'Parent DO reconciliation':'Closing reconciliations')}</h1></div></div>
    {error&&<p className="form-error" role="alert">{error}</p>}{notice&&<p className="ob-success" role="status">{notice}</p>}
    {data&&!detail&&mode!=='parent'&&<StandaloneClosingReviews reviewRows={data.rows} busy={busy} onReview={id=>void open(id)}/>}
    {data&&!detail&&<section className="pz-panel pz-stack">

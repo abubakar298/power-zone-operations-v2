@@ -42,6 +42,8 @@ test('a Meezan submission recorded in Billing appears in MBL invoices, waiting f
   // Accounts uploads the scan: the invoice goes in the daily submission email.
   await repo.recordSubmission(ids.Accounts,id,{version:d.item.version,submittedOn:'2026-11-02',submittedBy:'',method:'By hand',stamped:scan});
   clock=pkt('2026-11-30','10:05');await repo.sweep();
+  assert.equal((await db.pool.query('SELECT count(*)::int n FROM mbl_email_log')).rows[0].n,0,'recorded after the 10:00 cut-off: it waits for the next working day');
+  clock=pkt('2026-12-01','10:00');await repo.sweep();
   assert.deepEqual((await db.pool.query(`SELECT kind FROM mbl_email_log ORDER BY created_at`)).rows.map(r=>r.kind),['digest']);
   assert.equal((await repo.list(ids.Accounts)).totals.needsScan,0);
   assert.equal(sent.length,0,'Review mode still sends nothing by itself');

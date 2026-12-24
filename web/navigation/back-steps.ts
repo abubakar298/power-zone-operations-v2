@@ -64,13 +64,14 @@ export function openStep(onBack:()=>void,address=false){
 function observeDialogs(){
  // The page behind an open window cannot be clicked, so each window carries its own Back arrow.
  const addArrow=(dialog:HTMLDialogElement)=>{
-  if(!dialog.open||!dialog.matches(':modal')||dialog.querySelector(':scope > .pz-dialog-back'))return;
+  if(!dialog.open||!dialog.matches(':modal')||dialog.querySelector(':scope > .pz-dialog-bar'))return;
   const back=document.createElement('button');back.type='button';back.className='pz-back-button pz-dialog-back';
   back.setAttribute('aria-label','Back to the previous page');back.title='Back';
   back.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg><span>Back</span>';
   // Same as the window's own Close/Escape: the window decides (for example, unsaved changes).
   back.addEventListener('click',()=>{const cancel=new Event('cancel',{cancelable:true});dialog.dispatchEvent(cancel);if(!cancel.defaultPrevented)dialog.close();});
-  dialog.prepend(back);
+  const bar=document.createElement('div');bar.className='pz-dialog-bar';bar.append(back);
+  dialog.prepend(bar);
  };
  const sweep=()=>{for(const dialog of document.querySelectorAll('dialog'))addArrow(dialog);};
  new MutationObserver(()=>queueMicrotask(sweep)).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});

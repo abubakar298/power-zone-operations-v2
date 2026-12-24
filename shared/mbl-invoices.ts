@@ -95,6 +95,15 @@ export function dailyEmailDue(now:Date,time:string,holidays:readonly string[]){
  const p=pktParts(now);
  return isWorkingDay(p.date,holidays)&&p.minutes>=minutesOf(time)?p.date:null;
 }
+/** What one daily email covers (user decision, 24 December 2026): submissions recorded before its time that day.
+ * Later ones wait for the next working day. It looks back 7 days, or to the previous working day's cut-off when
+ * holidays make that longer, so a late submission is never missed. */
+export function dailyEmailWindow(date:string,time:string,holidays:readonly string[]){
+ let previous=addDays(date,-1);
+ for(let i=0;i<31&&!isWorkingDay(previous,holidays);i++)previous=addDays(previous,-1);
+ const week=addDays(date,-7);
+ return {from:pktInstant(previous<week?previous:week,time),until:pktInstant(date,time)};
+}
 /** The weekly status email: the chosen weekday and time, moved to the next working day when that day is a
  * weekend or holiday; caught up within 6 days if the server was off. The week still ends on the chosen day. */
 export function weeklyStatusDue(now:Date,weekday:number,time:string,holidays:readonly string[],existingWeekEnds:Set<string>){

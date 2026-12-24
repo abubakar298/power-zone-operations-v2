@@ -614,12 +614,12 @@ export function DepartmentWorkspace({
             onOpen={onOpen}
           />
         )}
-      {department === "coordination" && !creating && (page === "Workspace" || page === coordinationBuckets[0]) && (
+      {department === "coordination" && !creating && (page === "Workspace" || page === coordinationBuckets[0] || page === followupPage) && (
         <PageHeadingActions slot={headingActions}>
           {page === "Workspace" ? <>
             {onCreateQuotation && <Button variant="secondary" onClick={onCreateQuotation}>Create Quotation</Button>}
             {(refs?.features?.directPoUps === true || refs?.features?.directPoAgreements === true) && <Button variant="secondary" onClick={() => setPage(directPoPage)}>Direct PO</Button>}
-          </> : <Button variant="secondary" onClick={() => {
+          </> : page === followupPage ? <Button variant="secondary" onClick={() => setCreating("Record Customer Heads-up")}>Record Heads-up</Button> : <Button variant="secondary" onClick={() => {
             setSelectedSite(undefined);
             setCreating("Create survey request");
           }}>Create survey request</Button>}
@@ -695,7 +695,7 @@ export function DepartmentWorkspace({
                   ? "Survey requests"
                   : bucketLabel(page)}
             </h2>}
-            {department === "coordination" && page === followupPage && (
+            {!titleAbove && department === "coordination" && page === followupPage && (
               <Button variant="secondary" onClick={() => setCreating("Record Customer Heads-up")}>
                 Record Heads-up
               </Button>

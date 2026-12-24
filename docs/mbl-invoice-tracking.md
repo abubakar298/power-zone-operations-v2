@@ -53,7 +53,8 @@ Add one environment variable to the web service, then **Save and deploy**:
 - Batched emails (user decision, 1 December 2026): MBL gets at most two kinds of email, on working days only
   (Monday–Friday, not a date in Settings → Holidays; a weekly email due on a holiday goes the next working day).
 - **Daily submission email** (default 10:00 PKT): one email listing every invoice whose stamp date and scan were
-  recorded since the last one, with their stamped copies. No email on days with nothing new. One per day and mode
+  recorded since the last one, with their stamped copies. The time is a cut-off (user decision, 24 December 2026): a
+  submission recorded at or after it goes in the next working day's email. No email on days with nothing new. One per day and mode
   (key `digest:<date>:<mode>`); an invoice is never in two daily emails.
 - **Weekly status email** (Settings: day and time; Tuesday 10:00 PKT suggested): the weekly summary PDF, three
   figures and every unpaid invoice with MBL, oldest first. Stamped copies are attached for raised, unpaused invoices

@@ -2,6 +2,8 @@ import {equalSecrets} from './auth/crypto.js';
 import {slowRequestLog} from './http/slow-request-log.js';
 import {apiRateLimit, defaultApiRequestsPerMinute} from './http/api-rate-limit.js';
 import {materialReplacementHttp} from './inventory/material-replacement-http.js';
+import {replacementRequestsHttp} from './replacements/http.js';
+import {ReplacementRequestsRepository} from './replacements/repository.js';
 import {warehouseTransferHttp} from './inventory/warehouse-transfer-http.js';
 import {GatePassRepository} from './inventory/gate-passes.js';
 import {HistoricalReviewConfirmations} from './inventory/historical-review-confirmations.js';
@@ -239,6 +241,7 @@ export function createApp(
   app.use('/api/inventory-replacements',sessionForWorkspace,warehousePostingBoundary);
   app.post('/api/inventory-replacements/evidence',express.json({limit:'21mb'}));
   app.use('/api/inventory-replacements',express.json({limit:'128kb'}),materialReplacementHttp(pool,sessionForWorkspace));
+  app.use('/api/replacements',replacementRequestsHttp(new ReplacementRequestsRepository(pool),sessionForWorkspace));
   app.use('/api/warehouse-transfers',express.json({limit:'128kb'}),warehouseTransferHttp(pool,sessionForWorkspace));
   // Customer imports are larger than ordinary forms; keep the general limit small.
   app.use("/api/masters/customer-import", express.json({ limit: "2mb" }));

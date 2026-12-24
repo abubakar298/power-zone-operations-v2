@@ -1,0 +1,7 @@
+.replacement-stages,.replacement-choice{display:flex;flex-wrap:wrap;gap:var(--pz-space-2,8px)}
+.site-replacement{align-items:center}
+.site-replacement .ob-actions{flex-wrap:nowrap}
+.replacement-table td>:is(strong,small){display:block}
+.replacement-history{display:grid;gap:var(--pz-space-3,12px);margin:0;padding-left:20px}
+.replacement-history small{display:block;color:var(--pz-muted)}
+.replacement-history p{margin:4px 0 0}

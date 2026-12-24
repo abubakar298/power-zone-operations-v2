@@ -2,7 +2,7 @@ import {operationsSiteBucket} from '../../../shared/operations-delivery-ready.js
 import {intimationStages,type OpenIntimation} from '../../../shared/operations-intimation.js';
 import type {WorkflowSite,FileReference} from '../../../server/operations-board/workflow.js';
 /** `intimation`: the open "Intimated but Blocked" record, when there is one. */
-export type Site=WorkflowSite&{version:number;qcUsagePending?:boolean;intimation?:OpenIntimation};
+export type Site=WorkflowSite&{version:number;qcUsagePending?:boolean;intimation?:OpenIntimation;replacementOf?:string};
 export type Access={qcDelegated?:boolean;boqViewer?:boolean;kind:'owner'|'head'|'lead'|'qc';team:'central'|'south'|null;teams?:('central'|'south')[];name:string};
 export type Board={sites:Site[];access:Access};
 export type Vendor={deleted?:boolean;id:string;version:number;name:string;phone:string;roles:string[];active:boolean;team?:'central'|'south'|null;kind?:'vendor'|'member'|'vehicle';internal?:boolean};

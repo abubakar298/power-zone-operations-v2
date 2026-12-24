@@ -16,6 +16,7 @@ const OPERATIONS_ALLOWED: Rule[] = [
   { method: "GET", pattern: /^\/api\/material-dispatches\/drafts\/[0-9a-f-]{36}\/sites\/[0-9a-f-]{36}\/documents\/(?:customer-signoff|irr)\.pdf$/, purpose: "assigned-site printable sign-off only" },
 
   { pattern: /^\/api\/operations-board(\/|$)/, purpose: "assigned Operations board; server-side team and QC scopes" },
+  { pattern: /^\/api\/replacements(\/|$)/, purpose: "failed devices at finished sites; repository checks the board assignment and team" },
   { pattern: /^\/api\/auth(\/|$)/, purpose: "own session, sign-out and password" },
   { pattern: /^\/api\/dashboard(\/|$)/, purpose: "signed-in user and shell" },
   { pattern: /^\/api\/notifications(\/|$)/, purpose: "notification bell" },
