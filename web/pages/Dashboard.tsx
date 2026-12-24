@@ -137,6 +137,7 @@ export function Dashboard({
   const [accountsPage,setAccountsPage]=useState(()=>accountsPageName(new URLSearchParams(location.hash.slice(1)).get('accountsTab')||({'/accounts/programmes':'Programme Dashboard','/accounts/sites':'Project Sites','/accounts/ipos':'IPOs Received','/accounts/inventory':'Inventory PT Entries','/accounts/closures':'Job Closure','/accounts/closure-review':'Awaiting Management','/accounts/documents':'Physical Documents','/accounts/invoicing':'Invoicing','/accounts/receivables':'Receivables','/accounts/checkpoints':'Project checkpoints'} as Record<string,string>)[location.pathname]||'My Workspace'));
   const accountsPageRef=useRef(accountsPage);accountsPageRef.current=accountsPage;
   const [accountsContext,setAccountsContext]=useState<string|null>(null);
+  const [accountsHome,setAccountsHome]=useState(true);
   const [inventoryDispatcher,setInventoryDispatcher]=useState(false);
   useEffect(()=>{let live=true;if(session.user.role==='Inventory')void api<{kind:string}>('/material-dispatches/access').then(a=>{if(live)setInventoryDispatcher(a.kind==='dispatcher');}).catch(()=>{if(live)setInventoryDispatcher(false);});else setInventoryDispatcher(false);return()=>{live=false;};},[session.user.id,session.user.role]);
   function openAccountsPage(page:string){if(!navigate('finance'))return;setAccountsPage(page);setWorkspaceVisit(n=>n+1);const hash=new URLSearchParams(location.hash.slice(1));hash.set('accountsTab',page);history.replaceState(null,'',location.pathname+location.search+'#'+hash.toString());}
@@ -1115,7 +1116,7 @@ export function Dashboard({
                       : view === "dashboard"
                         ? ["Coordinator", "Design"].includes(session.user.role)
                           ? bucketLabel(departmentPage)
-                          : ["Admin", "Management"].includes(session.user.role) ? "Dashboard" : `Welcome, ${session.user.displayName}.`
+                          : session.user.role === "Accounts" && !accountsHome ? "Accounts workspace" : "Dashboard"
                         : view === "design"
                           ? "Design workspace"
                           : view === "masters"
@@ -1159,84 +1160,9 @@ export function Dashboard({
                                         : view === "inventory"
                                           ? "Inventory workspace"
                                           : view === "finance"
-                                            ? "Accounts workspace"
+                                            ? session.user.role === "Accounts" && accountsHome ? "Dashboard" : "Accounts workspace"
                                             : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
                   </h1>
-                  <p className="dashboard-intro">
-                    {[
-                      "projects",
-                      "documents",
-                      "newboq",
-                      "customers",
-                      "rates",
-                      "ubl",
-                "ubl-ups",
-                "mbl-ups",
-                "bafl-solar",
-                "alerts",
-                      "ubl-workflow",
-                    ].includes(view)
-                      ? view === "alerts" ? "Review sites awaiting action." : "Select the relevant customer, site or document to continue your work."
-                      : view === "dashboard"
-                        ? session.user.role === "Design"
-                          ? "Prepare technical surveys and send them to Coordination."
-                          : session.user.role === "Inventory"
-                            ? "Prepare stock requirements and track Store dispatch work."
-                            : session.user.role === "Accounts"
-                              ? "Review IPOs and collect supporting documents for accounting."
-                              : session.user.role === "Operations"
-                                ? "Where every site and problem stands today."
-                                : ["Admin", "Management"].includes(
-                                      session.user.role,
-                                    )
-                                  ? "Review quotations awaiting your approval, received IPOs and installation progress."
-                                  : "Select a bucket or review all pending tasks."
-                        : view === "design"
-                          ? "Design workspace"
-                          : view === "masters"
-                            ? "Your customers, sites and approved reference data."
-                            : view === "boqs"
-                              ? "Turn survey information into a reviewed BOQ and project costing."
-                              : view === "pricing"
-                                ? "Set markup and selling price against an approved BOQ."
-                                : view === "quotes"
-                                  ? "Prepare and share immutable customer quotation versions."
-                                  : view === "procurement-access"
-                                    ? "Grant or remove Procurement buyer and approver by exact email. Every change is kept."
-                                  : view === "security-log"
-                                    ? "Sign-ins, price and cost views, approvals, access changes and backups."
-                                  : view === "team"
-                                    ? "Invite and manage authorised team members."
-                                    : view === "reports"
-                                      ? "Every site's stage and dates, cable variance against BOQ, and items used outside the quotation. Downloadable."
-                                      : view === "sites-new"
-                                      ? "IPO received, planning not started."
-                                      : view === "sites-ongoing"
-                                      ? "Every site that is not closed, from IPO received to Doc dispatch."
-                                      : view === "sites-completed"
-                                      ? "Sites closed in the last 30 days."
-                                      : view === "stock-count"
-                                      ? "Receive what Procurement ordered and keep the stock count. Procurement uses these counts to work out what to buy."
-                                      : view === "purchase-requests"
-                                      ? "Purchase requests from Procurement, with prices. Read only."
-                                      : view === "stock-watch"
-                                      ? "Inverters, batteries and BMS against the coming sites. You are alerted when to order."
-                                      : view === "purchase-approvals"
-                                      ? "Purchase requests from Procurement. Only you can approve them."
-                                      : view === "sites-docs"
-                                      ? "Sites at Doc dispatch, or closed, still missing the DO date, acknowledgement, submission to the customer or customer sign-off."
-                                      : view === "sites"
-                                      ? "Every site after its IPO: IPO received, planning, delivery, installation, commissioning, handover, doc dispatch, closed."
-                                      : view === "operations"
-                                      ? "Advance BOQs received from Coordination. Filter by stage, customer, site, region and date; search from the top bar."
-                                      : view === "orders"
-                                        ? "Turn an accepted quotation and customer PO into an internal purchase order."
-                                        : view === "inventory"
-                                          ? "Stock preparation and dispatch document queues."
-                                          : view === "finance"
-                                            ? "IPO review and supporting-document queues."
-                                            : view === "control-centre" ? "Decisions waiting for you, money and where every project stands." : view === "project-tracking" ? "View-only project stages, invoice status and payments." : view === "receivables" ? "View-only customer receivables and invoice ageing." : "Your identity and access to the Power Zone workspace."}
-                  </p>
                 </div>
                 {isCoordinator&&view==="dashboard"&&<div className="page-heading-actions" ref={setHeadingActions}/>}
               </div>
@@ -1294,6 +1220,7 @@ export function Dashboard({
                   initialRecordId={bucketTask?.ipo_id}
                   initialTab={accountsPage}
                   onContextChange={setAccountsContext}
+                  onHomeChange={setAccountsHome}
                 />
               )}
               {view === "dashboard" && session.user.role === "IT Support" && <section className="card"><h2>IT Support</h2><p>Use View as to open a team workspace and troubleshoot its workflows. Actions are audited to your account. Internal costing, profit margins and pricing standards are restricted.</p></section>}

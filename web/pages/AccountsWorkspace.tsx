@@ -81,6 +81,7 @@ export function AccountsWorkspace({
   onDecision,
   initialTab,
   onContextChange,
+  onHomeChange,
 }: {
   session: Session;
   initialRecordId?: string;
@@ -90,6 +91,8 @@ export function AccountsWorkspace({
   onDecision?: () => void;
   initialTab?: string;
   onContextChange?: (title:string|null)=>void;
+  /** Tells the page heading whether the Accounts dashboard itself is open. */
+  onHomeChange?: (home:boolean)=>void;
 }) {
   const confirmationPending=useRef(false);
   async function confirmAccountsAction(action:string,detail:string,label:string){
@@ -163,6 +166,7 @@ export function AccountsWorkspace({
     window.addEventListener("popstate",follow);return()=>window.removeEventListener("popstate",follow);
   },[]);
   useEffect(()=>{onContextChange?.(job?'Job Closure':tab==='IPO Review'&&selected?'IPO Review':null);return()=>onContextChange?.(null);},[job,tab,selected,onContextChange]);
+  useEffect(()=>{onHomeChange?.(tab==='My Workspace');},[tab,onHomeChange]);
   const selectedIpoSource=selected?data.ipos?.find((r:any)=>r.id===selected.ipo.id):null;
   const ipoReceivedDate=selectedIpoSource?.received_at??selectedIpoSource?.created_at??selected?.ipo?.created_at;
   const ipoReceivedLabel=ipoReceivedDate&&!Number.isNaN(Date.parse(ipoReceivedDate))?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'}).format(new Date(ipoReceivedDate)):null;
