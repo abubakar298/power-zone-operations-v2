@@ -1,9 +1,9 @@
 import {useState,type ReactNode} from 'react';
+import {Button} from '../ui/Button.js';
 import {Decimal} from 'decimal.js';
 import {wholeMoney as money} from '../numbers.js';
 import {UpsDeliveryAgeing} from './UpsDeliveryAgeing.js';
 import {UpsReceivablesAgeing} from './UpsReceivablesAgeing.js';
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 
 export function UpsActiveSites({register,children,customer='UBL'}:{customer?:'UBL'|'MBL',register:any,onPreview:(id:string)=>void,children?:ReactNode,prices?:any[]}){
  const programs=register.programs,isBank=programs.length>0;
@@ -27,7 +27,7 @@ export function UpsActiveSites({register,children,customer='UBL'}:{customer?:'UB
   <h3>{isBank?'Project Summary':'UPS sites'}</h3>
   <div className="stage-grid">{cards.map(c=><article className="stage-card" key={c.label}><span style={['Active Sites','Completed','Delivered'].includes(c.label)?{fontSize:'var(--pz-text-lg)'}:undefined}>{c.label}</span><strong>{c.count}</strong>{c.detail&&<small>{c.detail}</small>}</article>)}</div>
   </section>
-  {isBank&&<section className="pz-panel pz-stack" aria-label="Delivery ageing charts">{register.configurations.length>1&&<ChoiceBar label="Configuration filter" value={configuration??''} onChange={next=>setConfiguration(next||null)} clearTo="" options={[['','All sites'],...register.configurations.map((c:any)=>[c.configuration as string,c.configuration==='6-5'?'6 kW + 5 kWh':'6 kW + 10 kWh'] as const)]}/>}<div className="pz-ups-ageing-grid">
+  {isBank&&<section className="pz-panel pz-stack" aria-label="Delivery ageing charts">{register.configurations.length>1&&<div className="pz-action-row" aria-label="Configuration filter"><Button variant={!configuration?'secondary':'neutral'} aria-pressed={!configuration} onClick={()=>setConfiguration(null)}>All sites</Button>{register.configurations.map((c:any)=><Button key={c.configuration} variant={configuration===c.configuration?'secondary':'neutral'} aria-pressed={configuration===c.configuration} onClick={()=>setConfiguration(configuration===c.configuration?null:c.configuration)}>{c.configuration==='6-5'?'6 kW + 5 kWh':'6 kW + 10 kWh'}</Button>)}</div>}<div className="pz-ups-ageing-grid">
   <UpsDeliveryAgeing customer={customer} key={configuration} rows={chartPrograms.flatMap((p:any)=>(p.progressSummary?.deliveryAgeing??[]).map((r:any)=>({...r,id:`${p.programKey}:${r.orderNumber}`})))} asOf={programs[0]?.progressSummary?.deliveryAgeingAsOf}/>
   <UpsDeliveryAgeing customer={customer} key={`${configuration}-awaiting-delivery`} awaitingDelivery rows={chartPrograms.flatMap((p:any)=>(p.progressSummary?.awaitingDeliveryAgeing??[]).map((r:any)=>({...r,id:`${p.programKey}:${r.orderNumber}`})))} asOf={programs[0]?.progressSummary?.deliveryAgeingAsOf}/>
    <UpsReceivablesAgeing key={`${configuration}-receivables`} programs={chartPrograms}/>

@@ -7,7 +7,6 @@ import { NewCustomer } from "../../components/NewCustomer.js";
 import { canWriteMaster } from "../../../server/masters/permissions.js";
 import { routeNames } from "../../workspaces/project-routes.js";
 import { confirmTransition } from "../../confirm.js";
-import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 export function CreateRecord({
   refs,
@@ -214,16 +213,24 @@ export function CreateRecord({
               ))}
             </dl>
           )}
-          <ChoiceBar
-            className="pz-field-wide"
-            label="Site entry mode"
-            value={siteChoice === "new" ? "new" : "existing"}
-            onChange={setSiteChoice}
-            options={[
-              ["new", "Create new site"],
-              ["existing", "Choose existing site"],
-            ]}
-          />
+          <div
+            className="pz-field-wide pz-action-row workspace-groups"
+            role="group"
+            aria-label="Site entry mode"
+          >
+            <Button
+              aria-pressed={siteChoice === "new"}
+              onClick={() => setSiteChoice("new")}
+            >
+              Create new site
+            </Button>
+            <Button
+              aria-pressed={siteChoice !== "new"}
+              onClick={() => setSiteChoice("existing")}
+            >
+              Choose existing site
+            </Button>
+          </div>
           {siteChoice !== "new" && (
             <label className="pz-field-wide">
               Existing site

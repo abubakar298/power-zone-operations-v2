@@ -10,7 +10,8 @@
 .mbl-totals dd{margin:4px 0 2px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .mbl-totals small{color:var(--pz-muted)}
 .mbl-filters{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:var(--pz-space-4);align-items:start;margin-bottom:var(--pz-space-4)}
-:root .pz-choice.pz-choice.mbl-status-filter{margin-top:22px}
+.mbl-status-filter{display:flex;flex-wrap:wrap;gap:var(--pz-space-2);padding-top:22px}
+.mbl-status-filter .pz-button[aria-pressed=true]{background:var(--pz-selected-bg);border-color:var(--pz-selected-border)}
 /* Main item on the first line, its description directly underneath; cells stay top-aligned (AGENTS.md). */
 .mbl-table{width:100%;min-width:720px;border-collapse:collapse;font-size:var(--pz-text-sm)}
 .mbl-table--wide{min-width:1080px}
@@ -58,4 +59,4 @@
 .mbl-activity small{color:var(--pz-muted)}
 .mbl-preview-frame{width:100%;height:min(70vh,760px);border:1px solid var(--pz-border);border-radius:var(--pz-radius-control);background:var(--pz-canvas)}
 @media(max-width:1000px){.mbl-invoices .mbl-buckets{grid-template-columns:repeat(2,minmax(0,1fr))}.mbl-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.mbl-filters{grid-template-columns:1fr}:root .pz-choice.pz-choice.mbl-status-filter{margin-top:0}.mbl-totals{grid-template-columns:1fr}.mbl-facts{grid-template-columns:1fr}.mbl-row-actions{flex-wrap:wrap}}
+@media(max-width:700px){.mbl-filters{grid-template-columns:1fr}.mbl-status-filter{padding-top:0}.mbl-totals{grid-template-columns:1fr}.mbl-facts{grid-template-columns:1fr}.mbl-row-actions{flex-wrap:wrap}}

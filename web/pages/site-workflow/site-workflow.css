@@ -41,6 +41,9 @@
 /* Stage action card */
 .sw-action{display:grid;gap:var(--pz-space-3);border:2px solid var(--pz-selected-border);border-radius:var(--pz-radius-card);padding:var(--pz-space-4);background:var(--pz-surface)}
 .sw-action-row{display:flex;gap:var(--pz-space-2);align-items:center;flex-wrap:wrap}
+.sw-choice{display:flex;gap:var(--pz-space-3);flex-wrap:wrap}
+.sw-choice label{display:flex;gap:6px;align-items:center;border:1px solid var(--pz-border);border-radius:var(--pz-radius-control);padding:8px 12px;cursor:pointer;background:var(--pz-surface)}
+.sw-choice label:has(input:checked){border-color:var(--pz-selected-border);background:var(--pz-selected-bg)}
 
 /* Stage sections */
 .sw-section{border-left:4px solid var(--pz-border)}

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import {usePageChoice} from '../navigation/page-steps.js';
 import { api, ApiError } from "../api.js";
 import { StatusBadge } from "../ui/StatusBadge.js";
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 import "./advance-boq-search.css";
 
 interface Row {
@@ -97,8 +96,14 @@ export function AdvanceBoqSearch({ onOpen, regionScope = "" }: { onOpen: (refere
         <h2>Advance BOQs</h2>
         <p className="pz-caption">Heads-up material forecasts received from Coordination, before and after the IPO.</p>
       </div>
-      <ChoiceBar label="Stage" kind="tabs" value={stage} onChange={setStage} clearTo=""
-        options={[["",<>All <span>{pool.length}</span></>],...stages.map(([key,label])=>[key,<>{label} <span>{stageCounts.get(key) ?? 0}</span></>] as const)]}/>
+      <div className="abq-tabs" role="tablist" aria-label="Stage">
+        <button type="button" role="tab" className="abq-tab" aria-selected={!stage} onClick={() => setStage("")}>All <span className="abq-count">{pool.length}</span></button>
+        {stages.map(([key, label]) => (
+          <button type="button" role="tab" key={key} className="abq-tab" aria-selected={stage === key} onClick={() => setStage(stage === key ? "" : key)}>
+            {label} <span className="abq-count">{stageCounts.get(key) ?? 0}</span>
+          </button>
+        ))}
+      </div>
       <div className="abq-filters">
         <select aria-label="Customer" value={customer} onChange={(e) => setCustomer(e.target.value)}>
           <option value="">All customers</option>{customers.map((c) => <option key={c} value={c}>{c}</option>)}

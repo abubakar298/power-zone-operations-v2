@@ -103,6 +103,12 @@
 /* ===== lists (SiteBoard, ops variant) ===== */
 .ops-banner{border:1px solid var(--ops-line);background:var(--ops-card);border-radius:12px;padding:11px 15px;margin-bottom:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--ops-muted);font-size:12.5px}
 .ops-card{background:var(--ops-card);border:1px solid var(--ops-line);border-radius:var(--ops-r);box-shadow:var(--ops-shadow);overflow:hidden}
+.ops-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--ops-line)}
+.ops-tabs button{border:1px solid transparent;background:none;border-radius:999px;padding:6px 13px;font-size:12.5px;color:var(--ops-muted);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.ops-tabs button:hover{color:var(--ops-fg)}
+.ops-tabs button[aria-pressed="true"]{background:var(--ops-card-3);border-color:var(--ops-line-2);color:var(--ops-fg)}
+.ops-tabs button i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.ops-tabs button .n{font-size:11px;color:var(--ops-faint);font-weight:700}
 .ops-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px;border-bottom:1px solid var(--ops-line)}
 .ops-tools .count{margin-left:auto;color:var(--ops-faint);font-size:12.5px}
 .ops-pill{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border:1px solid var(--ops-line-2);border-radius:999px;background:var(--ops-card);font-size:12.5px;font-weight:600;white-space:nowrap}
@@ -125,6 +131,10 @@
 
 /* ===== advance BOQ page ===== */
 .ops .abq-head{display:none}
+.ops .abq-tabs{border-bottom-color:var(--ops-line)}
+.ops .abq-tab[aria-selected="true"]{background:var(--ops-card-3);border:1px solid var(--ops-line-2)}
+.ops .abq-tab{border:1px solid transparent}
+.ops .abq-count{background:none;padding:0;color:var(--ops-faint)}
 .ops .abq-filters select,.ops .abq-date{border-radius:999px;border-color:var(--ops-line-2);font-weight:600}
 .ops .abq-table th,.ops .abq-table td{padding:12px 10px}
 
