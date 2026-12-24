@@ -29,6 +29,7 @@ import { Icon } from "../components/Icon.js";
 import { ChangePasswordDialog, ChangePasswordForm } from "../components/ChangePassword.js";
 
 const ControlCentre=lazy(()=>import("./ControlCentre.js").then(m=>({default:m.ControlCentre})));
+const Replacements=lazy(()=>import("./Replacements.js").then(m=>({default:m.Replacements})));
 const Design = lazy(() =>
   import("./Design.js").then((module) => ({ default: module.Design })),
 );
@@ -193,6 +194,7 @@ export function Dashboard({
     | "alerts"
     | "bafl-solar"
     | "projects"
+    | "replacements"
     | "documents"
     | "newboq"
     | "customers"
@@ -297,6 +299,7 @@ export function Dashboard({
       | "alerts"
       | "bafl-solar"
       | "projects"
+      | "replacements"
       | "documents"
       | "newboq"
       | "customers"
@@ -442,7 +445,7 @@ export function Dashboard({
       }
       if(!departmentUser)setDepartmentView(undefined);
       // Restore authorized workspace links after a reload as well as sidebar navigation.
-      const linkedRoles:Record<string,string[]>={'control-centre':['Management'],'project-tracking':['Management'],'receivables':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
+      const linkedRoles:Record<string,string[]>={replacements:['Management','Coordinator'],'control-centre':['Management'],'project-tracking':['Management'],'receivables':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
       if(destination&&linkedRoles[destination]?.includes(session.user.role)){
         setView(destination as typeof view);return;
       }
@@ -569,6 +572,7 @@ export function Dashboard({
                 ["alerts", "Alerts"],
                 ["project-tracking", "Project Tracking"],
                 ["receivables", "Receivables"],
+                ["replacements", "Replacements"],
               ] as const).map(([destination, label]) => (
                 <button key={destination}
                   className={view === destination ? "nav-active" : ""}
@@ -619,6 +623,7 @@ export function Dashboard({
                   </button>
                 )}
                 {session.user.role === "Coordinator" && <button className={view==="projects"?"nav-active":""} aria-current={view==="projects"?"page":undefined} onClick={()=>{if(navigate("projects"))setProjectContextKey(undefined);}}><Icon name="file"/><span className="sidebar-bucket-label">Projects</span></button>}
+                {session.user.role === "Coordinator" && <button className={view==="replacements"?"nav-active":""} aria-current={view==="replacements"?"page":undefined} onClick={()=>navigate("replacements")}><Icon name="replacement"/><span className="sidebar-bucket-label">Replacements</span></button>}
                 {session.user.role === "Design" && <>
                 <button className={view==='dashboard'&&departmentPage==='Survey History'?'nav-active':''} aria-current={view==='dashboard'&&departmentPage==='Survey History'?'page':undefined}
                   onClick={() => {
@@ -930,6 +935,7 @@ export function Dashboard({
             <strong>
               {[
                 "projects",
+                "replacements",
                 "documents",
                 "newboq",
                 "customers",
@@ -944,6 +950,7 @@ export function Dashboard({
                 ? (
                     {
                       projects: "Projects",
+                      replacements: "Replacements",
                       documents: "Documents",
                       newboq: session.user.role === "Coordinator" ? "Create Quotation" : "New BOQ",
                       customers: "Customers & Sites",
@@ -1085,6 +1092,7 @@ export function Dashboard({
                   <h1>
                     {[
                       "projects",
+                      "replacements",
                       "documents",
                       "newboq",
                       "customers",
@@ -1099,6 +1107,7 @@ export function Dashboard({
                       ? (
                           {
                             projects: "Projects",
+                            replacements: "Replacements",
                             documents: "Documents",
                             newboq: session.user.role === "Coordinator" ? "Create Quotation" : "New BOQ",
                             customers: "Customers & Sites",
@@ -1164,7 +1173,7 @@ export function Dashboard({
                                             : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
                   </h1>
                 </div>
-                {isCoordinator&&view==="dashboard"&&<div className="page-heading-actions" ref={setHeadingActions}/>}
+                {(isCoordinator&&view==="dashboard"||view==="replacements")&&<div className="page-heading-actions" ref={setHeadingActions}/>}
               </div>
               {["Coordinator", "Design"].includes(session.user.role) &&
                 view !== "dashboard" && (
@@ -1237,6 +1246,7 @@ export function Dashboard({
                 <OperationsHome session={session} onGo={(target) => { if (target === "operations") setOperationsIpoId(undefined); navigate(target); }} onOpenSite={openSiteFromAnywhere} onOpenStage={(stage) => { setStageToOpen(stage); setSiteToOpen(undefined); navigate("sites"); }} />
               )}
               {view==='control-centre'&&session.user.role==='Management'&&<Suspense fallback={<Loader>Opening Control Centre…</Loader>}><ControlCentre session={session} purchaseWaiting={approvals.approver?approvals.waiting:undefined} onGo={destination=>navigate(destination)} onOpenCard={card=>{rememberCard(card);navigate("dashboard",undefined,true);}}/></Suspense>}
+              {view==='replacements'&&['Management','Coordinator'].includes(session.user.role)&&<Replacements session={session} slot={headingActions}/>}
               {view==='project-tracking'&&session.user.role==='Management'&&<ProgrammeDashboard userId={session.user.id} title="Project Tracking" endpoint="/accounts-workspace/programmes"/>}
               {view==='receivables'&&session.user.role==='Management'&&<AccountsBilling mode="receivables"/>}
               {managementHome && <ManagementDashboard session={session} onOpenUps={()=>navigate("ubl-ups")} onOpenSolar={()=>navigate("ubl")} onOpen={(task)=>{
@@ -1249,7 +1259,7 @@ export function Dashboard({
                   <div hidden={view !== "dashboard"}>
                     <Coordinator
                       session={session}
-                      headingActions={headingActions}
+                      headingActions={view==="dashboard"?headingActions:null}
                       onCreateQuotation={() => { if (navigate("newboq")) setRevisionDraftId(undefined); }}
                       onOpen={(task) => {
                         if (task.draft_id) setRevisionDraftId(task.draft_id);

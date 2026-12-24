@@ -11,7 +11,7 @@ for(const [label,size] of [['desktop',{width:1366,height:800}],['phone',{width:3
  const row=page.getByRole('group',{name:'Project type and bank'}),button=(name:string)=>row.getByRole('button',{name,exact:true});
  const names=page.locator('.ob-table tbody tr td:first-child strong');
  const shows=(...expected:string[])=>expect.poll(async()=>(await names.allTextContents()).map(n=>n.split(' ')[0]).sort()).toEqual(expected);
- await expect(row.getByRole('button')).toHaveText(['Solar','UPS','Delivery-Only','UBL','MBL']);
+ await expect(row.getByRole('button')).toHaveText(['Solar','UPS','Delivery-Only','UBL','MBL','Original sites','Replacement jobs']);
  await shows('Alpha','Bravo','Charlie','Delta');
  await button('UBL').click();await expect(button('UBL')).toHaveAttribute('aria-pressed','true');await shows('Alpha','Bravo');
  await expect(page.getByRole('button',{name:/^2 Assign team/})).toBeVisible();

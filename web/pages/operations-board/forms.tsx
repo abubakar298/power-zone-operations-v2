@@ -18,16 +18,16 @@ export function useSave(session:Session){
  }
  return {busy,error,setError,save};
 }
-export function Editor({dirty,children,onCancel,onSubmit,busy,error,label='Save',deletes=false,reason,onReason}:{deletes?:boolean;dirty:boolean;children:ReactNode;onCancel:()=>void;onSubmit:()=>void;busy:boolean;error:string;label?:string;reason?:string;onReason?:(value:string)=>void}){
+export function Editor({dirty,children,onCancel,onSubmit,busy,error,label='Save',deletes=false,reason,onReason}:{deletes?:boolean;dirty:boolean;children:ReactNode;onCancel?:()=>void;onSubmit:()=>void;busy:boolean;error:string;label?:string;reason?:string;onReason?:(value:string)=>void}){
  useUnsavedChanges(dirty);
  return <form className="ob-editor pz-stack" onSubmit={e=>{e.preventDefault();onSubmit();}}>
   <fieldset disabled={busy}>{children}{onReason&&<label>Reason for this change<textarea required value={reason??''} onChange={e=>onReason(e.target.value)} maxLength={2000}/></label>}</fieldset>
   {error&&<p className="form-error" role="alert">{error}</p>}
-  <div className="ob-actions">{deletes?<DeleteButton labelled type="submit" label={label} loading={busy} loadingLabel="Saving…"/>:<Button variant="primary" type="submit" loading={busy} loadingLabel="Saving…">{label}</Button>}<Button variant="neutral" disabled={busy} onClick={onCancel}>Cancel</Button></div>
+  <div className="ob-actions">{deletes?<DeleteButton labelled type="submit" label={label} loading={busy} loadingLabel="Saving…"/>:<Button variant="primary" type="submit" loading={busy} loadingLabel="Saving…">{label}</Button>}{onCancel&&<Button variant="neutral" disabled={busy} onClick={onCancel}>Cancel</Button>}</div>
  </form>;
 }
 export function Section({title,children,action}:{title:string;children:ReactNode;action?:ReactNode}){return <section className="pz-panel pz-stack"><header className="ob-section-title"><h2>{title}</h2>{action}</header>{children}</section>;}
-export function EvidencePicker({session,siteId,label,value,onChange,multiple=false,onBusy,downloadUrl,existingFiles=[]}:{session:Session;siteId:string;label:string;value:Evidence[];onChange:(files:Evidence[])=>void;multiple?:boolean;onBusy?:(busy:boolean)=>void;downloadUrl?:(file:Evidence)=>string;existingFiles?:Evidence[]}){
+export function EvidencePicker({session,siteId,label,value,onChange,multiple=false,onBusy,downloadUrl,uploadPath,existingFiles=[]}:{uploadPath?:string;session:Session;siteId:string;label:string;value:Evidence[];onChange:(files:Evidence[])=>void;multiple?:boolean;onBusy?:(busy:boolean)=>void;downloadUrl?:(file:Evidence)=>string;existingFiles?:Evidence[]}){
  const pickerId=useId(),input=useRef<HTMLInputElement>(null);
  const [selected,setSelected]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -38,7 +38,7 @@ export function EvidencePicker({session,siteId,label,value,onChange,multiple=fal
    for(let n=0;n<files.length;n++){const file=files[n];
     if(!file.size||file.size>25*1024*1024)throw Error('Choose a supported PDF or image up to 25 MB.');
     const base64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('The file could not be read.'));r.readAsDataURL(file);});
-    const result=await api<Evidence>(`/operations-board/sites/${encodeURIComponent(siteId)}/files`,{csrf:session.csrfToken,body:{filename:file.name,mediaType:file.type,base64}});if(!uploaded.some(f=>f.id===result.id))uploaded.push(result);if(mounted.current){onChange([...uploaded]);setSelected(files.slice(n+1));}
+    const result=await api<Evidence>(uploadPath??`/operations-board/sites/${encodeURIComponent(siteId)}/files`,{csrf:session.csrfToken,body:{filename:file.name,mediaType:file.type,base64}});if(!uploaded.some(f=>f.id===result.id))uploaded.push(result);if(mounted.current){onChange([...uploaded]);setSelected(files.slice(n+1));}
    }
    if(mounted.current){setSelected([]);if(input.current)input.current.value='';}
   }catch(e){if(mounted.current)setError((e as Error).message);}finally{if(mounted.current){setBusy(false);onBusy?.(false);}}
