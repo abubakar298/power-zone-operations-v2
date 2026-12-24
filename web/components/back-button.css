@@ -3,7 +3,30 @@
 .pz-back-button:focus-visible{outline:3px solid #cfc8fb;outline-offset:2px}
 .pz-back-button svg{flex-shrink:0}
 @media(max-width:700px){.pz-back-button{min-height:36px;padding:0 9px}.pz-back-button span{display:none}}
-/* Inside an opened window: the arrow sits above the window heading. */
-.pz-dialog-back{display:flex;width:max-content;margin:14px 0 6px 18px}
+/* Inside an opened window: the arrow sits above the window heading. Arrow and heading (with its close button)
+   stay in place while the window's content scrolls under them. */
+/* A pinned part stops at the window's inner spacing, so it is moved out by that spacing to reach the edge. */
+.material-document-dialog:not(.ob-evidence-dialog){--pz-window-space:24px}
+.procurement-stock-dialog{--pz-window-space:20px}
+.master-dialog{--pz-window-space:28px}
+@media(max-width:600px){.material-document-dialog:not(.ob-evidence-dialog){--pz-window-space:16px}}
+@media(max-width:700px){.master-dialog{--pz-window-space:20px}}
+.pz-dialog-bar{position:sticky;top:calc(0px - var(--pz-window-space,0px));z-index:7;flex-shrink:0;padding:14px 18px 6px;background:var(--pz-surface,#fff)}
+.pz-dialog-back{display:flex;width:max-content}
+@media(min-height:501px){.pz-dialog-bar+:is(header,.pz-action-row){position:sticky;top:calc(57px - var(--pz-window-space,0px));z-index:6;background:var(--pz-surface,#fff)}}
+@media(min-height:501px) and (max-width:700px){.pz-dialog-bar+:is(header,.pz-action-row){top:calc(55px - var(--pz-window-space,0px))}}
+/* Windows with their buttons at the end (Cancel, Save): the buttons stay in view too. */
+.master-dialog .dialog-actions{position:sticky;bottom:calc(0px - var(--pz-window-space));z-index:6;margin-bottom:calc(0px - var(--pz-window-space));padding:12px 0 var(--pz-window-space);background:var(--pz-surface,#fff)}
 /* Page Back: sits above the page title, below the top bar (not in the top bar). */
 .pz-page-back{display:flex;margin:0 0 12px}.pz-page-back:empty{display:none}
+/* It stays under the top bar while the page scrolls below it. */
+@media screen{
+ .pz-page-back{position:sticky;top:var(--pz-top-bar,80px);z-index:15;margin:-8px 0 4px;padding:8px 0;background:var(--pz-canvas)}
+ html:has(.pz-page-back>button){scroll-padding-top:150px}
+ .fixed-header-layout{--pz-top-bar:var(--coordination-header-height)}
+ .fixed-header-layout:not(.accounts-ui) .pz-page-back{background:var(--pz-surface)}
+ .ob-shell,.approved-live-inventory{--pz-top-bar:82px}
+ .procurement-workspace{--pz-top-bar:var(--procurement-header-height)}
+}
+@media screen and (max-width:760px){.ob-shell{--pz-top-bar:72px}}
+@media screen and (max-width:700px){.approved-live-inventory{--pz-top-bar:65px}.approved-live-inventory:has(.approved-inventory-topbar .pz-button--primary){--pz-top-bar:117px}}
