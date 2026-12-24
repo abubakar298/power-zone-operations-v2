@@ -148,7 +148,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
   }, []);
 
   const stockHeading = <div className="procurement-page-head"><div>
-    <h1>Stock overview</h1><p>Review stock, upcoming orders and Operations reservations by warehouse.</p>
+    <h1>Stock overview</h1>
   </div></div>;
   if (loadError) return <>{stockHeading}<p role="alert">{loadError}</p></>;
   if (!data) return <>{stockHeading}<Loader>Loading warehouse stock…</Loader></>;
@@ -251,8 +251,7 @@ export function ProcurementWarehouseStock({ session, onCreated, createRequested 
 
   return <div className="procurement-stock-panels">
     {review ? <>
-    <div className="procurement-page-head"><div><h1>{selected.length ? "Add selected items" : "Create request"}</h1>
-      <p>Review stock and enter the quantity to buy for each item.</p></div>
+    <div className="procurement-page-head"><div><h1>{selected.length ? "Add selected items" : "Create request"}</h1></div>
       <BackStep disabled={busy} onBack={() => setReview(false)}/>
     </div>
     <form className="pz-panel pz-stack" onSubmit={create}>

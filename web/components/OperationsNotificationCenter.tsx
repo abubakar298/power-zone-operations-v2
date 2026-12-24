@@ -33,7 +33,6 @@ export function NotificationCenter({
   const readMutation = useRef<Promise<void> | null>(null);
   const [items, setItems] = useState<Notice[]>([]),
     [open, setOpen] = useState(false),
-    [filter, setFilter] = useState("all"),
     [error, setError] = useState(""),
     [email, setEmail] = useState(true),
     [unread, setUnread] = useState(0),
@@ -46,7 +45,6 @@ export function NotificationCenter({
       setUnread(0);
       setHasMore(false);
       setOpen(false);
-      setFilter("all");
       setError("");
       setEmail(true);
     }
@@ -230,93 +228,60 @@ export function NotificationCenter({
         >
           <header>
             <h2>Notifications</h2>
-            <button className="text-button pz-button pz-button--neutral" onClick={() => setOpen(false)}>
-              Close
+            <button
+              type="button"
+              className="pz-button pz-button--neutral notification-close"
+              aria-label="Close notifications"
+              onClick={() => setOpen(false)}
+            >
+              ×
             </button>
           </header>
-          <div className="notification-filters">
-            {["all", "unread", "pending", "history"].map((f) => (
-              <button
-                key={f}
-                className={`pz-button pz-button--neutral${filter === f ? " selected" : ""}`}
-                onClick={() => setFilter(f)}
-              >
-                {f[0].toUpperCase() + f.slice(1)}
-              </button>
-            ))}
+          <div className="notification-toolbar">
+            <span className="pz-button pz-button--neutral selected">All</span>
+            <button type="button" className="pz-button pz-button--neutral" onClick={() => void mark()}>
+              Mark all as read
+            </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <button className="text-button pz-button pz-button--neutral" onClick={() => void mark()}>
-            Mark all as read
-          </button>
           <div className="notification-list">
-            {items
-              .filter(
-                (n) =>
-                  filter === "all" ||
-                  (filter === "unread" && !n.read_at && !n.resolved_at) ||
-                  (filter === "pending" && n.actionable && !n.resolved_at) ||
-                  (filter === "history" && !!n.resolved_at),
-              )
-              .map((n) => (
-                <article
-                  key={n.id}
-                  className={!n.read_at ? "notice notice-unread" : "notice"}
+            {items.map((n) => (
+              <article
+                key={n.id}
+                className={!n.read_at ? "notice notice-unread" : "notice"}
+              >
+                <button
+                  className="notice-link"
+                  onClick={async () => {
+                    const epoch = actorEpoch.current;
+                    await mark(n.id);
+                    if(epoch === actorEpoch.current && openTarget(n.target,n.id))setOpen(false);
+                  }}
                 >
-                  <button
-                    className="notice-link"
-                    onClick={async () => {
-                      const epoch = actorEpoch.current;
-                      await mark(n.id);
-                      if(epoch === actorEpoch.current && openTarget(n.target,n.id))setOpen(false);
-                    }}
-                  >
-                    <strong>{n.title}</strong>
-                    <span>{n.reference}</span>
-                    <small>
-                      {n.actor} ·{" "}
-                      {new Date(n.created_at).toLocaleString("en-GB", {
-                        day: "numeric",
-                        month: "long",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        timeZone: "Asia/Karachi",
-                      })}{" "}
-                      PKT
-                    </small>
-                    <small>
-                      {n.resolved_at
-                        ? "Completed / superseded"
-                        : n.actionable
-                          ? "Action required"
-                          : "Update"}{" "}
-                      · {notificationPath(n.target)?"Open site":notificationDocumentUrl(n.target)?"Open document":"Open task"} →
-                    </small>
-                  </button>
-                  <button
-                    className="text-button pz-button pz-button--neutral"
-                    onClick={async () => {
-                      if (n.read_at) {
-                        const epoch = actorEpoch.current;
-                        try {
-                          inboxGeneration.current += 1;
-                          await api("/notifications/unread", {
-                            body: { id: n.id },
-                            csrf: session.csrfToken,
-                          });
-                          if (epoch !== actorEpoch.current) return;
-                          inboxGeneration.current += 1;
-                          await load();
-                        } catch {
-                          if (epoch === actorEpoch.current) setError("Could not update read status.");
-                        }
-                      } else void mark(n.id);
-                    }}
-                  >
-                    {n.read_at ? "Mark unread" : "Mark read"}
-                  </button>
-                </article>
-              ))}
+                  <strong>{n.title}</strong>
+                  <span>{n.reference}</span>
+                  <small>
+                    {n.actor} ·{" "}
+                    {new Date(n.created_at).toLocaleString("en-GB", {
+                      day: "numeric",
+                      month: "long",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZone: "Asia/Karachi",
+                    })}{" "}
+                    PKT
+                  </small>
+                  <small>
+                    {n.resolved_at
+                      ? "Completed / superseded"
+                      : n.actionable
+                        ? "Action required"
+                        : "Update"}{" "}
+                    · {notificationPath(n.target)?"Open site":notificationDocumentUrl(n.target)?"Open document":"Open task"} →
+                  </small>
+                </button>
+              </article>
+            ))}
             {!items.length && (
               <p className="empty-state">
                 You’re all caught up. New workflow updates will appear here.
@@ -351,7 +316,7 @@ export function NotificationCenter({
             </label>
             <small>
               Security emails remain essential. Completed requests stay in
-              history.
+              this list.
             </small>
           </footer>
         </section>

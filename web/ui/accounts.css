@@ -3,7 +3,6 @@
 .accounts-ui .dashboard{max-width:1450px;padding:32px;background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--pz-text);font-size:13px;line-height:1.55}
 .accounts-ui .dashboard>.page-heading{margin:0 0 24px;padding:0}.accounts-ui .page-heading .eyebrow{display:none}
 .accounts-ui .dashboard>.page-heading h1{font-size:27px;line-height:1.25;font-weight:650;letter-spacing:-.6px;margin:0 0 7px}
-.accounts-ui .dashboard-intro{font-size:13px;color:var(--pz-muted);margin:0;line-height:1.6}
 .accounts-ui .pz-accounts{display:flex;flex-direction:column;gap:20px;min-width:0}.accounts-ui .pz-accounts>h2{font-size:18px;font-weight:600;margin:0}
 .accounts-ui .pz-accounts>h2:has(+.accounts-documents){display:none}.accounts-ui .pz-accounts>.pz-action-row:empty{display:none}
 .accounts-ui .pz-action-row{justify-content:flex-start;gap:8px}.accounts-ui .pz-button{font-size:12px;font-weight:550;border-radius:8px;min-height:44px;line-height:1.4}
