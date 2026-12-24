@@ -22,12 +22,51 @@ concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  # After a merge the long tests are skipped only when a pull request run already
+  # passed on exactly the same files. Any doubt or error means: run every test.
+  already-tested:
+    name: Same code as the tested pull request
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for a passed pull request run of the same files
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          same=false
+          tree=$(git rev-parse 'HEAD^{tree}')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tests-passed-$tree&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id') || runs=
+          for run in $runs; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '[.path, .event, .conclusion] | join(" ")') || result=
+            if [ "$result" = ".github/workflows/verify.yml pull_request success" ]; then
+              echo "The same files passed every test in run $run."
+              same=true
+              break
+            fi
+          done
+          echo "files=$tree same=$same"
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build and type check
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      tree: ${{ steps.files.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
+      - name: Identify the tested files
+        id: files
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -47,6 +86,8 @@ jobs:
   tests:
     # The same test files as before, split across machines that run at the same time.
     name: Native PostgreSQL tests (part ${{ matrix.shard }} of 4)
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -69,6 +110,8 @@ jobs:
 
   browser:
     name: Browser tests (part ${{ matrix.shard }} of 2)
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -98,16 +141,31 @@ jobs:
           retention-days: 7
 
   # Branch protection requires a check named "verify". It passes only when every
-  # part above passed (a skipped or cancelled part counts as a failure).
+  # part above passed. A cancelled part counts as a failure, and so does a skipped one,
+  # except the long tests on main when the same files already passed them.
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [build, tests, browser]
+    needs: [already-tested, build, tests, browser]
     if: always()
     steps:
       - name: All parts passed
         run: |
           echo "build=${{ needs.build.result }} tests=${{ needs.tests.result }} browser=${{ needs.browser.result }}"
           test "${{ needs.build.result }}" = success
-          test "${{ needs.tests.result }}" = success
-          test "${{ needs.browser.result }}" = success
+          expected=success
+          if [ "${{ needs.already-tested.outputs.same }}" = true ]; then expected=skipped; fi
+          test "${{ needs.tests.result }}" = "$expected"
+          test "${{ needs.browser.result }}" = "$expected"
+      - name: Record the files that passed
+        if: github.event_name == 'pull_request'
+        run: echo "${{ needs.build.outputs.tree }}" > tests-passed.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        # Without this record main simply runs every test again.
+        continue-on-error: true
+        with:
+          name: tests-passed-${{ needs.build.outputs.tree }}
+          path: tests-passed.txt
+          retention-days: 30
+          overwrite: true
