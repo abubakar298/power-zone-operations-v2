@@ -9,7 +9,6 @@ import { api } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { DocumentPreview } from "../../components/DocumentPreview.js";
-import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 export function DispatchPdfReview({
   session,
@@ -407,37 +406,45 @@ export function SurveyDispatchPlan({
             </table>
           </div>
         )}
-        <ChoiceBar
-          label="Dispatch action"
-          value={mode}
-          onChange={async (next) => {
-            if (next === "existing") {
-              setMode("existing");
-              return;
-            }
-            setMode("new");
-            setCreationError("");
-            if (createdDispatch) return;
-            setCreatingDispatch(true);
-            try {
-              setCreatedDispatch(
-                await api("/project-workflow/survey-dispatches", {
-                  csrf: session.csrfToken,
-                  body: { requestKey: creationKey.current },
-                }),
-              );
-            } catch (e) {
-              setCreationError((e as Error).message);
-            } finally {
-              setCreatingDispatch(false);
-            }
-          }}
-          options={[
-            ["new", creatingDispatch ? "Working…" : "Create new dispatch", { busy: creatingDispatch }],
-            ["existing", "Add to existing dispatch"],
-          ]}
-        />
-        <ErrorText error={creationError} />
+        <div
+          className="pz-action-row"
+          role="group"
+          aria-label="Dispatch action"
+        >
+          <Button
+            variant="neutral"
+            loading={creatingDispatch}
+            aria-pressed={mode === "new"}
+            onClick={async () => {
+              setMode("new");
+              setCreationError("");
+              if (createdDispatch) return;
+              setCreatingDispatch(true);
+              try {
+                setCreatedDispatch(
+                  await api("/project-workflow/survey-dispatches", {
+                    csrf: session.csrfToken,
+                    body: { requestKey: creationKey.current },
+                  }),
+                );
+              } catch (e) {
+                setCreationError((e as Error).message);
+              } finally {
+                setCreatingDispatch(false);
+              }
+            }}
+          >
+            Create new dispatch
+          </Button>
+          <ErrorText error={creationError} />
+          <Button
+            variant="neutral"
+            aria-pressed={mode === "existing"}
+            onClick={() => setMode("existing")}
+          >
+            Add to existing dispatch
+          </Button>
+        </div>
         {mode === "new" ? (
           <Field id="created-survey-dispatch-number" label="Dispatch number">
             <input

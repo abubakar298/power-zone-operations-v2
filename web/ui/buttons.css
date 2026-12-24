@@ -4,7 +4,7 @@
  * white text and a soft ring on hover. Red is kept for delete and cancel actions only.
  * The delete and upload buttons have their own look (delete-button.css, upload-button.css).
  * Menu entries, dashboard cards, logos and list rows are buttons in code but not in looks, so they are left out. */
-:root .pz-button.pz-button:not(.pz-delete,.pz-upload,[data-staff-sidebar] *,.sidebar *,.ob-sidebar *,.inventory-sidebar *,.procurement-sidebar *,[role=menu] *,.stage-card,.accounts-bucket,.programme-bucket,.programme-milestone-card,.ob-bucket,.inventory-dashboard-buckets>*,.approved-brand,.ob-brand,.procurement-brand,.pz-header-brand,.procurement-row-link,.accounts-customer-choice,.accounts-ageing *,.pz-ups-ageing-legend *,.accounts-coverage-bar *,.accounts-balances td:first-child *,.pz-brand-chip *,.pz-workflow-toast *){
+:root .pz-button.pz-button:not(.pz-delete,.pz-upload,[data-staff-sidebar] *,.sidebar *,.ob-sidebar *,.inventory-sidebar *,.procurement-sidebar *,[role=menu] *,.stage-card,.accounts-bucket,.programme-bucket,.programme-milestone-card,.ob-bucket,.inventory-dashboard-buckets>*,.approved-brand,.ob-brand,.procurement-brand,.pz-header-brand,.procurement-row-link,.accounts-customer-choice,.accounts-queue-switch *,.accounts-ageing *,.pz-ups-ageing-legend *,.accounts-coverage-bar *,.accounts-balances td:first-child *,.pz-brand-chip *,.pz-workflow-toast *){
  --button-colour:var(--pz-primary);--button-tint:var(--pz-button-tint);
  background:var(--button-tint);color:var(--button-colour);border:0;border-radius:var(--pz-radius-control);box-shadow:none;cursor:pointer;transition:background-color .3s,color .3s,box-shadow .3s;
  &.pz-button--danger{--button-colour:var(--pz-danger);--button-tint:var(--pz-danger-bg)}

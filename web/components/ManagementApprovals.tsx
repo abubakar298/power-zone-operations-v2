@@ -14,7 +14,6 @@ import {DocumentListDetails} from './DocumentListDetails.js';
 import {approvalsRefreshIntervalMs} from '../workspaces/dashboard-refresh.js';
 import {useApprovedElsewhere,ApprovedElsewhereList} from './ManagementApprovedElsewhere.js';
 import {SearchInput} from '../ui/SearchInput.js';
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 const QuotationReview=lazy(()=>import('./CoordinatorQuotationReview.js').then(m=>({default:m.CoordinatorQuotationReview}))); 
 
 /** Saved approval work; existing review/approval routes remain authoritative. */
@@ -56,7 +55,7 @@ export function ManagementApprovals({session,onOpen,additionalBuckets,children,i
   <div className="stage-grid"><button type="button" className={`stage-card${expanded?' selected':''}`} aria-expanded={expanded} aria-controls="management-quotation-approvals" onClick={()=>{setExpanded(!expanded);setShowElsewhere(false);}}><span>Quotations</span><strong>{loaded?quotes.length:'—'}</strong><small>Awaiting your approval</small></button>{additionalBuckets}</div>
   {error&&<p role="alert" className="form-error">{error}</p>}
   {notice&&<p role="status" className="pz-feedback pz-feedback--success">{notice}</p>}
-  {expanded&&<ChoiceBar label="Quotation filter" value={showElsewhere?'elsewhere':'awaiting'} onChange={next=>setShowElsewhere(next==='elsewhere')} options={[['awaiting',<>Awaiting your approval ({loaded?quotes.length:'—'})</>],['elsewhere',<>Approved without you ({elsewhere.rows?.length??'—'})</>]]}/>}
+  {expanded&&<div className="pz-action-row" role="group" aria-label="Quotation filter"><Button variant={showElsewhere?'neutral':'secondary'} aria-pressed={!showElsewhere} onClick={()=>setShowElsewhere(false)}>Awaiting your approval ({loaded?quotes.length:'—'})</Button><Button variant={showElsewhere?'secondary':'neutral'} aria-pressed={showElsewhere} onClick={()=>setShowElsewhere(true)}>Approved without you ({elsewhere.rows?.length??'—'})</Button></div>}
   {expanded&&showElsewhere&&<ApprovedElsewhereList rows={elsewhere.rows} error={elsewhere.error} onOpen={onOpen} onClose={()=>{setShowElsewhere(false);setExpanded(false);}}/>}
   {expanded&&!showElsewhere&&<section id="management-quotation-approvals" className="pz-stack" aria-label="Quotations awaiting approval">
    <div className="pz-ups-toolbar"><label className="pz-field">Search quotations<SearchInput type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Customer, site, quotation, amount or solution"/></label><BackStep onBack={()=>{setExpanded(false);setSearch('');}}/></div>

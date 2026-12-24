@@ -13,7 +13,6 @@ import { useEffect, useState, useRef } from "react";
 import {usePageChoice} from '../navigation/page-steps.js';
 import { api, type Session } from "../api.js";
 import {UploadButton} from "../ui/UploadButton.js";
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 type DeliveryDetails = {
   deliveryAddress: string;
   siteContact: string;
@@ -426,21 +425,38 @@ export function Operations({
         </section>
       )}
       {bucket === "Received Heads-ups" ? <AdvanceBoqInbox heading="Received Heads-ups" initialReference={lastAdvanceReference} onReserve={group=>{setLastAdvanceReference(group.number);setAdvanceReservation(group);}}/> : <>
-      <ChoiceBar
-        className="master-sections"
-        kind="tabs"
-        label="Operations workspaces"
-        disabled={busy}
-        value={workspace}
-        onChange={(next) => {
-          setWorkspace(next);
-          setSelected(undefined);
-        }}
-        options={[
-          ...(session.user.role !== "Operations" ? [["handoff", "Coordinator handoff"] as const] : []),
-          ["received", "Operations · Received Projects"],
-        ]}
-      />
+      <div
+        className="master-tabs"
+        role="tablist"
+        aria-label="Operations workspaces"
+      >
+        {session.user.role !== "Operations" && (
+          <button
+            role="tab"
+            aria-selected={workspace === "handoff"}
+            className={workspace === "handoff" ? "selected" : ""}
+            disabled={busy}
+            onClick={() => {
+              setWorkspace("handoff");
+              setSelected(undefined);
+            }}
+          >
+            Coordinator handoff
+          </button>
+        )}
+        <button
+          role="tab"
+          aria-selected={workspace === "received"}
+          className={workspace === "received" ? "selected" : ""}
+          disabled={busy}
+          onClick={() => {
+            setWorkspace("received");
+            setSelected(undefined);
+          }}
+        >
+          Operations · Received Projects
+        </button>
+      </div>
       <h2>
         {workspace === "handoff"
           ? "BOQ issuance to Operations"

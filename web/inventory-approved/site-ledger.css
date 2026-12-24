@@ -120,6 +120,12 @@
 
 .site-ledger-source-note{margin:-8px 0 0;color:var(--pz-muted);font-size:12px}
 
+.site-ledger-filter-tabs{display:flex;gap:7px;overflow-x:auto;padding:2px 0}
+
+.site-ledger-filter-tabs button{flex:none;padding:8px 13px;border:1px solid var(--pz-border);border-radius:999px;background:var(--pz-surface);color:var(--pz-muted);font:inherit;font-size:13px;cursor:pointer}
+
+.site-ledger-filter-tabs button[aria-selected=true]{border-color:var(--pz-primary);background:var(--pz-secondary-bg);color:var(--pz-primary);font-weight:650}
+
 .site-ledger-filters{display:grid;grid-template-columns:minmax(220px,1.5fr) minmax(170px,1fr) minmax(170px,1fr) auto;align-items:end;gap:12px}
 
 .site-ledger-reset{padding:10px 6px}

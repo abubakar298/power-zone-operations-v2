@@ -10,7 +10,6 @@ import "./site-workflow.css";
 import {
   STAGE_COLOURS, STAGE_LABELS, stageInk, fmtDay, fmtShort, inMode, missingDocs, MODE_TEXT, OVERDUE_TEXT, type BoardMode, type SiteRow, type StageKey,
 } from "./stages.js";
-import {ChoiceBar} from '../../ui/ChoiceBar.js';
 
 interface Overview extends Reference { sites: SiteRow[]; lateAfterDays: number }
 
@@ -72,7 +71,14 @@ export function SiteBoard({ session, mode = "all", initialSiteId, initialSiteNon
       <div className="ops-banner"><svg className="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5M12 16v.01" /></svg>{text.note} {lateNote}</div>
       <section className="ops-card" aria-label={text.title}>
         {stageTabs && data && (
-          <ChoiceBar className="ops-choice" label="Stage" value={stage} onChange={setStage} clearTo="" options={[["", <>All <span>{scoped.length}</span></>], ...data.stages.map((s) => [s.key, <><i style={{ background: STAGE_COLOURS[s.key] }} />{s.label} <span>{byStage.get(s.key) ?? 0}</span></>] as const)]}/>
+          <div className="ops-tabs" role="tablist" aria-label="Stage">
+            <button type="button" aria-pressed={!stage} onClick={() => setStage("")}>All <span className="n">{scoped.length}</span></button>
+            {data.stages.map((s) => (
+              <button type="button" key={s.key} aria-pressed={stage === s.key} onClick={() => setStage(stage === s.key ? "" : s.key)}>
+                <i style={{ background: STAGE_COLOURS[s.key] }} />{s.label} <span className="n">{byStage.get(s.key) ?? 0}</span>
+              </button>
+            ))}
+          </div>
         )}
         <div className="ops-tools">
           {!regionScope && (

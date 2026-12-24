@@ -24,7 +24,6 @@ import { confirmTransition, confirmRevision } from "../confirm.js";
 import { useEffect, useState } from "react";
 import { api, type Session } from "../api.js";
 import {SearchInput} from '../ui/SearchInput.js';
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 export type CoordinatorTarget =
   "boqs" | "pricing" | "quotes" | "orders" | "operations";
 const stages = [
@@ -501,19 +500,24 @@ export function LegacyCoordinator({
         ))}
       </div>
       {!manager && (
-        <ChoiceBar
-          label="Work priority"
-          value={workGroup}
-          onChange={(value) => {
-            setWorkGroup(value);
-            setFilter("All");
-          }}
-          options={[
+        <div
+          className="pz-action-row workspace-groups"
+          role="group"
+          aria-label="Work priority"
+        >
+          {[
             ["action", "Needs My Action"],
             ["waiting", "Waiting on Others"],
-          ].map(([value, label]) => [
-            value,
-            <>
+          ].map(([value, label]) => (
+            <Button
+              key={value}
+              variant="neutral"
+              aria-pressed={workGroup === value}
+              onClick={() => {
+                setWorkGroup(value);
+                setFilter("All");
+              }}
+            >
               {label} (
               {data
                 ? allTasks.filter((t: any) =>
@@ -521,9 +525,9 @@ export function LegacyCoordinator({
                   ).length
                 : "—"}
               )
-            </>,
-          ] as const)}
-        />
+            </Button>
+          ))}
+        </div>
       )}
       <section className="detail-panel">
         <div className="coordination-heading">

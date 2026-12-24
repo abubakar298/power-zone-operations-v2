@@ -27,7 +27,6 @@ import { api, ApiError, type Session, type User } from "../api.js";
 import { Brand } from "../components/Brand.js";
 import { Icon } from "../components/Icon.js";
 import { ChangePasswordDialog, ChangePasswordForm } from "../components/ChangePassword.js";
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 
 const ControlCentre=lazy(()=>import("./ControlCentre.js").then(m=>({default:m.ControlCentre})));
 const Design = lazy(() =>
@@ -1487,7 +1486,7 @@ export function Dashboard({
               )}
               {view === "alerts" && ["Admin","Management","Accounts"].includes(session.user.role) && <><MaterialCorrectionAlerts session={session}/><UpsAlerts/></>}
               {view === "ubl-workflow" && <UblWorkflow session={session} />}
-              {session.user.role === "Management" && bankProgrammeViews.some(([v])=>v===view) && <ChoiceBar className="bank-programmes" kind="pages" label="Bank programmes" value={view} onChange={v=>{if(view!==v)navigate(v);}} options={bankProgrammeViews}/>}
+              {session.user.role === "Management" && bankProgrammeViews.some(([v])=>v===view) && <nav className="bank-programme-tabs" aria-label="Bank programmes">{bankProgrammeViews.map(([v,label])=><Button variant="neutral" key={v} className={view===v?"selected":""} aria-current={view===v?"page":undefined} onClick={()=>{if(view!==v)navigate(v);}}>{label}</Button>)}</nav>}
               {view === "ubl" &&
                 ["Admin", "Management"].includes(session.user.role) && (
                   <UblConfigurations

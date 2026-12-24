@@ -21,7 +21,6 @@ import { BessSelector } from "../components/BessSelector.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
-import {ChoiceBar} from '../ui/ChoiceBar.js';
 const quantities: Record<string, string> = {
   panelQty: "Panel quantity",
   panelWattage: "Panel wattage (W)",
@@ -294,7 +293,22 @@ export function LegacyDesign({ session }: { session: Session }) {
           New design survey
         </Button>
         {manager && (
-          <ChoiceBar label="Task owner" value={taskScope} onChange={setTaskScope} options={[["mine", "My Tasks"], ["team", "Team Tasks"]]}/>
+          <>
+            <Button
+              variant="neutral"
+              aria-pressed={taskScope === "mine"}
+              onClick={() => setTaskScope("mine")}
+            >
+              My Tasks
+            </Button>
+            <Button
+              variant="neutral"
+              aria-pressed={taskScope === "team"}
+              onClick={() => setTaskScope("team")}
+            >
+              Team Tasks
+            </Button>
+          </>
         )}
       </div>
       {error && !editing && (

@@ -27,7 +27,6 @@ import {Targets,Alerts} from './Workspaces.js';
 import {Batches} from './Batches.js';
 import './operations-board.css';
 import {SearchInput} from '../../ui/SearchInput.js';
-import {ChoiceBar} from '../../ui/ChoiceBar.js';
 const links=[['sites','site','Site updates'],['physical-documents','file','Physical Documents'],['vendors','users','Vendors'],['members','users','Team members'],['vehicles','route','Vehicles'],['alerts','bell','Alerts'],['targets','target','Stage targets'],['batches','route','Batch planning']] as const;
 const qcPendingStage='qc-usage-pending';
 const qcStageNames={
@@ -81,7 +80,7 @@ export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=
     {restricted?<section className="pz-panel pz-stack"><h1>Page unavailable</h1><p>This page is managed by your Operations lead.</p><Button variant="primary" onClick={()=>go('/operations/sites')}>Open assigned sites</Button></section>:where.id?<SiteDetail key={where.id} site={selected} siteId={where.id} access={data.access} session={session} onSaved={value=>{saved(value);if(qcView)void load();}} onMaterialUsageSaved={()=>void load()} onIntimationChanged={()=>void load()} onBack={()=>go('/operations/sites')} onBatches={()=>go('/operations/batches')}/>:
     where.page==='sites'?<>
      <div className="ob-page-title"><div><h1>Site updates</h1><p>{supervisor?'Plan dispatches and follow site progress.':`${accessTeamsName(access)} · assigned sites`}</p></div></div>
-     <div className="pz-choice-row" role="group" aria-label="Project type and bank"><ChoiceBar label="Project type" value={type} onChange={setType} clearTo="" options={[['solar','Solar'],['ups','UPS'],['delivery','Delivery-Only']]}/><ChoiceBar label="Bank" value={bank} onChange={setBank} clearTo="" options={[['UBL','UBL'],['MBL','MBL']]}/></div>
+     <div className="ob-type-filters" role="group" aria-label="Project type and bank">{[['solar','Solar'],['ups','UPS'],['delivery','Delivery-Only']].map(([id,label])=><Button variant="neutral" key={id} aria-pressed={type===id} className={type===id?'selected':''} onClick={()=>setType(type===id?'':id)}>{label}</Button>)}{(['UBL','MBL'] as const).map(id=><Button variant="neutral" key={id} aria-pressed={bank===id} className={bank===id?'selected':''} onClick={()=>setBank(bank===id?'':id)}>{id}</Button>)}</div>
      {search.trim()&&<p role="status">Cards show only sites matching “{search.trim()}”. Clear the search to see every site.</p>}
      <section className="ob-buckets" aria-label="Site stages">
       {Object.entries(labels).map(([id,label])=>{
