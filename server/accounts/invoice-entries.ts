@@ -5,6 +5,7 @@ import {partialSolarInvoiceDate} from './partial-solar-delivery.js';
 import {invoiceSubmissions,milestoneSubmissionCovers,submissionMatches,submissionReferences,submissionBillingBasis,submissionKey} from './invoice-submission-state.js';
 import {paymentRegisterData} from './payment-records.js';
 import {applyOperationsStages} from './site-projection.js';
+import {awaitingInstallationRows} from './awaiting-installation.js';
 import {isArchivedLegacySolar} from '../../shared/legacy-solar-archive.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
@@ -125,7 +126,7 @@ async function candidates(c:Db){
  }
  const known=[...eligibleOperations,...legacy];
  const awaiting=[...alreadyIssued.filter(r=>portal.some(e=>submissionMatches(r,e))),...awaitingRegister].filter((r,i,all)=>!known.some(k=>k.sourceKind===r.sourceKind&&k.key===r.key&&k.milestone===r.milestone)&&all.findIndex(o=>o.sourceKind===r.sourceKind&&o.key===r.key&&o.milestone===r.milestone)===i);
- return {rows:known,imported,alreadyIssued,awaiting};
+ return {rows:known,imported,alreadyIssued,awaiting,boards:savedOperations,registerRows:sourceRows,ipoBySite};
 }
 
 /** Creation of a PT invoice is separate from submission to the bank. Keep created
@@ -164,7 +165,7 @@ export function pendingSubmission(row:any,submissions:any[]){
 
 export async function invoiceRegister(pool:Pool,actor:string){
  const role=await new AccountsRepository(pool).access(actor);
- const {rows,imported,alreadyIssued}=await candidates(pool),entries=(await pool.query('SELECT *,entry_date::text AS entry_date,amount::text AS amount FROM accounts_invoice_entries ORDER BY created_at DESC')).rows;
+ const {rows,imported,alreadyIssued,boards,registerRows,ipoBySite}=await candidates(pool),entries=(await pool.query('SELECT *,entry_date::text AS entry_date,amount::text AS amount FROM accounts_invoice_entries ORDER BY created_at DESC')).rows;
  const cableSource=(await pool.query('SELECT version,snapshot FROM accounts_source_registers ORDER BY version DESC LIMIT 1')).rows[0];
  const extraCable=(cableSource?.snapshot.cables.rows??[]).filter((r:any)=>r.consolidation&&!r.supersededBy&&!r.submittedOn).map((r:any)=>({key:r.key,sourceKind:'Consolidated cable',sourceVersion:cableSource.version,customer:cableConsolidationCustomer(r.program),site:r.siteLabel,ipo:[...new Set(r.sites.map((s:any)=>s.ipo))].join(' / '),po:r.po??'',evidence:[{id:r.key,filename:r.consolidation.file.name,url:'/api/accounts-workspace/cable-consolidations/'+r.key+'/file'}],program:'Extra Cable',milestone:'cable',invoiceCreated:true,invoiceReferences:[r.invoice],amount:r.invoicedAmount,invoiceDate:r.consolidation.invoiceDate,memberSites:r.sites,status:'Created — submission pending'}));
  const submissions=await invoiceSubmissions(pool),updates=await latestInvoiceUpdates(pool),submissionRows=invoiceSubmissionRows(rows,alreadyIssued,entries,submissions,updates).filter(r=>pendingSubmission(r,submissions));
@@ -175,7 +176,9 @@ export async function invoiceRegister(pool:Pool,actor:string){
  }
  const shown=(rows:any[])=>rows.map(r=>withAccountsIpo(r));
  const shownQueues=(queues:Record<string,any[]>)=>Object.fromEntries(Object.entries(queues).map(([k,v])=>[k,shown(v)]));
- return relabelRegister({canRecord:['Admin','Accounts'].includes(role),submissions,submissionQueues:{...(extraCable.length?{extraCable}:{}),deliveryOnly:submissionRows.filter(r=>r.billingStage==='delivery-only'),delivery:submissionRows.filter(r=>r.billingStage==='delivery'),completion:submissionRows.filter(r=>r.billingStage==='completion')},queues:{delivery:rows.filter(r=>r.milestone==='delivery'&&!entries.some(e=>((e.source_kind===r.sourceKind&&e.site_key===r.key)||(e.snapshot.ipo===r.ipo&&e.snapshot.site===r.site))&&e.milestone==='delivery')),completion:rows.filter(r=>r.milestone==='completion'&&!entries.some(e=>((e.source_kind===r.sourceKind&&e.site_key===r.key)||(e.snapshot.ipo===r.ipo&&e.snapshot.site===r.site))&&e.milestone==='completion'))},entries:[...entries,...imported.filter(i=>!entries.some(e=>(e.site_key===i.snapshot.key||e.site_key===i.site_key)&&e.milestone===i.milestone))],importedCount:imported.length},shown,shownQueues);
+ // View only, and kept apart from submissionQueues so it is never counted as an invoice to submit.
+ const awaitingInstallation=shown(awaitingInstallationRows({boards,registerRows,ipoBySite,deliveryQueue:submissionRows.filter(r=>r.milestone==='delivery'),submissions}));
+ return relabelRegister({canRecord:['Admin','Accounts'].includes(role),awaitingInstallation,submissions,submissionQueues:{...(extraCable.length?{extraCable}:{}),deliveryOnly:submissionRows.filter(r=>r.billingStage==='delivery-only'),delivery:submissionRows.filter(r=>r.billingStage==='delivery'),completion:submissionRows.filter(r=>r.billingStage==='completion')},queues:{delivery:rows.filter(r=>r.milestone==='delivery'&&!entries.some(e=>((e.source_kind===r.sourceKind&&e.site_key===r.key)||(e.snapshot.ipo===r.ipo&&e.snapshot.site===r.site))&&e.milestone==='delivery')),completion:rows.filter(r=>r.milestone==='completion'&&!entries.some(e=>((e.source_kind===r.sourceKind&&e.site_key===r.key)||(e.snapshot.ipo===r.ipo&&e.snapshot.site===r.site))&&e.milestone==='completion'))},entries:[...entries,...imported.filter(i=>!entries.some(e=>(e.site_key===i.snapshot.key||e.site_key===i.site_key)&&e.milestone===i.milestone))],importedCount:imported.length},shown,shownQueues);
 }
 /** Any Awaiting payment row (UPS, Solar advance/completion, portal-submitted) to the one
  * site milestone recordInvoiceEntry accepts for it. Read-only. */

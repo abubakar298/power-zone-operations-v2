@@ -1,0 +1,33 @@
+import {test,expect} from '@playwright/test';
+import {actors,login} from './release-fixtures.js';
+
+test('Accounts sees delivered sites waiting for installation without any invoice action',async({page})=>{
+ await actors(page.request);await login(page.request,'accounts-release@example.test');
+ const site=(key:string,over:any)=>({key,documentSiteId:key,site:'Site '+key,ipo:'CHP-163 · '+key,customer:'UBL',po:'PO-'+key,deliveryDate:'2026-12-20',invoiceTerms:'advance-received-balance-at-completion',deliveryInvoice:'after-installation',...over});
+ const awaitingInstallation=[site('1/250',{}),site('2/70',{invoiceTerms:'partial-delivery-and-completion',deliveryInvoice:'to-submit'}),site('3',{invoiceTerms:undefined,customer:'General customer with a longer full name',po:''})];
+ await page.route('**/api/accounts-workspace/billing',route=>route.fulfill({json:{asOf:'2026-12-24',rows:[],customers:[]}}));
+ await page.route('**/api/accounts-workspace/invoice-entries',route=>route.fulfill({json:{canRecord:true,entries:[],awaitingInstallation,submissionQueues:{deliveryOnly:[],delivery:[],completion:[{key:'done',sourceKind:'Operations',site:'Installed site',ipo:'IPO-9',po:'PO-9',milestone:'completion',installationDate:'2026-12-22'}]}}}));
+ await page.goto('/dashboard#workspace=finance&accountsTab=Invoices+to+Submit');
+ await page.getByRole('button',{name:/^Delivered, installation pending 3 View only/}).click();
+ await expect(page.getByRole('heading',{name:'Delivered, installation pending',exact:true})).toBeVisible();
+ const table=page.locator('.accounts-awaiting-installation-table');
+ await expect(table.locator('tbody tr')).toHaveCount(3);
+ await expect(table.getByText('Delivered',{exact:true})).toHaveCount(3);
+ await expect(table.getByText('Opens after installation',{exact:true})).toHaveCount(2);
+ await expect(table.getByText('Delivery invoice in Delivery milestone',{exact:true})).toBeVisible();
+ await expect(table.getByText('Invoice terms not recorded',{exact:true})).toBeVisible();
+ await expect(table.getByRole('button',{name:'View Documents',exact:true})).toHaveCount(3);
+ await expect(page.getByRole('button',{name:'Record invoice',exact:true})).toHaveCount(0);
+ await page.screenshot({path:'test-results/awaiting-installation.png'});
+ await page.getByLabel('Search IPO, site or customer PO').fill('2/70');await expect(table.locator('tbody tr')).toHaveCount(1);
+ await page.getByLabel('Search IPO, site or customer PO').fill('');
+ await page.setViewportSize({width:390,height:844});
+ await table.getByRole('row').nth(1).evaluate(row=>row.scrollIntoView({block:'center',inline:'start'}));
+ await expect(table.getByRole('button',{name:'View Documents',exact:true}).first()).toBeInViewport({ratio:1});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:'test-results/awaiting-installation-phone.png',fullPage:true});
+ await page.setViewportSize({width:1280,height:800});
+ await page.getByRole('button',{name:/^Installation \/ completion/}).click();
+ await expect(page.getByRole('row').filter({hasText:'Installed site'}).getByText('Installed',{exact:true})).toBeVisible();
+ await page.screenshot({path:'test-results/completion-installed.png'});
+});
