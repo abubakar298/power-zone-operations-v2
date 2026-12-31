@@ -32,6 +32,17 @@ export function priceCniAdditional(raw: unknown, deal: { saleType?: string; cash
   return { ...item, itemId: item.itemId || undefined, taxRate, beforeTax: beforeTax.toFixed(2), tax: tax.toFixed(2), payable: beforeTax.add(tax).toFixed(2) };
 }
 
+/** The cabinet price that makes the whole quotation pay an edited or attached document's total (31 December 2026).
+ * Below the standard price it is a discount as usual; above it the cabinet's own price is raised. */
+export function cniDocumentPrice(total: string, extras: Priced[], quantity: number, standardUnit: string, policyVersion: string): { discount: string; saved?: { unitPayable: string; policyVersion: string } } {
+  const cabinet = extras.reduce((left, extra) => left.sub(extra.payable), new Decimal(total));
+  if (cabinet.lte(0)) throw new Error("The quotation total must be more than its additional items.");
+  const standard = new Decimal(standardUnit).mul(quantity);
+  if (cabinet.lte(standard)) return { discount: standard.sub(cabinet).toFixed(2) };
+  const unitPayable = cabinet.div(quantity).toDecimalPlaces(2, Decimal.ROUND_UP);
+  return { discount: unitPayable.mul(quantity).sub(cabinet).toFixed(2), saved: { unitPayable: unitPayable.toFixed(2), policyVersion } };
+}
+
 type Priced = { beforeTax: string; tax: string; payable: string };
 /** A proposal's additional items. Proposals saved before 16 December 2026 hold at most one, as `additionalItem`;
  * later ones hold a list, as `additionalItems` (owner request, 16 December 2026: several additional items). */

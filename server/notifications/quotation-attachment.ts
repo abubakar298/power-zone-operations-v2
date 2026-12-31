@@ -1,8 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import type {EmailAttachment} from '../email/delivery.js';
-import {buildQuotationPdf} from '../commercial/report.js';
-import {buildCniPdf} from '../commercial/cni-report.js';
+import {cniQuotationPdf,quotationPdf} from '../commercial/customer-pdf.js';
 import {registeredDownloadName} from '../documents/download-name.js';
 import {storeUpload,withStoredContent} from '../documents/stored-content.js';
 
@@ -23,7 +22,7 @@ export async function quotationApprovalAttachments(c:PoolClient,row:{id:string;e
   "SELECT q.id,q.number,q.version,q.snapshot FROM coordination_events e JOIN quotation_versions q ON q.id=e.quotation_id WHERE e.id=$1 AND e.kind='Submitted'",[match[2]])).rows[0];
  if(!document)throw Error('Submitted quotation is unavailable');
  const s=document.snapshot;
- const pdf=isCni?buildCniPdf(s,document.number,true):buildQuotationPdf(s,document.number);
+ const pdf=isCni?await cniQuotationPdf(c,s,document.number,true):await quotationPdf(c,s,document.number);
  if(pdf.subarray(0,5).toString()!=='%PDF-'||pdf.length>25*1024*1024)throw Error('Approval PDF cannot be attached');
  const filename=await registeredDownloadName(c,{customer:s.customer?.shortCode??s.customer?.short_code??s.customer?.name,customerName:s.customer?.name,site:s.siteName,siteCode:s.siteCode,documentType:isCni?'Quotation DRAFT':'Quotation',identity:`${isCni?'cni_proposal_versions':'quotation_versions'}:${document.id}`,reference:document.number,revision:document.version,extension:'pdf'});
  const stored=await storeUpload('notification_email_attachments','content',row.id,pdf,{media:'application/pdf',name:filename});

@@ -19,10 +19,17 @@ import type { Pool, PoolClient } from "pg";
 import { transaction } from "../db/transaction.js";
 import { HttpError } from "../http/errors.js";
 import { fingerprint } from "../boq/repository.js";
-import { price, quote, quotationLines } from "./engine.js";
+import { price, quote, quotationLines, type PricingSnapshot } from "./engine.js";
+import { quotationPayable } from "../../shared/quotation-payable.js";
+import type { SavedCustomerDocument } from "./customer-document.js";
+import { quotationPdf, readCustomerDocument } from "./customer-pdf.js";
 import type { PricingInput, QuotationInput } from "./schema.js";
 export class CommercialRepository {
   constructor(private pool: Pool) {}
+  /** The PDF the customer gets, also for an edited or attached quotation. */
+  customerPdf(snapshot: any, number?: string) {
+    return quotationPdf(this.pool, snapshot, number);
+  }
   async revisionRequests(actor: string) {
     return (
       await this.pool.query(
@@ -462,13 +469,23 @@ export class CommercialRepository {
     c: Pool | PoolClient = this.pool,
     allowExisting = false,
   ) {
-    if(input.revisionRequestId && input.discount===undefined){
+    if(!input.document&&input.revisionRequestId && input.discount===undefined){
       const prior=(await c.query("SELECT v.snapshot FROM quotation_revision_requests_current r JOIN quotation_versions v ON v.id=r.source_quotation_id WHERE r.id=$1",[input.revisionRequestId])).rows[0];
       if(prior) input={...input,discount:prior.snapshot.input.discount??prior.snapshot.footer.find((r:any)=>r.label==="Special Discount")?.amount??"0"};
     }
     const p = input.previewPricing?{boq_revision_id:input.previewPricing.boqRevisionId,snapshot:(await this.pricingPreview(actor,input.previewPricing)).snapshot}:await this.pricingGet(actor, input.pricingId, c),
-      b = await this.boq(c, p.boq_revision_id),
-      customer = (
+      b = await this.boq(c, p.boq_revision_id);
+    let customerDocument:SavedCustomerDocument|undefined;
+    if(input.document){
+      if(input.additionalItem)throw new HttpError(422,'Add the additional item as a row of the edited quotation.');
+      const priced=p.snapshot as PricingSnapshot;
+      const read=await readCustomerDocument(c,actor,input.document,priced.input.taxMode==='Show Sales Tax Separately');
+      const agreed=priced.documentPrice;
+      if(!agreed||agreed.total!==read.total||(agreed.tax??'0.00')!==(read.gst??'0.00'))throw new HttpError(409,'The prices do not follow this quotation yet. Press "Use this quotation" again.');
+      customerDocument={...read,standardTotal:agreed.standardTotal};
+      input={...input,discount:priced.discount,includeDiscountInSellingPrice:false};
+    }else if(p.snapshot.documentPrice)throw new HttpError(409,'These prices belong to an edited or attached quotation. Open Quotation Settings and preview the quotation again.');
+    const customer = (
         await c.query(
           "SELECT contact_person,phone FROM customers WHERE id=$1",
           [p.snapshot.customer.id],
@@ -589,6 +606,10 @@ export class CommercialRepository {
       contactPerson: customer?.contact_person ?? "",
       phone: customer?.phone ?? "",
     };
+    if(customerDocument){
+      if(quotationPayable(snapshot)!==customerDocument.total)throw new HttpError(422,'The quotation total does not match its prices. Check the total and try again.');
+      Object.assign(snapshot,{customerDocument});
+    }
     return {
       snapshot,
       fingerprint: input.additionalItem
@@ -710,6 +731,7 @@ export class CommercialRepository {
       const snapshot=JSON.parse(JSON.stringify(q.snapshot));
       const embeddedDiscount=snapshot.input.includeDiscountInSellingPrice===true;
       const currentDiscount=snapshot.input.discount??"0";
+      if(snapshot.customerDocument&&!new Decimal(currentDiscount).eq(discount))throw new HttpError(422,"This quotation was edited or attached by Coordination. Return it with the price you want, so the customer's document changes too.");
       if(embeddedDiscount&&!new Decimal(currentDiscount).eq(discount))throw new HttpError(422,"Change the discount in the revision quotation and regenerate the preview before approval.");
       if(!embeddedDiscount&&!new Decimal(currentDiscount).eq(discount)){
         const pricing=(await c.query('SELECT snapshot FROM commercial_pricing_versions WHERE id=$1',[q.pricing_id])).rows[0];

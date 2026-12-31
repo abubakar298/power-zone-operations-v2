@@ -166,7 +166,7 @@ export function createApp(
   );
   app.use(
     "/api/cni",
-    express.json({ limit: "32kb" }),
+    express.json({ limit: "128kb" }),
     cniHttp(pool, sessionForWorkspace),
   );
   app.use(

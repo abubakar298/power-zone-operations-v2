@@ -25,7 +25,10 @@ import { api, type Session } from "../api.js";
 import { confirmTransition } from "../confirm.js";
 import { money } from "../numbers.js";
 import { priceCni, cniPolicy, CNI_BELOW_MINIMUM_MESSAGE } from "../../server/commercial/cni-policy.js";
-import { priceCniAdditional, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
+import { priceCniAdditional, cniDocumentPrice, cniTotals, cniExtras, type CniAdditionalInput } from "../../server/commercial/cni-additional.js";
+import { documentTotals, type CustomerDocumentInput, type EditedDocument } from "../../server/commercial/customer-document.js";
+import { QuotationDocumentEditor } from "../components/QuotationDocumentEditor.js";
+import { CustomerDocumentReview } from "../components/CustomerDocumentReview.js";
 import { displayDate } from "../../server/display/dates.js";
 import {DeleteButton} from '../ui/DeleteButton.js';
 /** A version saved with the removed "Management-approved discount" tick box: tell the coordinator to type it in. */
@@ -83,6 +86,10 @@ export function CniProposals({
   const [draftPdf, setDraftPdf] = useState<Blob>();
   const [previewing, setPreviewing] = useState(false);
   const [includeDiscount, setIncludeDiscount] = useState(false);
+  // An edited or attached customer quotation (31 December 2026): the cabinet price follows its total.
+  const [paper, setPaper] = useState<CustomerDocumentInput>();
+  const [paperPending, setPaperPending] = useState(false), [paperKey, setPaperKey] = useState(0);
+  const loadPaper = (document?: CustomerDocumentInput) => { setPaper(document); setPaperPending(false); setPaperKey((key) => key + 1); };
   // CNI-4 (17 December 2026): the breakup choice. The "Management-approved discount" tick box was removed from this
   // form (owner request, 17 December 2026): the coordinator types that amount into the special discount instead.
   // Versions saved with it keep it; the server still reads it.
@@ -121,6 +128,27 @@ export function CniProposals({
   try {
     extraPreviews = sentExtras.map((x) => priceCniAdditional(x, { saleType, cashGstTreatment }));
   } catch { extraInvalid = true; }
+  // The portal price stays the starting point of an edited list; the paper then sets the price that is saved.
+  const portalPrice = preview;
+  if (paper && preview && !extraInvalid) {
+    try {
+      const total = documentTotals(paper, preview.presentation === "Separate").total;
+      const price = cniDocumentPrice(total, extraPreviews, Number(quantity), cniPolicy.standardUnitPayable, cniPolicy.version);
+      preview = priceCni({ saleType, cashGstTreatment, quantity: Number(quantity), discount: price.discount, presentation, breakup, taxRate: cniPolicy.taxRate }, price.saved);
+    } catch (e) { preview = undefined; previewError = (e as Error).message; }
+  }
+  async function paperSeed(): Promise<EditedDocument> {
+    if (!portalPrice || extraInvalid) throw new Error("Enter valid cabinet details first.");
+    const separate = portalPrice.presentation === "Separate", taxRate = saleType === "Cash Deal" ? "0" as const : "18" as const;
+    const discounted = !separate && !includeDiscount && Number(portalPrice.totalDiscount) > 0;
+    return {
+      kind: "edited", showPrices: true, ...(discounted ? { discount: portalPrice.totalDiscount } : {}),
+      rows: [
+        { description: "CHINT Power BESS Cabinet, 125 kW PCS / 261 kWh", unit: "No", qty: String(portalPrice.quantity), amount: separate ? portalPrice.beforeTax : discounted ? portalPrice.standardPayable : portalPrice.payable, taxRate },
+        ...extraPreviews.map((x) => ({ description: x.description, unit: x.unit, qty: x.qty, amount: separate ? x.beforeTax : x.payable, taxRate: x.taxRate as "0" | "10" | "18" })),
+      ],
+    };
+  }
   const totals = preview ? cniTotals({ pricing: preview, additionalItems: extraPreviews }) : undefined;
   const saveBody = () => ({
     customerId: Number(customerId),
@@ -133,11 +161,12 @@ export function CniProposals({
     ...(includeDiscount ? { includeDiscountInSellingPrice: true } : {}),
     breakup,
     ...(sentExtras.length ? { additionalItems: sentExtras } : {}),
+    ...(paper ? { document: paper } : {}),
   });
   // Any change to the form hides an old preview, so the PDF shown always matches the form.
-  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, breakup, extras]);
+  useEffect(() => setDraftPdf(undefined), [customerId, siteName, siteCode, saleType, cashGstTreatment, quantity, presentation, discount, includeDiscount, breakup, extras, paper]);
   async function previewQuotation() {
-    if (!preview || !customerId || extraInvalid) return;
+    if (!preview || !customerId || extraInvalid || paperPending) return;
     setPreviewing(true);
     setError("");
     try {
@@ -173,6 +202,7 @@ export function CniProposals({
     setCashGstTreatment(snapshot.pricing.cashGstTreatment ?? "No GST added");
     setPresentation(snapshot.pricing.presentation);
     loadExtra(snapshot);
+    loadPaper(snapshot.customerDocument);
     setDiscount(proposal.actions.filter((a: any) => a.version_id === version.id).at(-1)?.instructions?.recommendedDiscount ?? snapshot.pricing.discount);
     setNotice("Original values loaded. Saving creates a new version for approval." + managementDiscountNote(snapshot.pricing));
   }
@@ -204,6 +234,7 @@ export function CniProposals({
     setDiscount("0");
     setIncludeDiscount(false);
     setExtras([]);
+    loadPaper();
     setDetail(undefined);
     setSaved(undefined);
   };
@@ -248,7 +279,7 @@ export function CniProposals({
           onChange={() => setDirty(true)}
           onSubmit={async (e) => {
             e.preventDefault();
-            if (busy || !preview || !customerId) return;
+            if (busy || !preview || !customerId || paperPending) return;
             if (
               !confirmTransition(
                 "Send quotation for approval",
@@ -546,6 +577,8 @@ export function CniProposals({
               {extras.length ? "Add another item" : "Add additional item"}
             </button>
           </fieldset>
+          <QuotationDocumentEditor key={paperKey} session={session} separate={presentation === "Separate" && saleType !== "Cash Deal"} value={paper} busy={busy} seed={paperSeed}
+            onUse={async (document) => { setPaper(document); setDirty(true); }} onRemove={() => { setPaper(undefined); setDirty(true); }} onPending={setPaperPending} />
           {preview?.belowMinimumPrice && (
             <p role="status" className="pz-feedback pz-feedback--warning">
               {CNI_BELOW_MINIMUM_MESSAGE} This price: PKR {money(new Decimal(preview.payable).div(preview.quantity).toFixed(2))} per cabinet.
@@ -585,7 +618,7 @@ export function CniProposals({
             </div>
           ) : (
             <p role="alert">
-              {/^The discount must/.test(previewError) ? previewError : "Enter valid quantity and discount."}
+              {paper || /^The discount must/.test(previewError) ? previewError || "Enter valid quantity and discount." : "Enter valid quantity and discount."}
             </p>
           )}
           <div className="survey-actions">
@@ -594,14 +627,14 @@ export function CniProposals({
             </button>
             <button className="pz-button pz-button--neutral"
               type="button"
-              disabled={busy || previewing || !customerId || !preview || extraInvalid}
+              disabled={busy || previewing || !customerId || !preview || extraInvalid || paperPending}
               onClick={() => void previewQuotation()}
             >
               {previewing ? "Preparing preview…" : "Preview quotation"}
             </button>
             <button
               className="primary pz-button pz-button--primary"
-              disabled={busy || !customerId || !preview || extraInvalid}
+              disabled={busy || !customerId || !preview || extraInvalid || paperPending}
             >
               {busy ? "Saving…" : "Save & send for approval"}
             </button>
@@ -622,6 +655,7 @@ export function CniProposals({
       <section className="pz-panel"><h2>Quotation Summary</h2><div className="pz-form-grid"><div><strong>{current.number}</strong><p>{current.snapshot.customer.name} · {current.snapshot.siteName}</p></div><div><p>{action??'Approval requested'} · Version {current.version}</p><p>{displayDate(current.created_at)}</p></div></div>
       {belowMinimumNote}
       <details><summary>Quotation History</summary><div className="pz-table-scroll"><table><thead><tr><th>Document</th><th>Date</th></tr></thead><tbody>{detail.versions.map((v:any)=><tr key={v.id}><td>{v.number}</td><td>{displayDate(v.created_at)}</td></tr>)}</tbody></table></div>{detail.actions.map((a:any)=><p key={a.id}>{a.action} · {displayDate(a.created_at)}{a.remarks?` · ${a.remarks}`:''}</p>)}</details></section>
+      <CustomerDocumentReview document={current.snapshot.customerDocument} pdfUrl={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}/>
       {management&&<CniFinancialReview id={detail.id} versionId={current.id} session={session} pending={action==='Approval requested'} onChanged={async()=>{await load();setDetail(await api(`/cni/${detail.id}`));}}/>}
       <section className="pz-panel"><DocumentPreview title={action==='Approved'?'Approved Quotation Preview':'Submitted Quotation Preview'} url={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`}/>
       <div className="pz-action-row">{!followupPreview&&!belowMinimum&&action==='Approval requested'&&<Button variant="success" onClick={()=>setRecordingApproval(v=>!v)} aria-expanded={recordingApproval}>Record Approval</Button>}<a className="pz-button" href={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} download>Download</a>{!followupPreview&&<button className="pz-button pz-button--neutral" disabled={busy} aria-expanded={editingReview} onClick={()=>editReview(detail)}>Revise Quotation</button>}</div></section>
@@ -764,6 +798,7 @@ export function CniProposals({
               setSaleType(s.pricing.saleType ?? "Tax Deal");setIncludeDiscount(s.pricing.includeDiscountInSellingPrice === true);setBreakup(s.pricing.breakup ?? "No Breakup");setCashGstTreatment(s.pricing.cashGstTreatment ?? "No GST added");
               setPresentation(s.pricing.presentation);
               loadExtra(s);
+              loadPaper(s.customerDocument);
               setDiscount(
                 detail.actions
                   .filter((a: any) => a.version_id === current.id)
@@ -778,6 +813,7 @@ export function CniProposals({
           >
             Create revision
           </button>
+          <CustomerDocumentReview document={current.snapshot.customerDocument} pdfUrl={`/api/cni/${detail.id}/versions/${current.id}/proposal.pdf`} />
           {management && (
             <CniFinancialReview
               id={detail.id}

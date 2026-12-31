@@ -12,6 +12,8 @@ import {
   hasRevisionPriceChange,
 } from "../components/RevisionComparison.js";
 import { Button } from "../ui/Button.js";
+import {QuotationDocumentEditor} from '../components/QuotationDocumentEditor.js';
+import {documentFromQuotation,documentTotals,type CustomerDocumentInput} from '../../server/commercial/customer-document.js';
 import {DiscountApprovalEvidence} from '../components/DiscountApprovalEvidence.js';
 import {discountedSellingReview} from '../../server/commercial/engine.js';
 import {
@@ -67,6 +69,13 @@ function editablePricing(p: PricingSnapshot): PricingInput {
     if (r.key !== "additional" && r.markup != null) markups[r.key] = r.markup;
   return { ...p.input, markups };
 }
+/** The form's own prices, without the total an edited or attached quotation gave them. */
+function withoutDocument(p: PricingInput): PricingInput {
+  if (p.documentTotal === undefined) return p;
+  const { documentTotal: _total, documentTax: _tax, roundedTotal: _rounded, discountPercent: _percent, ...rest } = p;
+  return { ...rest, discountMode: "Pre-approved" };
+}
+const pricingBody = (p: PricingInput): PricingInput => ({ ...p, discountPercent: p.discountMode === "Pre-approved" ? undefined : p.discountPercent?.trim() || "0" });
 export function QuotationView({
   showActions = true,
   snapshot: s,
@@ -88,6 +97,8 @@ export function QuotationView({
   csrf?: string;
   refreshKey?: number;
 }) {
+  // The price of an edited or attached quotation is changed in that quotation, not on its preview.
+  if ((s as any).customerDocument) onDiscount = undefined;
   const pages = useRef<HTMLDivElement>(null);
   const [pdfError, setPdfError] = useState("");
   const [browserFallback,setBrowserFallback]=useState(false);
@@ -346,7 +357,8 @@ export function Commercial({
   useEffect(()=>{if(startQuotationRevision&&savedQuote&&!openedProjectRevision){setOpenedProjectRevision(true);setRevisionDialog(true);setRevisionReason(savedQuote.workflow_notes??'');setCostingChoice('');}},[startQuotationRevision,savedQuote,openedProjectRevision]);
   const preparationCarryKey=(id:string)=>`pz-quotation-preparation:${session.user.id}:${id}`;
   const draftCarryKey=(id:string)=>`pz-quotation-preparation-draft:${session.user.id}:${id}`;
-  function restoredPreparation(value:PricingInput):PricingInput{
+  function restoredPreparation(source:PricingInput):PricingInput{
+    const value=withoutDocument(source);
     try{const carry=JSON.parse((initialPreparationDraftId?sessionStorage.getItem(draftCarryKey(initialPreparationDraftId)):null)??sessionStorage.getItem(preparationCarryKey(value.boqRevisionId))??'null');if(carry?.boqRevisionId===value.boqRevisionId)return {...value,...carry,boqRevisionId:value.boqRevisionId,revisionRequestId:value.revisionRequestId??carry.revisionRequestId};}catch{}
     return value;
   }
@@ -693,6 +705,31 @@ export function Commercial({
       );
     });
   }
+  // An edited or attached customer quotation (31 December 2026): the prices follow its total.
+  const [documentPending,setDocumentPending]=useState(false);
+  const portalPricing=useRef<PricingInput|undefined>(undefined);
+  const keptDocument=useRef<CustomerDocumentInput|undefined>(undefined);
+  const portalInput=()=>input.documentTotal===undefined?input:portalPricing.current??withoutDocument(input);
+  const separateTax=(preview?.snapshot.input.taxMode??input.taxMode)==='Show Sales Tax Separately';
+  async function documentSeed(){
+    const base=portalInput(),presentation=base.presentation==='No Breakup'?'Full Breakup' as const:base.presentation;
+    const data=await prepareReviewedQuotationInput({...quoteInput!,document:undefined,pricingId:crypto.randomUUID(),previewPricing:{...pricingBody(base),presentation},includeDiscountInSellingPrice:base.includeDiscountInSellingPrice,descriptions:presentation===base.presentation?quoteInput!.descriptions:undefined},(path,body)=>api<any>(path,{body,csrf:session.csrfToken}));
+    const result=await api<{snapshot:QuotationSnapshot}>('/commercial/quotations/preview',{body:data,csrf:session.csrfToken});
+    return documentFromQuotation(result.snapshot,{separate:separateTax,showPrices:base.presentation!=='No Breakup',taxRateOf:group=>preview?.snapshot.rows.find(r=>r.key===group)?.taxRate});
+  }
+  async function applyDocument(document?:CustomerDocumentInput){
+    if(!quoteInput)return;
+    const base=portalInput();
+    const totals=document&&documentTotals(document,separateTax);
+    const previewPricing:PricingInput={...pricingBody(base),revisionRequestId:quoteInput.revisionRequestId??base.revisionRequestId,...(totals?{documentTotal:totals.total,documentTax:totals.gst,includeDiscountInSellingPrice:undefined}:{})};
+    const priced=await api<{snapshot:PricingSnapshot;fingerprint:string}>('/commercial/pricing/preview',{body:previewPricing,csrf:session.csrfToken});
+    const next:QuotationInput={...quoteInput,document,pricingId:crypto.randomUUID(),previewPricing,discount:priced.snapshot.discount,includeDiscountInSellingPrice:document?undefined:base.includeDiscountInSellingPrice};
+    const result=await api<{snapshot:QuotationSnapshot;fingerprint:string}>('/commercial/quotations/preview',{body:next,csrf:session.csrfToken});
+    portalPricing.current=base;keptDocument.current=undefined;
+    setDirty(true);setSavedPrice(undefined);setInput(previewPricing);setPreview(priced);
+    setQuoteInput(next);setQuotePdfInput(next);setQuotePreview({...result,refreshVersion:++previewSequence.current});
+    setPriceChangeAcknowledged(false);setKey(crypto.randomUUID());setNotice('');
+  }
   async function calculateQuote() {
     if (!quoteInput) return;
     const sequence = ++previewSequence.current;
@@ -815,7 +852,7 @@ export function Commercial({
   const p = preview?.snapshot;
   // Any additional item (quotation or BOQ), or a price or row set in a Direct Product Sale document, sends the
   // quotation to Management (owner request, 15 December 2026).
-  const additionalScope = !!quoteInput?.additionalItem || !!(p ?? savedPrice?.snapshot)?.rows?.some((r: any) => r.key === "additional") || !!(p ?? savedPrice?.snapshot as any)?.documentEdits;
+  const additionalScope = !!quoteInput?.document || !!quoteInput?.additionalItem || !!(p ?? savedPrice?.snapshot)?.rows?.some((r: any) => r.key === "additional") || !!(p ?? savedPrice?.snapshot as any)?.documentEdits;
   const sellingOnly=session.user.role==='Coordinator';
   const discountReview=p?discountedSellingReview(p):undefined;
   const visibleRows = p?.rows.filter(r=>sellingOnly||financialManager||(r.key!=="bess"&&r.cost!=null&&r.markup!=null))??[];
@@ -1263,7 +1300,7 @@ export function Commercial({
       )}
       {quoteInput && manager && (
         <>
-          <div className="pz-action-row"><h2>Quotation Preview</h2><BackStep onBack={()=>{keptRemarks.current=quoteInput?.remarks;setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}/></div>
+          <div className="pz-action-row"><h2>Quotation Preview</h2><BackStep onBack={()=>{keptRemarks.current=quoteInput?.remarks;keptDocument.current=quoteInput?.document;setInput(portalInput());setDocumentPending(false);setQuoteInput(undefined);setQuotePreview(undefined);setQuotePdfInput(undefined);setNotice('');}}/></div>
           <p>
             {revisionInfo &&
               `${revisionInfo.origin} revision: ${revisionInfo.reason}`}
@@ -1280,6 +1317,7 @@ export function Commercial({
               Edit revision margins / tax
             </Button>
           )}
+          {!initialFrameworkInput&&<QuotationDocumentEditor session={session} separate={separateTax} value={quoteInput.document} draft={keptDocument.current} busy={busy} seed={documentSeed} onUse={applyDocument} onRemove={()=>applyDocument()} onPending={setDocumentPending}/>}
           <form
             className="survey-form"
             onSubmit={(e) => {
@@ -1322,12 +1360,12 @@ export function Commercial({
                   />
                 </label>
               </div>
-              <h3>Customer-facing descriptions</h3>
+              {!quoteInput.document&&!documentPending&&<><h3>Customer-facing descriptions</h3>
               <p>
                 These use the quotation reference wording. Detailed BOQ
                 specifications are not copied here.
-              </p>
-              {quoteInput.descriptions?.map((d, i) => (
+              </p></>}
+              {!quoteInput.document&&!documentPending&&quoteInput.descriptions?.map((d, i) => (
                 <label className="source-label quote-description" key={i}>
                   Row {i + 1}
                   <textarea
@@ -1344,7 +1382,7 @@ export function Commercial({
                   />
                 </label>
               ))}
-              {directSale && (
+              {directSale && quoteInput.document?.kind!=="attached" && (
                 <>
                   <h3>Remarks on this quotation</h3>
                   <p>
@@ -1490,13 +1528,13 @@ export function Commercial({
             >
               Preview quotation
             </Button>
-            <div className="pz-send-action"><Button variant="secondary" loading={busy} loadingLabel="Saving quotation…" disabled={!quotePreview?.fingerprint||(!!quotePreview&&hasRevisionPriceChange(quotePreview.snapshot)&&!priceChangeAcknowledged)} onClick={()=>void saveQuote(false)}>{quoteInput.revisionRequestId?'Save Revision':'Create Quotation'}</Button>{error&&<p className="form-error" role="alert">{error}</p>}</div>
+            <div className="pz-send-action"><Button variant="secondary" loading={busy} loadingLabel="Saving quotation…" disabled={documentPending||!quotePreview?.fingerprint||(!!quotePreview&&hasRevisionPriceChange(quotePreview.snapshot)&&!priceChangeAcknowledged)} onClick={()=>void saveQuote(false)}>{quoteInput.revisionRequestId?'Save Revision':'Create Quotation'}</Button>{error&&<p className="form-error" role="alert">{error}</p>}</div>
           </form>
         </>
       )}
       {quotePreview && !savedQuote && (
         <>
-          {!financialManager && (
+          {!financialManager && !quoteInput?.document && (
             <p>
               {quotePreview.snapshot.discountAuthorization && !quotePreview.snapshot.discountAuthorization.requiresManagementApproval ? 'This discount is within Atif’s pre-approved allowance.' : 'This discount exceeds the pre-approved allowance and requires Management approval.'}
             </p>
@@ -1530,6 +1568,7 @@ export function Commercial({
               variant="secondary"
               loading={busy}
               disabled={
+                documentPending ||
                 !quotePreview.fingerprint ||
                 (hasRevisionPriceChange(quotePreview.snapshot) &&
                   !priceChangeAcknowledged)
@@ -1543,6 +1582,7 @@ export function Commercial({
               variant="primary"
               loading={busy}
               disabled={
+                documentPending ||
                 !quotePreview.fingerprint ||
                 (hasRevisionPriceChange(quotePreview.snapshot) &&
                   !priceChangeAcknowledged)
@@ -1575,7 +1615,7 @@ export function Commercial({
               />
             )}
           />
-          {manager && (
+          {manager && !savedQuote.snapshot.customerDocument && (
             <a
               className="quote-format-download"
               href={`/api/commercial/quotations/${savedQuote.id}/comparison.pdf`}

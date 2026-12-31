@@ -1,12 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 
-export interface RfqReplyRow { itemKey: string; rate: string; note: string }
-
-/**
- * Reads a vendor's filled RFQ Excel in the browser (Moaz, 24 Oct 2026): the "Item ID" and "Unit rate (PKR)" columns,
- * plus brand, delivery days and remarks as the quotation note. Works whether the vendor saved it in Excel or elsewhere.
- */
-export function readRfqReply(bytes: Uint8Array): { vendor: string | null; rows: RfqReplyRow[] } {
+/** Reads the first sheet of an Excel file as rows of text, in the browser. */
+export function sheetGrid(bytes: Uint8Array): string[][] {
   let size = 0;
   const files = unzipSync(bytes, {
     filter: (f) => {
@@ -42,6 +37,17 @@ export function readRfqReply(bytes: Uint8Array): { vendor: string | null; rows: 
     }
     grid.push(values);
   }
+  return grid;
+}
+
+export interface RfqReplyRow { itemKey: string; rate: string; note: string }
+
+/**
+ * Reads a vendor's filled RFQ Excel in the browser (Moaz, 24 Oct 2026): the "Item ID" and "Unit rate (PKR)" columns,
+ * plus brand, delivery days and remarks as the quotation note. Works whether the vendor saved it in Excel or elsewhere.
+ */
+export function readRfqReply(bytes: Uint8Array): { vendor: string | null; rows: RfqReplyRow[] } {
+  const grid = sheetGrid(bytes);
   const h = grid.findIndex((r) => r.some((v) => /^item id$/i.test(v ?? "")) && r.some((v) => /unit rate/i.test(v ?? "")));
   if (h < 0) throw Error("This is not a Power Zone RFQ sheet: the Item ID and Unit rate columns were not found.");
   const head = grid[h].map((v) => (v ?? "").toLowerCase());

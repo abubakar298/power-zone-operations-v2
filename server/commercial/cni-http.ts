@@ -14,16 +14,18 @@ import {
 } from "../documents/references.js";
 import { snapshotCniCost, reviewCni } from "./cni-costing.js";
 import { Router, type RequestHandler } from "express";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { requireOwnedResource, managementOnly } from "../http/permissions.js";
 import { priceCni, cniPolicy, savedCniPrice, cniBreakups, CNI_BELOW_MINIMUM_MESSAGE } from "./cni-policy.js";
-import { buildCniPdf } from "./cni-report.js";
+import { cniQuotationPdf, readCustomerDocument } from "./customer-pdf.js";
+import { customerDocumentSchema, type SavedCustomerDocument } from "./customer-document.js";
 import { CNI_CONSOLIDATED_OFFER } from "./cni-offer-consolidated.js";
-import { cniAdditionalSchema, priceCniAdditional } from "./cni-additional.js";
+import { Decimal } from "decimal.js";
+import { cniAdditionalSchema, cniDocumentPrice, cniTotals, priceCniAdditional } from "./cni-additional.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
 const schema = z
   .object({
@@ -56,11 +58,45 @@ const schema = z
     additionalItem: cniAdditionalSchema.optional(),
     // Several additional items (owner request, 16 December 2026). New screens send this list.
     additionalItems: z.array(cniAdditionalSchema).max(20).optional(),
+    // The customer's own version of this quotation: edited rows or an attached PDF (31 December 2026).
+    document: customerDocumentSchema.optional(),
   })
   .strict();
 /** The additional items of a save or preview request, priced for its deal. */
 const requestExtras = (v: z.infer<typeof schema>, deal: { saleType?: string; cashGstTreatment?: string }) =>
   (v.additionalItems ?? (v.additionalItem ? [v.additionalItem] : [])).map((item) => priceCniAdditional(item, deal));
+/** Prices the cabinet. With an edited or attached document the payable follows that document. */
+async function priceRequest(c: Pool | PoolClient, actor: string, v: z.infer<typeof schema>) {
+  const input = {
+    saleType:v.saleType,cashGstTreatment:v.cashGstTreatment,
+    quantity: v.quantity,
+    discount: v.discount,
+    presentation: v.presentation,
+    includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
+    addManagementDiscount: v.addManagementDiscount,
+    breakup: v.breakup,
+    taxRate: cniPolicy.taxRate,
+  };
+  let customerDocument: SavedCustomerDocument | undefined;
+  try {
+    const standard = priceCni(input);
+    const extras = requestExtras(v, standard);
+    if (!v.document) return { pricing: standard, extras, customerDocument };
+    const read = await readCustomerDocument(c, actor, v.document, standard.presentation === "Separate");
+    const price = cniDocumentPrice(read.total, extras, v.quantity, cniPolicy.standardUnitPayable, cniPolicy.version);
+    const pricing = priceCni({ ...input, discount: price.discount, includeDiscountInSellingPrice: undefined, addManagementDiscount: undefined }, price.saved);
+    const totals = cniTotals({ pricing, additionalItems: extras });
+    if (totals.payable !== read.total) throw new Error("The quotation total does not match its prices. Check the total and try again.");
+    if (read.gst && new Decimal(read.gst).sub(totals.tax).abs().gt(5))
+      throw new Error(`The GST does not match the total: GST for this total is PKR ${Number(totals.tax).toLocaleString("en-PK", { maximumFractionDigits: 0 })}. Check the total and the GST.`);
+    const listed = cniTotals({ pricing: priceCni({ ...input, discount: "0", addManagementDiscount: undefined }), additionalItems: extras });
+    customerDocument = { ...read, standardTotal: listed.payable };
+    return { pricing, extras, customerDocument };
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, (e as Error).message);
+  }
+}
 export function cniHttp(pool: Pool, requireSession: RequestHandler) {
   const r = Router();
   r.use(requireSession);
@@ -123,22 +159,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
     const v = parse(schema, req.body);
     const actor = req.authSession!.user;
     if (v.proposalId) await own(req, v.proposalId);
-    let pricing, additionalItems;
-    try {
-      pricing = priceCni({
-        saleType:v.saleType,cashGstTreatment:v.cashGstTreatment,
-        quantity: v.quantity,
-        discount: v.discount,
-        presentation: v.presentation,
-        includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
-        addManagementDiscount: v.addManagementDiscount,
-        breakup: v.breakup,
-        taxRate: cniPolicy.taxRate,
-      });
-      additionalItems = requestExtras(v, pricing);
-    } catch (e) {
-      throw new HttpError(400, (e as Error).message);
-    }
+    const { pricing, extras: additionalItems, customerDocument } = await priceRequest(pool, actor.id, v);
     const customer = await pool.query(
       "SELECT id,name,short_code,contact_person,phone,email,address,city,province FROM customers WHERE id=$1 AND status='Active'",
       [v.customerId],
@@ -157,32 +178,19 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
       issuedDate: new Date().toISOString(),
       pdfTemplate: "PHOTON-APPROVED-1",
       offerLayout: CNI_CONSOLIDATED_OFFER,
+      ...(customerDocument ? { customerDocument } : {}),
     };
     res
       .type("application/pdf")
       .set("Cache-Control", "no-store")
       .set("Content-Disposition", 'inline; filename="CNI-QUOTATION-PREVIEW-DRAFT.pdf"')
-      .send(buildCniPdf(snapshot, "PREVIEW - NOT SAVED", true));
+      .send(await cniQuotationPdf(pool, snapshot, "PREVIEW - NOT SAVED", true));
   });
   r.post("/", async (req, res) => {
     const v = parse(schema, req.body);
     const actor = req.authSession!.user;
     if (v.proposalId) await own(req, v.proposalId);
-    let pricing;
-    try {
-      pricing = priceCni({
-        saleType:v.saleType,cashGstTreatment:v.cashGstTreatment,
-        quantity: v.quantity,
-        discount: v.discount,
-        presentation: v.presentation,
-        includeDiscountInSellingPrice: v.includeDiscountInSellingPrice,
-        addManagementDiscount: v.addManagementDiscount,
-        breakup: v.breakup,
-        taxRate: cniPolicy.taxRate,
-      });
-    } catch (e) {
-      throw new HttpError(400, (e as Error).message);
-    }
+    const { pricing, extras: additionalItems, customerDocument } = await priceRequest(pool, actor.id, v);
     if (v.workflowRecordId && v.proposalId)
       throw new HttpError(400, "A survey can be linked only when its first C&I quotation is created.");
     const client = await pool.connect();
@@ -270,8 +278,6 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
                 version,
               );
       const commercialItem=await cniCommercialItem(client);
-      let additionalItems;
-      try { additionalItems = requestExtras(v, pricing); } catch (e) { throw new HttpError(400, (e as Error).message); }
       const snapshot = {
         ...(commercialItem?{commercialItem}:{}),
         ...(additionalItems.length ? { additionalItems } : {}),
@@ -284,6 +290,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         issuedDate: new Date().toISOString(),
         pdfTemplate: "PHOTON-APPROVED-1",
         offerLayout: CNI_CONSOLIDATED_OFFER,
+        ...(customerDocument ? { customerDocument } : {}),
       };
       await client.query(
         "INSERT INTO cni_proposal_versions(id,proposal_id,version,number,snapshot,internal_cost_snapshot,created_by,request_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -501,6 +508,8 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         v.recommendedDiscount !== undefined &&
         v.recommendedDiscount !== latest.rows[0].snapshot.pricing.discount
       ) {
+        if (latest.rows[0].snapshot.customerDocument)
+          throw new HttpError(422, "This quotation was edited or attached by Coordination. Return it with the price you want, so the customer's document changes too.");
         const prior = latest.rows[0],
           snapshot = {
             ...prior.snapshot,
@@ -611,7 +620,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         "Content-Disposition",
         `inline; filename="${row.rows[0].number}${draft ? "-DRAFT" : ""}.pdf"`,
       )
-      .send(buildCniPdf(s, row.rows[0].number, draft));
+      .send(await cniQuotationPdf(pool, s, row.rows[0].number, draft));
   });
   return r;
 }

@@ -65,11 +65,14 @@ export function cableExcessNote(
   });
   return `Cable quantities used in excess of the quantities stated in this quotation will be charged at the following rates per running meter (including GST): ${rates.join("; ")}.`;
 }
-export function price(
+/** Selling prices multiplied by GST rate, used only when an edited or attached quotation sets the price. */
+type DocumentScale = Record<string, Decimal>;
+function standardPrice(
   boq: BoqSnapshot,
   boqNumber: string,
   input: PricingInput,
   policy?: CommercialPolicy,
+  documentScale?: DocumentScale,
 ) {
   boq=directProductTaxBasis(boq);
   const frameworkPricing=(boq as any).frameworkPricing;
@@ -105,7 +108,12 @@ export function price(
               tax: "0",
             }
           : l,
-      )
+      ).map((l) => {
+        if (!documentScale) return l;
+        const beforeTax = D(l.beforeTax).mul(documentScale[l.taxRate] ?? 1);
+        return { ...l, beforeTax: beforeTax.toString(), tax: beforeTax.mul(l.taxRate).div(100).toString(),
+          markup: D(l.cost).gt(0) ? beforeTax.div(l.cost).sub(1).mul(100).toFixed(6) : l.markup, priceOverride: true as const };
+      })
     : undefined;
   if (policy)
     input = {
@@ -334,7 +342,74 @@ export function price(
     netTotal: discountStrategy?allocateApprovedDiscount(discountStrategy,discount,input.roundedTotal).total:input.roundedTotal!==undefined?money(D(input.roundedTotal)):input.discountPercent!==undefined&&D(discount).gt(0)?discountedSellingReview({rows:allRows,subtotal,discount}).netTotal:money(D(total).minus(discount)),
   };
 }
-export type PricingSnapshot = ReturnType<typeof price>;
+type StandardPricing = ReturnType<typeof standardPrice>;
+export type PricingSnapshot = StandardPricing & {
+  /** Set when the price follows an edited or attached quotation; the standard amounts are before any discount. */
+  documentPrice?: { total: string; tax?: string; standardTotal: string; standardTax: string };
+};
+/** Prices a BOQ. With `documentTotal` the result pays exactly that total (owner request, 31 December 2026): a lower
+ * price is the usual discount while that also gives the document's GST; otherwise, and for a higher price, the item
+ * prices themselves are changed in proportion. Such a price always goes to Management (`documentEdits`). */
+export function price(boq: BoqSnapshot, boqNumber: string, input: PricingInput, policy?: CommercialPolicy): PricingSnapshot {
+  if (input.documentTotal === undefined) return standardPrice(boq, boqNumber, input, policy);
+  const { documentTotal, documentTax, ...rest } = input;
+  if ((boq as any).frameworkPricing) throw new HttpError(422, "UBL pre-agreed prices are fixed, so this quotation cannot be edited or attached.");
+  if (!policy) throw new HttpError(422, "Commercial prices are not set up, so this quotation cannot be edited or attached.");
+  const total = D(documentTotal);
+  if (total.lte(0)) throw new HttpError(422, "The quotation total must be more than zero.");
+  const plain: PricingInput = { ...rest, includeDiscountInSellingPrice: undefined, discountMode: "Custom", discountPercent: "0", roundedTotal: undefined };
+  const base = standardPrice(boq, boqNumber, plain, policy);
+  const finish = (priced: StandardPricing): PricingSnapshot => ({
+    ...priced, input: { ...priced.input, documentTotal, documentTax }, documentEdits: true,
+    documentPrice: { total: money(total), ...(documentTax !== undefined ? { tax: money(D(documentTax)) } : {}), standardTotal: base.total, standardTax: base.tax },
+  });
+  const rounded: PricingInput = { ...plain, discountPercent: undefined, roundedTotal: money(total) };
+  if (total.lte(base.total)) {
+    try {
+      const discounted = standardPrice(boq, boqNumber, rounded, policy);
+      if (discounted.netTotal === money(total) && (documentTax === undefined || D(discountedSellingReview(discounted).tax).sub(documentTax).abs().lte(1))) return finish(discounted);
+    } catch (error) {
+      // More than the usual discount rules allow: Management decides on the paper's own price instead.
+      if (!(error instanceof HttpError)) throw error;
+    }
+  }
+  const target = documentBuckets(base, total, documentTax);
+  for (let step = 0; step <= 6; step++) {
+    // A last-cent difference is closed by the normal rounding of the payable, which can only go down.
+    const lift = D("0.005").mul(step).div(total).add(1);
+    try {
+      const scaled = standardPrice(boq, boqNumber, rounded, policy, Object.fromEntries(Object.entries(target).map(([rate, factor]) => [rate, factor.mul(lift)])));
+      if (scaled.netTotal === money(total)) return finish(scaled);
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+    }
+  }
+  throw new HttpError(422, "The prices could not be matched to this total. Change the total by one rupee and try again.");
+}
+/** How much the prices of each GST rate change so that both the total and the GST of the document are met. */
+function documentBuckets(base: StandardPricing, total: Decimal, documentTax?: string): DocumentScale {
+  const items = base.itemPricing ?? [];
+  const sum = (rate: string) => items.filter((l) => l.taxRate === rate).reduce((s, l) => s.add(l.beforeTax), D("0"));
+  const solar = sum("10"), other = sum("18"), free = sum("0");
+  if (D(base.total).lte(0)) throw new HttpError(422, "This BOQ has no selling price to follow the quotation total.");
+  if (documentTax === undefined || (solar.isZero() && other.isZero())) {
+    if (documentTax !== undefined && D(documentTax).gt(0)) throw new HttpError(422, "This is a cash deal without GST. Leave the GST empty.");
+    const factor = total.div(base.total);
+    return { "0": factor, "10": factor, "18": factor };
+  }
+  const wrong = (expected?: Decimal) => new HttpError(422, `The GST does not match the total: ${solar.isZero() ? "18% on all items" : "10% on solar panels and 18% on other items"}${expected ? ` gives PKR ${Number(money(expected)).toLocaleString("en-PK")}` : ""}. Check the total and the GST.`);
+  const taxed = total.sub(documentTax).sub(free);
+  if (taxed.lte(0)) throw wrong();
+  if (solar.isZero() || other.isZero()) {
+    const rate = solar.isZero() ? "18" : "10", bucket = solar.isZero() ? other : solar;
+    const beforeTax = total.sub(free).div(D(rate).div(100).add(1)), expected = beforeTax.mul(rate).div(100);
+    if (expected.sub(documentTax).abs().gt(5)) throw wrong(expected);
+    return { "0": D("1"), [rate]: beforeTax.div(bucket) };
+  }
+  const newSolar = taxed.mul("0.18").sub(documentTax).div("0.08"), newOther = taxed.sub(newSolar);
+  if (newSolar.lt(0) || newOther.lt(0)) throw wrong();
+  return { "0": D("1"), "10": newSolar.div(solar), "18": newOther.div(other) };
+}
 type SavedSellingReview<T>={rows:Array<T&{discountAmount:string;approvedDiscount?:string;managementSpecialDiscount?:string;sellingAfterDiscount:string;discountedTax:string;discountedAfterTax:string}>;factor:string;discount:string;subtotal:string;solarTax:string;otherTax:string;tax:string;roundingAdjustment:string;netTotal:string};
 export function discountedSellingReview<T extends {beforeTax:string;taxRate:string;key?:string}>(p:{rows:T[];subtotal:string;discount:string;input?:{roundedTotal?:string};discountStrategy?:DiscountStrategy;sellingDiscountReview?:SavedSellingReview<T>},discountBeforeTax=p.discount){
  if(p.discountStrategy){
