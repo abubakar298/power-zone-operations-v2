@@ -7,6 +7,7 @@ import {operationsCompletionDate} from '../../../shared/operations-completion-da
 import {staffNavigationIcon} from '../../components/staff-navigation-icons.js';
 import {WorkspaceAccountMenu} from '../../components/WorkspaceAccountMenu.js';
 import {OperationsProcurementSwitcher} from '../../components/OperationsProcurementSwitcher.js';
+import {departmentContext} from '../../department-view.js';
 import {ManagementHeaderSwitcher} from '../../components/ManagementHeaderSwitcher.js';
 import {RegionalDirectory} from './RegionalDirectory.js';
 import {showOperationsSite} from '../../../shared/operations-site-visibility.js';
@@ -44,7 +45,7 @@ function route(){const parts=location.pathname.split('/').filter(Boolean);let id
 export function OperationsBoard({session,onLogout}:{session:Session;onLogout:()=>void}){
  const [data,setData]=useState<Board>(),[error,setError]=useState(''),[loading,setLoading]=useState(true),[where,setWhere]=useState(route),[search,setSearch]=useState(''),[type,setType]=usePageChoice('boardType',null,''),[bank,setBank]=usePageChoice('boardBank',['','UBL','MBL'],''),[jobKind,setJobKind]=usePageChoice('boardJobs',['','original','replacement'],''),[team,setTeam]=useState(''),[stage,setStage]=usePageChoice('boardStage',null,''),[mobile,setMobile]=useState(false),[notice,setNotice]=useState('');
  const [canOpenProcurement,setCanOpenProcurement]=useState(false);
- useEffect(()=>{let active=true;setCanOpenProcurement(false);if(session.user.role==='Operations')void api<{buyer:boolean;operationsBoard?:boolean}>('/procurement/me').then(me=>{if(active)setCanOpenProcurement(me.buyer===true&&me.operationsBoard===true);}).catch(()=>{});return()=>{active=false;};},[session.user.id,session.user.role]);
+ useEffect(()=>{let active=true;setCanOpenProcurement(false);if(session.user.role==='Operations'&&!departmentContext())void api<{buyer:boolean;operationsBoard?:boolean}>('/procurement/me').then(me=>{if(active)setCanOpenProcurement(me.buyer===true&&me.operationsBoard===true);}).catch(()=>{});return()=>{active=false;};},[session.user.id,session.user.role]);
  const currentPath=useRef(location.pathname+location.search);
  const load=useCallback(async()=>{setLoading(true);setError('');try{const result=await api<Board>('/operations-board/sites');setData({...result,sites:result.sites.map(normalise)});}catch(e){setError((e as Error).message);}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);

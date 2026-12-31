@@ -12,13 +12,13 @@ test('Management keeps View as beside account controls across shared module shel
  const pool=new pg.Pool({connectionString:fixture.databaseUrl,max:2});
  try{
  const admin=(await pool.query("SELECT id,password_hash FROM users WHERE email='admin@example.test'")).rows[0],head=randomUUID();
- await pool.query("INSERT INTO users(id,email,display_name,role,password_hash) VALUES($1,'moaz-header@example.test','Moaz Ahsan','Operations',$2)",[head,admin.password_hash]);
+ await pool.query("INSERT INTO users(id,email,display_name,role,password_hash) VALUES($1,'moaz-header@example.test','Hamza Mir','Operations',$2)",[head,admin.password_hash]);
  await pool.query("INSERT INTO operations_board_access(user_id,kind,team,granted_by) VALUES($1,'head',NULL,$2)",[head,admin.id]);
  await login(page.request,'management-release@example.test');await page.goto('/dashboard');
  const select=async(label:string)=>{await page.getByRole('button',{name:'View as',exact:true}).click();await page.getByRole('navigation',{name:'View department workspace'}).getByRole('button',{name:label,exact:true}).click();};
  await select('Operations');await expect(page.getByRole('heading',{name:'Site updates',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Return to Management',exact:true})).toHaveCount(0);
- const actingBar=page.getByRole('region',{name:'Acting as another person'});await expect(actingBar).toContainText('Moaz Ahsan (Operations)');await expect(actingBar.getByRole('button',{name:'Stop acting',exact:true})).toBeVisible();
+ const actingBar=page.getByRole('region',{name:'Acting as another person'});await expect(actingBar).toContainText('Hamza Mir (Operations)');await expect(actingBar.getByRole('button',{name:'Stop acting',exact:true})).toBeVisible();
  const header=page.locator('header.ob-header');await expect(header.getByRole('button',{name:'View as',exact:true})).toBeVisible();await expect(header.getByRole('button',{name:'Account menu',exact:true})).toBeVisible();
  const aligned=async()=>{const v=await page.getByRole('button',{name:'View as',exact:true}).boundingBox(),a=await page.getByRole('button',{name:'Account menu',exact:true}).boundingBox();expect(v!.x+v!.width).toBeLessThanOrEqual(a!.x);expect(Math.abs(v!.y+v!.height/2-a!.y-a!.height/2)).toBeLessThan(4);};
  await aligned();await page.setViewportSize({width:390,height:844});await aligned();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'test-results/operations-header-mobile.png',fullPage:false});await page.setViewportSize({width:1280,height:900});

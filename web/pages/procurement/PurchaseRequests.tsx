@@ -316,13 +316,13 @@ export function RequestPage({ session, id, onBack, onChanged }: { session: Sessi
             // The buyer may approve himself (Moaz, 26 Oct 2026); Abu Bakar and Moaz are told every time.
             <div className="pr-self">
               <b>Approve it yourself</b>
-              <p className="pr-muted">Use this when it cannot wait for Abu Bakar. It is marked self-approved, and Abu Bakar and Moaz are told straight away.</p>
+              <p className="pr-muted">Use this when it cannot wait for Abu Bakar. It is marked self-approved, and Abu Bakar is told straight away.</p>
               <textarea className="pr-note" placeholder="Why it is approved now (optional)" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
               <label className="pr-muted pr-password">Your password (asked again after 5 minutes)
                 <input type="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
               </label>
               <div className="pr-actions">
-                <Button variant="warning" loading={busy} onClick={async () => { if ((await confirmPassword()) && (await post("/self-approve", { note }, "Approved by you. Abu Bakar and Moaz have been told."))) setNote(""); }}>Approve it myself</Button>
+                <Button variant="warning" loading={busy} onClick={async () => { if ((await confirmPassword()) && (await post("/self-approve", { note }, "Approved by you. Abu Bakar has been told."))) setNote(""); }}>Approve it myself</Button>
               </div>
             </div>
           )}

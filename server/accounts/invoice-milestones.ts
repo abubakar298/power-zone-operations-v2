@@ -22,12 +22,21 @@ export function issuedInvoiceTerms(snapshot?: any): IpoInvoiceTerms | undefined 
 }
 
 type FileIndex = Map<string, string>;
+/** Deliveries recorded after the latest return. The portal saves the recording time on the site
+ * (`deliveryRecordedAt`), not on each delivery. A full return clears the earlier deliveries; a partial
+ * return keeps them in the list and names them in `priorDeliveries`. */
+function deliveriesSinceReturn(site: any): any[] {
+  const deliveries = site.deliveries ?? [], last = site.deliveryReturns?.at(-1);
+  if (!last?.recordedAt) return deliveries;
+  if (!(String(site.deliveryRecordedAt ?? '') > last.recordedAt)) return [];
+  return last.scope === 'partial' ? deliveries.slice(last.priorDeliveries?.length ?? 0) : deliveries;
+}
 export function invoiceMilestones(siteId: string, site: any, terms: IpoInvoiceTerms, files: FileIndex, approved?: any) {
   const current = (ref: any) => Boolean(ref?.id && files.has(ref.id));
   const photo = (ref: any) => files.get(ref?.id)?.startsWith('image/') === true;
   const docs = customerDocumentReferences([{site_id:siteId,version:1,snapshot:site}]).filter(doc => files.has(doc.fileId));
   const returnedAt = site.deliveryReturns?.at(-1)?.recordedAt;
-  const deliveries = (site.deliveries ?? []).filter((d:any) => !returnedAt || d.recordedAt > returnedAt);
+  const deliveries = deliveriesSinceReturn(site);
   const history = site.documents?.find((d:any) => d.id === siteId+':historical-delivery-documents');
   const signed = (deliveries.length ? deliveries.every((d:any) => current(d.signedDo)) : !returnedAt && (current(site.signedDo) || current(history?.evidence?.[0])));
   const full = site.partial !== true && (site.stage === 'delivered' || site.stage === 'completed' || site.completed === true);

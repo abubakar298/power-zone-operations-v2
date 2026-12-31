@@ -20,6 +20,8 @@ export class OperationsNotificationProjector{
    JOIN users u ON u.id=r.user_id AND u.active
    LEFT JOIN operations_board_access a ON a.user_id=u.id
    WHERE e.created_at>=$1 AND e.created_at<=$2 AND e.kind=ANY($3::text[])
+   -- Whoever takes over a job is not sent the notices its former holder already received.
+   AND NOT EXISTS(SELECT 1 FROM operations_notification_intents sent JOIN operations_notification_routes_current former ON former.audience=sent.audience AND former.user_id=sent.user_id AND NOT former.active WHERE sent.event_id=e.id AND sent.audience=r.audience)
    AND NOT EXISTS(SELECT 1 FROM operations_notification_intents i WHERE i.event_id=e.id AND i.user_id=r.user_id)
    AND ((r.audience='management' AND u.role IN('Admin','Management')) OR (r.audience='accounts' AND u.role='Accounts')
     OR (r.audience='operations-head' AND u.role='Operations' AND a.kind='head')

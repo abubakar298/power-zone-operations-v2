@@ -5,7 +5,7 @@ import {HttpError} from '../http/errors.js';
 type Db=Pool|PoolClient;
 const uuid=(v:unknown)=>z.uuid().safeParse(v).success?String(v):undefined;
 
-/** View-only BOQ details are granted per account (migration 306; Moaz only, 13 Nov 2026). */
+/** View-only BOQ details are granted per account (migration 306; Hamza Mir since migration 338). */
 export async function isBoqViewer(c:Db,actor:string){
  return Boolean((await c.query('SELECT 1 FROM operations_boq_viewers v JOIN users u ON u.id=v.user_id AND u.active WHERE v.user_id=$1',[actor])).rowCount);
 }

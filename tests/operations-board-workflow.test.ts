@@ -22,7 +22,7 @@ test('Operations planning, UPS/Solar/BESS QC, blockers and corrections preserve 
   await repo.importSource(users.owner,{sourceSha256:'a'.repeat(64),rows:[...rows,{id:'unknown',ipo:'IPO-unknown',name:'Unknown scope',stage:'received',installation:null,projectType:null,scopePending:true}]});
   await giveSitesParentDo(db.pool,users.owner,rows.map(row=>row.id));
   const command=async(name:string,id:string,value:Record<string,unknown>)=>repo.command(users[name],id,commandSchema.parse({version:(await repo.site(users.owner,id)).version,requestKey:randomUUID(),...value}));
-  await assert.rejects(command('lead','ups',{action:'assign-team',team:'central'}),/not found|Only Moaz/);
+  await assert.rejects(command('lead','ups',{action:'assign-team',team:'central'}),/not found|Only the Operations head/);
   await assert.rejects(command('head','ups',{action:'assign-team',team:'central'}),/Choose Lahore or Karachi/);
   for(const row of [...rows,{id:'unknown'}]){
    const assigned=await command('head',row.id,{action:'assign-team',team:'central',warehouse:'Lahore warehouse'});
@@ -78,7 +78,7 @@ test('Operations planning, UPS/Solar/BESS QC, blockers and corrections preserve 
   const events=(await db.pool.query("SELECT kind,audiences FROM operations_board_events WHERE site_id='ups'")).rows;assert.equal(events.filter(e=>e.kind==='Installation completed').length,1);assert.ok(events.some(e=>e.kind==='Saved site decision changed'&&e.audiences.includes('management')));
   for(const table of ['internal_purchase_orders','accounts_job_closures','stock_on_hand_entries'])assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM '+table)).rows[0].n,0);
   const targets=Object.fromEntries(targetStageIds.map(id=>[id,null]));
-  await assert.rejects(repo.saveTargets(users.lead,{version:0,requestKey:randomUUID(),values:targets as any,reason:''}),/Moaz/);
+  await assert.rejects(repo.saveTargets(users.lead,{version:0,requestKey:randomUUID(),values:targets as any,reason:''}),/Operations head/);
   const targetSaved=await repo.saveTargets(users.head,{version:0,requestKey:randomUUID(),values:targets as any,reason:''});assert.equal(targetSaved.version,1);await assert.rejects(repo.saveTargets(users.head,{version:1,requestKey:randomUUID(),values:targets as any,reason:'No actual change'}),/No stage targets/);
   await assert.rejects(repo.targets(users.accounts),/tracking only/);
   const origin='http://localhost:3000',app=createApp(db.pool,readConfig({NODE_ENV:'test',APP_ORIGIN:origin,DATABASE_URL:db.url,ADMIN_SETUP_TOKEN:'operations-workflow-isolated-setup-token'}));
