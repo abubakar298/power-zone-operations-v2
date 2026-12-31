@@ -4,12 +4,21 @@ import type {Pool,PoolClient}from'pg';
 import{Decimal}from'decimal.js';
 import{invoiceIdentity}from'./billing-model.js';
 type Row=Record<string,any>;
-export async function invoiceReceipts(db:Pool|PoolClient){return(await db.query('SELECT *,amount::text AS amount,baseline_pending::text AS baseline_pending,payment_date::text AS payment_date FROM accounts_invoice_receipts ORDER BY created_at,id')).rows;}
+/** Every recorded payment, oldest first. `reversed` = Management approved taking it back (migration 339): it stays as history and never counts. */
+export async function invoiceReceipts(db:Pool|PoolClient){return(await db.query(`SELECT r.*,r.amount::text AS amount,r.baseline_pending::text AS baseline_pending,r.payment_date::text AS payment_date,
+ NOT EXISTS(SELECT 1 FROM accounts_active_invoice_receipts a WHERE a.id=r.id) AS reversed FROM accounts_invoice_receipts r ORDER BY r.created_at,r.id`)).rows;}
 export const receiptLedgerKey=(row:Row)=>row.submissionId?'submission:'+row.submissionId+':invoice:'+(row.originalInvoice??row.invoice):'row:'+row.id;
+export const receiptMatchesRow=(e:Row,row:Row)=>e.ledger_key===receiptLedgerKey(row)||!!e.submission_id&&e.submission_id===row.submissionId&&e.invoice_reference===row.invoice;
+/** Marks a balance Accounts typed with a payment that was reversed later: the source itself still has no balance. */
+export const restoredBalance='restored-after-reversal';
 /** Reporting projection only: never rewrite imported invoice/receipt/source snapshots. */
 export function applyInvoiceReceipts(rows:Row[],events:Row[]):Row[]{return rows.map(row=>{
- const matching=events.filter(e=>e.ledger_key===receiptLedgerKey(row)||e.submission_id&&e.submission_id===row.submissionId&&e.invoice_reference===row.invoice);
- if(!matching.length)return {...row,receiptVersion:0};
+ const related=events.filter(e=>receiptMatchesRow(e,row)),matching=related.filter(e=>!e.reversed);
+ if(!matching.length){
+  // The opening balance was typed from PT with the first payment; keep it when that payment is reversed.
+  const typed=row.pending==null&&!row.receiptHold&&!row.invoiceCorrectionHold?related.filter(e=>e.snapshot.originalPending==null&&sameInvoiceCustomer(row,e.customer)).at(-1):undefined;
+  return typed?{...row,originalPending:null,pending:new Decimal(typed.baseline_pending).toFixed(2),pendingBasis:restoredBalance,receiptVersion:0}:{...row,receiptVersion:0};
+ }
  const first=matching[0],sameReference=matching.every(e=>(row.invoiceReferenceAliases??[row.invoice]).includes(e.invoice_reference)&&sameInvoiceCustomer(row,e.customer)),sameBalance=row.pending==null?first.snapshot.originalPending==null:first.snapshot.originalPending!=null&&new Decimal(row.pending).eq(first.snapshot.originalPending);
  if(!sameReference||!sameBalance)return {...row,receiptVersion:matching.length,receiptHold:'The source invoice reference or balance changed after recorded receipts. Accounts must reconcile the source before recording more payments.'};
  const received=matching.reduce<Decimal>((n,e)=>n.plus(e.amount),new Decimal(0)),pending=new Decimal(first.baseline_pending).minus(received);

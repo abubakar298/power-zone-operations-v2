@@ -293,7 +293,7 @@ export function Operations({
         <section aria-label="Operations buckets">
           <h2>Operations delivery portal</h2>
           <p>
-            Delivery planning and Store preparation · Hamza Mir & Moaz Ahsan
+            Delivery planning and Store preparation · Hamza Mir
           </p>
           <div className="stage-grid">
             {[

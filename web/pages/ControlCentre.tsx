@@ -9,6 +9,7 @@ import type {ManagementProgrammes,ProgrammeMetric} from '../../server/director/m
 import {useManagementReviews} from '../components/ManagementReviewQueues.js';
 import {useIpoRevisionApprovals} from '../components/ManagementIpoRevisions.js';
 import {useItemPriceApprovals} from '../components/ManagementItemPrices.js';
+import {usePaymentReversalApprovals} from '../components/ManagementPaymentReversals.js';
 import {awaitingQuotationApproval,salesPipeline,type ManagementCard} from '../workspaces/control-centre.js';
 import {accountsHealth,coordinationHealth,designHealth,inventoryHealth,operationsHealth,stuckLongest,type DepartmentHealth} from '../workspaces/department-health.js';
 import type {Board} from './operations-board/types.js';
@@ -42,16 +43,18 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
  const reviews=useManagementReviews(session.user.id);
  const ipoRevisions=useIpoRevisionApprovals(true);
  const itemPrices=useItemPriceApprovals(true);
+ const paymentReversals=usePaymentReversalApprovals(true);
  const decisions:[ManagementCard|'purchase-approvals',string,number|undefined,string][]=[
   ['QUOTATIONS','Quotations',tasks.data?awaitingQuotationApproval(tasks.data.tasks).length:undefined,'Awaiting your approval'],
   ['IPO-REVISIONS','IPO revisions',ipoRevisions.rows?.length,'Revised quotation and IPO'],
   ['ITEM-PRICES','Item prices',itemPrices.rows?.length,'Buying prices to approve'],
+  ['PAYMENT-REVERSALS','Payment reversals',paymentReversals.rows?.length,'Payments recorded by mistake'],
   ['TECHNICAL','Technical reviews',reviews.technical?reviews.technical.packages.length+reviews.technical.boqs.length:undefined,'Survey reports and BOQs'],
   ['CLOSURES','Jobs awaiting closure',reviews.closures?.length,'Accounts costing submitted'],
   ...(purchaseWaiting===undefined?[]:[['purchase-approvals','Purchase approvals',purchaseWaiting,'Procurement requests'] as ['purchase-approvals',string,number,string]]),
  ];
  const waiting=decisions.reduce((n,d)=>n+(d[2]??0),0),decisionsLoaded=decisions.every(d=>d[2]!==undefined);
- const decisionErrors=[tasks.error&&`Quotations: ${tasks.error}`,ipoRevisions.error&&`IPO revisions: ${ipoRevisions.error}`,itemPrices.error&&`Item prices: ${itemPrices.error}`,reviews.technicalError&&`Technical reviews: ${reviews.technicalError}`,reviews.closureError&&`Closures: ${reviews.closureError}`].filter(Boolean);
+ const decisionErrors=[tasks.error&&`Quotations: ${tasks.error}`,ipoRevisions.error&&`IPO revisions: ${ipoRevisions.error}`,itemPrices.error&&`Item prices: ${itemPrices.error}`,paymentReversals.error&&`Payment reversals: ${paymentReversals.error}`,reviews.technicalError&&`Technical reviews: ${reviews.technicalError}`,reviews.closureError&&`Closures: ${reviews.closureError}`].filter(Boolean);
  const pipeline=tasks.data?salesPipeline(tasks.data.tasks):undefined;
  const coordination=useLoad<{records:any[];legacyTasks?:any[]}>('/project-workflow?department=coordination&scope=team',refresh);
  const design=useLoad<{records:any[];legacyTasks?:any[]}>('/project-workflow?department=design&scope=team',refresh);
@@ -70,7 +73,7 @@ export function ControlCentre({session,purchaseWaiting,onOpenCard,onGo}:{session
   ['Accounts',accounts.data&&accountsHealth(accounts.data),accounts.error],
  ];
  return <div className="control-centre pz-stack">
-  <div className="control-centre-intro"><p className="pz-caption">Live figures from the portal. Open any card to act on it.</p><Button variant="neutral" onClick={()=>{setRefresh(n=>n+1);reviews.reload();ipoRevisions.reload();itemPrices.reload();}}>Refresh</Button></div>
+  <div className="control-centre-intro"><p className="pz-caption">Live figures from the portal. Open any card to act on it.</p><Button variant="neutral" onClick={()=>{setRefresh(n=>n+1);reviews.reload();ipoRevisions.reload();itemPrices.reload();paymentReversals.reload();}}>Refresh</Button></div>
 
   <Panel title="Needs your decision" caption={decisionsLoaded?`${waiting} waiting for you`:'Counting…'}>
    <div className="stage-grid workspace-buckets control-centre-decisions">{decisions.map(([key,label,count,caption])=><button type="button" key={key} className="stage-card" onClick={()=>key==='purchase-approvals'?onGo('purchase-approvals'):onOpenCard(key)}><span>{label}</span><strong>{count??'—'}</strong><small>{caption}</small></button>)}</div>

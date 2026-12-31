@@ -3,7 +3,8 @@ import {applySeparatedInvoiceEvents} from './invoice-components.js';
 import{invoiceCorrections,applyInvoiceCorrections}from'./invoice-correction-state.js';
 import{applyMeezanInvoiceValues}from'./meezan-invoice-values.js';
 import{invoiceSubmissions,applyInvoiceSubmissionBilling}from'./invoice-submission-state.js';
-import{invoiceReceipts,applyInvoiceReceipts,awaitingInvoicePayments}from'./invoice-receipt-state.js';
+import{invoiceReceipts,applyInvoiceReceipts,awaitingInvoicePayments,receiptMatchesRow}from'./invoice-receipt-state.js';
+import{receiptReversals}from'./payment-reversals.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
@@ -15,19 +16,27 @@ import {lockActiveActor} from '../auth/actor-lock.js';
 import {HttpError} from '../http/errors.js';
 
 export const paymentRecordSchema=z.object({sourceRowId:z.string().min(1).max(500),sourceVersion:z.number().int().positive(),transactionId:z.string().trim().min(1).max(200),paymentDate:z.iso.date(),requestKey:z.uuid()}).strict();
-export async function paymentRegisterData(db:Pool|PoolClient){
+export async function loadPaymentRegister(db:Pool|PoolClient){
  const source=(await db.query('SELECT version,snapshot FROM accounts_source_registers ORDER BY version DESC LIMIT 1')).rows[0];
  const entries=(await db.query('SELECT *,payment_date::text AS payment_date FROM accounts_payment_records ORDER BY created_at DESC')).rows;
+ return {source,entries,corrections:await invoiceCorrections(db),receipts:await invoiceReceipts(db),submissions:await invoiceSubmissions(db)};
+}
+/** The payment lists from data already loaded; `receipts` may be changed first to see the balances a reversal would give. */
+export function projectPaymentRegister({source,entries,corrections,receipts,submissions}:Awaited<ReturnType<typeof loadPaymentRegister>>){
  const s=source?.snapshot;
  const rows=s?billingRows(s.registers,s.cables,s.internet,s.evidence):[];
- const corrections=await invoiceCorrections(db),receipts=await invoiceReceipts(db),submitted=applyInvoiceSubmissionBilling(rows,await invoiceSubmissions(db)),corrected=applyInvoiceCorrections(submitted,corrections),legacyCurrent=applyMeezanInvoiceValues(applyInvoiceReceipts(corrected,receipts)),current=applySeparatedInvoiceEvents(legacyCurrent,s?.evidence.invoiceComponents??[],corrections,receipts),pending=paymentQueue(applySeparatedInvoiceEvents(applyMeezanInvoiceValues(corrected),s?.evidence.invoiceComponents??[],corrections,[]),entries);
+ const submitted=applyInvoiceSubmissionBilling(rows,submissions),corrected=applyInvoiceCorrections(submitted,corrections),legacyCurrent=applyMeezanInvoiceValues(applyInvoiceReceipts(corrected,receipts)),current=applySeparatedInvoiceEvents(legacyCurrent,s?.evidence.invoiceComponents??[],corrections,receipts),pending=paymentQueue(applySeparatedInvoiceEvents(applyMeezanInvoiceValues(corrected),s?.evidence.invoiceComponents??[],corrections,[]),entries);
  return {unallocatedCredits:s?.evidence.unallocatedCredits??[],sourceVersion:source?.version??0,pending,awaiting:awaitingInvoicePayments(current,pending),internet:current.filter(r=>r.category==='Internet'),invoices:current,entries,receipts};
 }
+export async function paymentRegisterData(db:Pool|PoolClient){return projectPaymentRegister(await loadPaymentRegister(db));}
 export async function paymentRegister(pool:Pool,actor:string){
  const role=await new AccountsRepository(pool).access(actor);
- const data=await paymentRegisterData(pool),shown=(rows:any[])=>rows.map(r=>withAccountsIpo(r));
+ const data=await paymentRegisterData(pool),reversals=await receiptReversals(pool);
+ // Payments of an invoice that can still be reversed, including ones recorded on its stage before the invoices were separated.
+ const counted=data.receipts.filter(e=>!e.reversed),reversible=(r:any)=>counted.filter(e=>receiptMatchesRow(e,r)||!!r.legacyStageId&&e.source_row_id===r.legacyStageId).map(e=>e.id);
+ const shown=(rows:any[])=>rows.map(r=>({...withAccountsIpo(r),receiptIds:reversible(r)}));
  // Display only; corrections and receipts read paymentRegisterData with saved labels.
- return {...data,pending:shown(data.pending),awaiting:shown(data.awaiting),internet:shown(data.internet),invoices:shown(data.invoices),canConsolidate:['Admin','Management'].includes(role),canRecord:['Admin','Accounts'].includes(role)};
+ return {...data,reversals,pending:shown(data.pending),awaiting:shown(data.awaiting),internet:shown(data.internet),invoices:shown(data.invoices),canConsolidate:['Admin','Management'].includes(role),canRecord:['Admin','Accounts'].includes(role)};
 }
 export async function recordPayment(pool:Pool,actor:string,input:z.infer<typeof paymentRecordSchema>){
  return transaction(pool,async db=>{

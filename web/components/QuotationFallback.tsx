@@ -1,11 +1,14 @@
 import {quotationDisplayRows} from '../../server/commercial/quotation-rows.js';
 import {orderCustomerScopeLines} from '../../server/commercial/customer-scope.js';
+import {customerView} from '../../server/commercial/customer-document.js';
 import type {QuotationSnapshot} from '../../server/commercial/engine.js';
 import {money} from '../numbers.js';
 import './quotation-fallback.css';
 /** Read-only customer quotation content, using the same rows and selling footer as
  * the PDF. No internal BOQ costs or markup fields are selected for this view. */
-export function QuotationFallback({snapshot:s,number}:{snapshot:QuotationSnapshot;number?:string}){
+export function QuotationFallback({snapshot,number}:{snapshot:QuotationSnapshot;number?:string}){
+ if((snapshot as any).customerDocument?.kind==='attached')return <p role="status">The attached quotation file cannot be shown here. Use Download to open it.</p>;
+ const s=customerView(snapshot as any) as QuotationSnapshot;
  const scope='customerScopeVersion' in s&&s.customerScopeVersion===1?orderCustomerScopeLines(s.lines,s.presentation):s.lines;
  const rows=quotationDisplayRows(scope),amounts=s.presentation!=='No Breakup';
  return <article className="quotation-browser-fallback" aria-label="Quotation content preview">

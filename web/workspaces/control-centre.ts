@@ -1,6 +1,6 @@
 /** Control Centre helpers: kept free of React and browser globals so unit tests can run them directly. */
-export type ManagementCard='QUOTATIONS'|'IPO-REVISIONS'|'ITEM-PRICES'|'TECHNICAL'|'CLOSURES';
-const cards:readonly ManagementCard[]=['QUOTATIONS','IPO-REVISIONS','ITEM-PRICES','TECHNICAL','CLOSURES'];
+export type ManagementCard='QUOTATIONS'|'IPO-REVISIONS'|'ITEM-PRICES'|'PAYMENT-REVERSALS'|'TECHNICAL'|'CLOSURES';
+const cards:readonly ManagementCard[]=['QUOTATIONS','IPO-REVISIONS','ITEM-PRICES','PAYMENT-REVERSALS','TECHNICAL','CLOSURES'];
 const key='pz:management-open-card';
 
 /** The same rule as the Dashboard's Quotations card (ManagementApprovals). */

@@ -29,4 +29,5 @@ import './ui/buttons.css';
 import './ui/delete-button.css';
 import './ui/upload-button.css';
 import './ui/search-input.css';
+import './components/quotation-document.css';
 import './ui/responsive.css';

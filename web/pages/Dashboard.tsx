@@ -118,6 +118,8 @@ const CurrentProcurementShell = lazy(() => import("./procurement/ProcurementShel
 function currentOperationsArea(user:User):OperationsArea {
   const area=new URLSearchParams(window.location.hash.slice(1)).get('operationsArea');
   if(area==='procurement'||area==='operations')return area;
+  // Hamza Mir has both workspaces: an Operations page stays in Operations after a reload.
+  if(window.location.pathname.startsWith('/operations/'))return 'operations';
   return user.role==='Operations'&&user.displayName.toLowerCase()==='hamza mir'?'procurement':'operations';
 }
 
@@ -389,7 +391,7 @@ export function Dashboard({
         const label=destination==='management'?'Management':managementDepartment(destination)!.label;
         const {users}=await api<{users:User[]}>('/auth/department-views');
         const candidates=users.filter(u=>u.role===role);
-        const preferred=role==='Management'?'Abu Bakar Siddique':role==='Coordinator'?'Atif Hameed':role==='Design'?'Sajid Kasrana':role==='Inventory'?'Shaiggan Cheema':role==='Accounts'?'Salaas':role==='Operations'?(area==='procurement'?'Hamza Mir':'Moaz Ahsan'):'';
+        const preferred=role==='Management'?'Abu Bakar Siddique':role==='Coordinator'?'Atif Hameed':role==='Design'?'Sajid Kasrana':role==='Inventory'?'Shaiggan Cheema':role==='Accounts'?'Salaas':role==='Operations'?'Hamza Mir':'';
         const preferredTarget=candidates.find(u=>u.displayName.toLowerCase()===preferred.toLowerCase());
         const target=preferredTarget??(role==='Operations'?undefined:candidates[0]);
         if(role==='Operations'&&!target)throw Error(`The ${area==='procurement'?'Procurement':'Operations'} workspace needs the active ${preferred} account.`);

@@ -142,7 +142,7 @@ export class MblInvoicesRepository {
   try{
    const rows=(await this.options.billingRows())??[];
    const own=rows.filter(r=>r.customer===mblBillingCustomer),rowIds=[...new Set(own.flatMap(r=>[r.id,r.legacyStageId]).filter(Boolean))];
-   const receipts=(await c.query(`SELECT id,amount::text AS amount,payment_date::text AS payment_date,transaction_id,ledger_key,submission_id::text AS submission_id,invoice_reference FROM accounts_invoice_receipts WHERE customer=$1`,[mblBillingCustomer])).rows;
+   const receipts=(await c.query(`SELECT id,amount::text AS amount,payment_date::text AS payment_date,transaction_id,ledger_key,submission_id::text AS submission_id,invoice_reference FROM accounts_active_invoice_receipts WHERE customer=$1`,[mblBillingCustomer])).rows;
    const records=rowIds.length?(await c.query(`SELECT id,source_row_id,payment_date::text AS payment_date,transaction_id FROM accounts_payment_records WHERE source_row_id=ANY($1::text[])`,[rowIds])).rows:[];
    return {rows,receipts,records};
   }catch(error){

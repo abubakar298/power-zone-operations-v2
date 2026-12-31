@@ -19,12 +19,13 @@ async function operationsUsers(){
  const pool=new pg.Pool({connectionString:fixture.databaseUrl,max:2});
  try{
   const admin=(await pool.query("SELECT id,password_hash FROM users WHERE email='admin@example.test'")).rows[0];
-  for(const [email,name,kind] of [['moaz-back@example.test','Moaz Ahsan','head'],['hamza-back@example.test','Hamza Mir','buyer']] as const){
+  // Hamza Mir holds both Operations and Procurement.
+  for(const [email,name] of [['hamza-back@example.test','Hamza Mir']] as const){
    if((await pool.query('SELECT 1 FROM users WHERE email=$1',[email])).rowCount)continue;
    const id=randomUUID();
    await pool.query("INSERT INTO users(id,email,display_name,role,password_hash) VALUES($1,$2,$3,'Operations',$4)",[id,email,name,admin.password_hash]);
-   if(kind==='head')await pool.query("INSERT INTO operations_board_access(user_id,kind,team,granted_by) VALUES($1,'head',NULL,$2)",[id,admin.id]);
-   else await pool.query("INSERT INTO procurement_access(user_id,capability,granted_reason) VALUES($1,'buyer','Back navigation test')",[id]);
+   await pool.query("INSERT INTO operations_board_access(user_id,kind,team,granted_by) VALUES($1,'head',NULL,$2)",[id,admin.id]);
+   await pool.query("INSERT INTO procurement_access(user_id,capability,granted_reason) VALUES($1,'buyer','Back navigation test')",[id]);
   }
  }finally{await pool.end();}
 }

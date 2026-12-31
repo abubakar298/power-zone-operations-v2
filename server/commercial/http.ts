@@ -6,7 +6,7 @@ import { equalSecrets } from "../auth/crypto.js";
 import { HttpError } from "../http/errors.js";
 import { pricingSchema, quotationSchema } from "./schema.js";
 import { CommercialRepository } from "./repository.js";
-import { buildQuotationPdf, buildQuotationComparisonPdf } from "./report.js";
+import { buildQuotationComparisonPdf } from "./report.js";
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 const quotationPdfWorkerPath=createRequire(import.meta.url).resolve('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
@@ -184,7 +184,7 @@ export function commercialHttp(
     const preview=await repo.quotationPreview(req.authSession!.user.id,parse(quotationSchema,req.body));
     for(const [token,file] of quotationPreviewDownloads)if(file.expires<Date.now())quotationPreviewDownloads.delete(token);
     while(quotationPreviewDownloads.size>=32)quotationPreviewDownloads.delete(quotationPreviewDownloads.keys().next().value!);
-    const token=randomUUID();quotationPreviewDownloads.set(token,{actor:req.authSession!.user.id,bytes:buildQuotationPdf(preview.snapshot),expires:Date.now()+15*60*1000,context:{customer:preview.snapshot.customer.shortCode||preview.snapshot.customer.name,site:preview.snapshot.siteName,siteCode:preview.snapshot.siteCode,documentType:'Quotation Preview',identity:`quotation-preview:${preview.fingerprint}`,extension:'pdf'}});
+    const token=randomUUID();quotationPreviewDownloads.set(token,{actor:req.authSession!.user.id,bytes:await repo.customerPdf(preview.snapshot),expires:Date.now()+15*60*1000,context:{customer:preview.snapshot.customer.shortCode||preview.snapshot.customer.name,site:preview.snapshot.siteName,siteCode:preview.snapshot.siteCode,documentType:'Quotation Preview',identity:`quotation-preview:${preview.fingerprint}`,extension:'pdf'}});
     res.json({url:`/api/commercial/quotations/preview-download/${token}`});
   });
   r.get('/quotations/preview-download/:token',(req,res)=>{
@@ -205,7 +205,7 @@ export function commercialHttp(
         "Content-Disposition": 'attachment; filename="DRAFT-quotation.pdf"',
         "Cache-Control": "private, no-store",
       })
-      .send(buildQuotationPdf(p.snapshot));
+      .send(await repo.customerPdf(p.snapshot));
   });
   r.post("/quotations/:id/management-final",managementOnly,async(req,res)=>{
     const value=parse(z.object({discount:z.string().regex(/^\d{1,12}(\.\d{1,2})?$/),notes:z.string().trim().max(1700).default(""),acknowledgePriceChange:z.boolean().optional()}).strict(),req.body);
@@ -234,6 +234,7 @@ export function commercialHttp(
     res.json({
       pricingId: row.pricing_id,
       ...row.snapshot.input,
+      ...(row.snapshot.customerDocument ? { document: row.snapshot.customerDocument } : {}),
       discount:
         row.snapshot.footer.find((r: any) => r.label === "Special Discount")
           ?.amount ?? "0",
@@ -273,7 +274,7 @@ export function commercialHttp(
         "Content-Disposition": `attachment; filename="${q.number}-quotation.pdf"`,
         "Cache-Control": "private, no-store",
       })
-      .send(buildQuotationPdf(q.snapshot, q.number));
+      .send(await repo.customerPdf(q.snapshot, q.number));
   });
   r.get("/quotations/:id", async (req, res) =>
     res.json(await repo.quotationGet(id(req.params.id))),

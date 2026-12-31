@@ -23,7 +23,7 @@ export function siteDelays(site:WorkflowSite,values:StageTargets,now:string):Del
    else{const stages=qcStagesFor(site),index=stages.findIndex(s=>!site.qc?.[s.id]);if(index>=0){key=`${type==='bess'?'bess':'solar'}:${stages[index].id}`;label=stages[index].label;start=index?stamp(site.qc?.[stages[index-1].id]):stamp({recordedAt:site.deliveryRecordedAt,date:site.deliveryDate});}}
   }
   const target=values[key as typeof targetStageIds[number]];
-  if(start&&target)add(key,label,start.at+target.amount*(target.unit==='days'?86400000:3600000),start.precise?'Moaz stage target':'Moaz stage target · date only; latest possible start used');
+  if(start&&target)add(key,label,start.at+target.amount*(target.unit==='days'?86400000:3600000),start.precise?'Operations stage target':'Operations stage target · date only; latest possible start used');
  }
  for(const doc of site.documents??[]){
   if(['Received at Karachi office','Submitted to Accounts'].includes(doc.location)||doc.submittedToAccounts===true||doc.submittedToAccountsAt)continue;

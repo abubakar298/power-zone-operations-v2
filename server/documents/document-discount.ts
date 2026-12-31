@@ -51,6 +51,9 @@ function allocationDiscount(allocation:any):DocumentDiscount|undefined{
  * only while its payable is the IPO's own. Undefined when the document saved no discount figure. */
 export function documentDiscount(snapshot:any,source?:any):DocumentDiscount|undefined{
  if(!snapshot)return undefined;
+ // An edited or attached quotation: what it takes off the portal's own price, GST included.
+ const paper=(snapshot.allocation?source:snapshot)?.customerDocument,paid=amountOf(paper?.total),standard=amountOf(paper?.standardTotal);
+ if(paid&&standard&&(!snapshot.allocation||amountOf(snapshot.allocation.total)?.eq(paid)))return result(Decimal.max(0,standard.sub(paid)),standard);
  if(snapshot.allocation){
   const payable=amountOf(quotationPayable(source)),total=amountOf(snapshot.allocation.total);
   if(source?.pricing)return cabinetDiscount(source.pricing)??allocationDiscount(snapshot.allocation);

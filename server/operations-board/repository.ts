@@ -361,7 +361,7 @@ export class OperationsBoardRepository{
   const v=targetsSchema.parse(input),fingerprint=createHash('sha256').update(JSON.stringify(v)).digest('hex');
   return transaction(this.pool,async c=>{
    await lockActiveActor(c,actor);
-   const a=await this.access(actor,c);if(!['owner','head'].includes(a.kind))throw new HttpError(403,'Moaz manages Operations stage targets.');
+   const a=await this.access(actor,c);if(!['owner','head'].includes(a.kind))throw new HttpError(403,'The Operations head manages Operations stage targets.');
    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('operations.board.targets',0))");
    const replay=(await c.query('SELECT version,values,request_sha256 FROM operations_board_target_versions WHERE request_key=$1',[v.requestKey])).rows[0];
    if(replay){if(replay.request_sha256!==fingerprint)throw new HttpError(409,'This request key was used for another target update.');return {version:replay.version,values:replay.values};}
@@ -388,7 +388,7 @@ export class OperationsBoardRepository{
    const a=await this.access(actor,c),row=await this.current(c,id,true);this.scope(a,row.snapshot);
    if(isArchivedLegacySolar({...row.snapshot,id}))throw new HttpError(409,'Archived legacy Solar sites are read-only. History and documents remain available.');
    if(v.action==='delivery-return'&&!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Returned delivery belongs to the assigned Operations lead.');
-   if(v.action==='assign-team'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only Moaz or Management can assign Operations teams.');
+   if(v.action==='assign-team'&&!['owner','head'].includes(a.kind))throw new HttpError(403,'Only the Operations head or Management can assign Operations teams.');
    if(v.action==='plan'&&!['owner','head','lead'].includes(a.kind))throw new HttpError(403,'Dispatch planning belongs to the assigned Operations lead.');
    if(['qc','ups-job','undo-completion'].includes(v.action)&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can record installation progress.');
    if(v.action==='historical-evidence'&&v.category==='handover'&&!['owner','head','qc'].includes(a.kind)&&!a.qcDelegated)throw new HttpError(403,'Only the assigned QC team can attach installation handover evidence.');
