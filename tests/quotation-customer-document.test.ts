@@ -176,7 +176,7 @@ test("C&I: the cabinet price follows an edited or attached quotation", async () 
   for (const amount of ["45000001", "40000000", "30000000"]) {
     const document = edited([row("CHINT cabinet", amount, { qty: "3" }), row("Cable", undefined, { together: true })]);
     const totals = documentTotals(document, true);
-    const saved = (await call("/api/cni", { ...cni, document }, 201)).body, { pricing: priced, additionalItems } = saved.snapshot;
+    const saved = (await call("/api/cni", { ...cni, siteCode: `CNI-${randomUUID().slice(0, 6)}`, document }, 201)).body, { pricing: priced, additionalItems } = saved.snapshot;
     assert.equal(new Decimal(priced.payable).add(additionalItems[0].payable).toFixed(2), totals.total);
     assert.equal(priced.belowMinimumPrice === true, new Decimal(priced.payable).lt(46500000));
     const file = await request(app).get(`/api/cni/${saved.id}/versions/${saved.versionId}/proposal.pdf`).set("Cookie", cookie).expect(200);
