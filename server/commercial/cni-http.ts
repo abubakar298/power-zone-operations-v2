@@ -1,5 +1,6 @@
 import {requireUnarchivedQuotation} from './archives.js';
 import {cniCommercialItem} from './cni-commercial-description.js';
+import {requireOneCniPerSite} from './cni-one-per-site.js';
 import {
   externalEvidenceSchema,
   validateExternal,
@@ -233,11 +234,14 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
             "This proposal changed. Reload before revising.",
           );
         version = Number(last.rows[0].version) + 1;
-      } else
+      } else {
+        const newSiteCode = survey?.site_code ?? v.siteCode;
+        if (newSiteCode) await requireOneCniPerSite(client, v.customerId, v.siteName, newSiteCode);
         await client.query(
           "INSERT INTO cni_proposals(id,created_by,customer_id) VALUES($1,$2,$3)",
           [id, actor.id, v.customerId],
         );
+      }
       const prior = v.proposalId
         ? (
             await client.query(
