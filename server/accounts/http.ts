@@ -12,6 +12,7 @@ import {groupAccountsCustomerDocuments} from '../../shared/accounts-customer-doc
 import {customerDocuments,customerDocumentFile} from './customer-documents.js';
 import{correctInvoice,invoiceCorrectionSchema}from'./invoice-corrections.js';
 import{recordInvoiceReceipt,invoiceReceiptSchema}from'./invoice-receipts.js';
+import {requestReceiptReversal,reversalRequestSchema,pendingReceiptReversals,decideReceiptReversal,reversalDecisionSchema} from './payment-reversals.js';
 import {managementProgrammes} from '../director/management-programmes.js';
 import { json, Router, type RequestHandler } from "express";
 import {cableConsolidationCustomer,invoiceRegister,recordInvoiceEntry,invoiceEntrySchema,recordInvoiceSubmission,invoiceSubmissionSchema,invoiceSiteForPaymentRow} from './invoice-entries.js';
@@ -91,6 +92,9 @@ export function accountsHttp(
    res.set({'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="Power-Zone-Recovery-${asOf}.pdf"`,'Cache-Control':'private, no-store'}).send(Buffer.from(recoveryPdf(report).output('arraybuffer')));
   });
   r.post('/invoice-receipts',async(req,res)=>res.status(201).json(await recordInvoiceReceipt(repo.pool,req.authSession!.user.id,parse(invoiceReceiptSchema,req.body))));
+  r.get('/payment-reversals/pending',async(req,res)=>res.json({requests:await pendingReceiptReversals(repo.pool,req.authSession!.user.id)}));
+  r.post('/payment-reversals',async(req,res)=>res.status(201).json(await requestReceiptReversal(repo.pool,req.authSession!.user.id,parse(reversalRequestSchema,req.body))));
+  r.post('/payment-reversals/:id/decision',async(req,res)=>res.status(201).json(await decideReceiptReversal(repo.pool,req.authSession!.user.id,parse(z.uuid(),req.params.id),parse(reversalDecisionSchema,req.body))));
   r.post('/payment-records',async(req,res)=>res.status(201).json(await recordPayment(repo.pool,req.authSession!.user.id,parse(paymentRecordSchema,req.body))));
   r.post('/invoice-entries',async(req,res)=>res.status(201).json(await recordInvoiceEntry(repo.pool,req.authSession!.user.id,parse(invoiceEntrySchema,req.body))));
   r.get('/sites',async(req,res)=>res.json(await sources.sites(req.authSession!.user.id)));

@@ -10,7 +10,7 @@ const byLastWord:Record<string,string>={
  'send-to-accounts':'Sent to Accounts.','send-to-store':'Sent to the store.','send-to-customer':'Sent to Customer.','accounts-handoff':'Sent to Accounts.',forward:'Forwarded.',
  issue:'Issued.','issue-saved':'Issued.',
  confirm:'Confirmed.',received:'Recorded as received.',receipts:'Receipt recorded.','purchase-receipts':'Receipt recorded.','invoice-receipts':'Receipt recorded.','original-receipts':'Receipt recorded.',
- payments:'Payment recorded.','payment-records':'Payment recorded.','invoice-entries':'Invoice recorded.','invoice-submissions':'Invoice submission saved.','invoice-corrections':'Correction saved.','invoice-updates':'Invoice updated.',
+ payments:'Payment recorded.','payment-records':'Payment recorded.','payment-reversals':'Reversal sent to Management.','invoice-entries':'Invoice recorded.','invoice-submissions':'Invoice submission saved.','invoice-corrections':'Correction saved.','invoice-updates':'Invoice updated.',
  'pt-entry':'PT entry saved.','pt-entries':'PT entry saved.',closures:'Closure saved.',
  cancel:'Cancelled.',close:'Closed.',retire:'Marked as not needed.',resolve:'Marked as resolved.',recover:'Recovered.',revoke:'Access removed.',pause:'Paused.',
  remove:'Removed.',delete:'Removed.',discard:'Discarded.',

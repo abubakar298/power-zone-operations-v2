@@ -7,7 +7,7 @@ import{lockActiveActor}from'../auth/actor-lock.js';
 import{AccountsRepository}from'./repository.js';
 import{HttpError}from'../http/errors.js';
 import{paymentRegisterData}from'./payment-records.js';
-import{receiptLedgerKey}from'./invoice-receipt-state.js';
+import{receiptLedgerKey,restoredBalance}from'./invoice-receipt-state.js';
 import{invoiceIdentity}from'./billing-model.js';
 import{invoiceMoney}from'./invoice-records.js';
 const money=invoiceMoney;
@@ -29,13 +29,13 @@ export async function recordInvoiceReceipt(pool:Pool,actor:string,raw:unknown,no
   if(row.amount!=null&&outstanding.gt(row.amount))throw new HttpError(422,'Confirmed outstanding balance exceeds the saved invoice amount. Accounts review required.');
   if(amount.gt(outstanding))throw new HttpError(422,'Amount received exceeds this invoice’s outstanding balance. Do not allocate excess or advance money to this invoice.');
   const ledgerKey=receiptLedgerKey(row);
-  if((await c.query('SELECT 1 FROM accounts_invoice_receipts WHERE ledger_key=$1 AND lower(btrim(transaction_id))=lower(btrim($2))',[ledgerKey,input.transactionId])).rowCount)throw new HttpError(409,'This payment reference is already recorded against this invoice.');
-  const previous=(await c.query('SELECT baseline_pending::text AS baseline_pending,snapshot FROM accounts_invoice_receipts WHERE ledger_key=$1 ORDER BY created_at,id LIMIT 1',[ledgerKey])).rows[0];
+  if((await c.query('SELECT 1 FROM accounts_active_invoice_receipts WHERE ledger_key=$1 AND lower(btrim(transaction_id))=lower(btrim($2))',[ledgerKey,input.transactionId])).rowCount)throw new HttpError(409,'This payment reference is already recorded against this invoice.');
+  const previous=(await c.query('SELECT baseline_pending::text AS baseline_pending,snapshot FROM accounts_active_invoice_receipts WHERE ledger_key=$1 ORDER BY created_at,id LIMIT 1',[ledgerKey])).rows[0];
   const source=(await c.query('SELECT snapshot FROM accounts_source_registers ORDER BY version DESC LIMIT 1')).rows[0];
   const submission=row.submissionId?(await c.query('SELECT source_key,milestone FROM accounts_invoice_submissions WHERE id=$1',[row.submissionId])).rows[0]:null;
   let sourceKey=submission?.source_key??(row.sourceKeys?.length>1?null:row.sourceKey)??null,milestone=submission?.milestone??row.billingMilestone??null;
   if(!sourceKey){const hits=(source?.snapshot.registers??[]).flatMap((r:any)=>r.rows??[]).filter((r:any)=>!r.cancelled&&!r.transferred&&((r.program==='Solar 70'&&[r.key+':advance',r.key+':completion'].includes(row.id))||(r.kind==='UPS'&&row.category==='System'&&row.customer===(r.customer==='MBL'?'Meezan Bank Limited':'United Bank Limited')&&(r.invoiceReferences??[]).some((v:string)=>row.id==='system:'+row.customer+':'+invoiceIdentity(v)))));if(hits.length===1){sourceKey=hits[0].key;milestone=row.id.endsWith(':advance')?'delivery':'completion';}}
-  const snapshot={invoice:row.invoice,site:row.site,ipo:row.ipo,customer:row.customer,sourceKey,milestone,originalPending:previous?previous.snapshot.originalPending:row.pendingBasis==='owner-confirmed-mbl-batch'?null:row.pending,invoiceAmount:row.amount,invoiceAmountBasis:row.invoiceAmountBasis??null,balanceBefore:outstanding.toFixed(2),balanceAfter:outstanding.minus(amount).toFixed(2),submissionDate:row.date};
+  const snapshot={invoice:row.invoice,site:row.site,ipo:row.ipo,customer:row.customer,sourceKey,milestone,originalPending:previous?previous.snapshot.originalPending:['owner-confirmed-mbl-batch',restoredBalance].includes(row.pendingBasis)?null:row.pending,invoiceAmount:row.amount,invoiceAmountBasis:row.invoiceAmountBasis??null,balanceBefore:outstanding.toFixed(2),balanceAfter:outstanding.minus(amount).toFixed(2),submissionDate:row.date};
   const saved=(await c.query('INSERT INTO accounts_invoice_receipts(id,ledger_key,source_row_id,submission_id,source_version,invoice_reference,customer,amount,baseline_pending,payment_date,transaction_id,snapshot,request,request_key,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *,amount::text AS amount,payment_date::text AS payment_date',[randomUUID(),ledgerKey,row.id,row.submissionId??null,input.sourceVersion,row.invoice,row.customer,amount.toFixed(2),previous?.baseline_pending??outstanding.toFixed(2),input.paymentDate,input.transactionId,snapshot,input,input.requestKey,actor])).rows[0];
   await c.query('INSERT INTO audit_log(user_id,action) VALUES($1,$2)',[actor,'accounts.invoice-receipt:'+saved.id]);
   return saved;
