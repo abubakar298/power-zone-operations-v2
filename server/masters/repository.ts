@@ -8,6 +8,7 @@ import { canWriteMaster } from "./permissions.js";
 import { canSeeBessCost, isBessEquipment } from "../http/cost-visibility.js";
 import {coordinatorMasters} from './coordinator-view.js';
 import {removeCatalogueItem,removedItem} from './item-removal.js';
+import {itemPrices,itemPriceHistory,setItemPrice} from './item-prices.js';
 import { isQuotationItem } from "../../shared/quotation-item-price.js";
 
 export class MastersRepository {
@@ -96,6 +97,9 @@ export class MastersRepository {
     return coordinatorMasters(await this.list(),policy);
   }
   removeCatalogueItem(actor:string,raw:unknown){return removeCatalogueItem(this.pool as Pool,actor,raw);}
+  itemPrices(actor:string){return itemPrices(this.pool,actor);}
+  itemPriceHistory(actor:string,key:string){return itemPriceHistory(this.pool,actor,key);}
+  setItemPrice(actor:string,raw:unknown){return setItemPrice(this.pool as Pool,actor,raw);}
   private async catalogueAccess(c:Pool|PoolClient,actor:string){
     const user=(await c.query('SELECT active,role FROM users WHERE id=$1 FOR SHARE',[actor])).rows[0];
     const dispatcher=user?.active&&user.role==='Inventory'&&(await c.query("SELECT 1 FROM inventory_material_access WHERE user_id=$1 AND capability='dispatcher' LIMIT 1",[actor])).rowCount;

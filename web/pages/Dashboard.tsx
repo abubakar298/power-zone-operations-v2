@@ -30,6 +30,7 @@ import { ChangePasswordDialog, ChangePasswordForm } from "../components/ChangePa
 
 const ControlCentre=lazy(()=>import("./ControlCentre.js").then(m=>({default:m.ControlCentre})));
 const Replacements=lazy(()=>import("./Replacements.js").then(m=>({default:m.Replacements})));
+const ManagementPriceList=lazy(()=>import("./ManagementPriceList.js").then(m=>({default:m.ManagementPriceList})));
 const ManagementTeam=lazy(()=>import("./ManagementTeam.js").then(m=>({default:m.ManagementTeam})));
 const Design = lazy(() =>
   import("./Design.js").then((module) => ({ default: module.Design })),
@@ -224,6 +225,7 @@ export function Dashboard({
     | "reports"
     | "inventory"
     | "control-centre"
+    | "item-prices"
     | "project-tracking"
     | "receivables"
     | "finance"
@@ -329,6 +331,7 @@ export function Dashboard({
       | "reports"
       | "inventory"
       | "control-centre"
+    | "item-prices"
       | "project-tracking"
     | "receivables"
     | "finance"
@@ -448,7 +451,7 @@ export function Dashboard({
       }
       if(!departmentUser)setDepartmentView(undefined);
       // Restore authorized workspace links after a reload as well as sidebar navigation.
-      const linkedRoles:Record<string,string[]>={replacements:['Management','Coordinator'],'control-centre':['Management'],'project-tracking':['Management'],'receivables':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin','Management'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
+      const linkedRoles:Record<string,string[]>={replacements:['Management','Coordinator'],'control-centre':['Management'],'project-tracking':['Management'],'receivables':['Management'],'item-prices':['Management'],finance:['Admin','Management','Accounts'],account:['Admin','Management','Coordinator','Design','Operations','Inventory','Accounts'],team:['Admin','Management'],newboq:['Admin','Management','Coordinator'],boqs:['Admin','Management','Coordinator','Design'],pricing:['Admin','Management','Coordinator'],quotes:['Admin','Management','Coordinator'],orders:['Admin','Management','Coordinator','Accounts'],reports:['Admin','Management','Accounts','Inventory'],rates:['Admin','Management']};
       if(destination&&linkedRoles[destination]?.includes(session.user.role)){
         setView(destination as typeof view);return;
       }
@@ -576,6 +579,7 @@ export function Dashboard({
                 ["project-tracking", "Project Tracking"],
                 ["receivables", "Receivables"],
                 ["replacements", "Replacements"],
+                ["item-prices", "Price list"],
                 ["team", "Team access"],
               ] as const).map(([destination, label]) => (
                 <button key={destination}
@@ -1017,7 +1021,7 @@ export function Dashboard({
                                     ? "Inventory workspace"
                                     : view === "finance"
                                       ? "Accounts workspace"
-                                      : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
+                                      : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : view === "item-prices" ? "Price list" : "My account"}
             </strong>
           </span>
           {["Operations", "Admin", "Management"].includes(session.user.role) && (
@@ -1174,7 +1178,7 @@ export function Dashboard({
                                           ? "Inventory workspace"
                                           : view === "finance"
                                             ? session.user.role === "Accounts" && accountsHome ? "Dashboard" : "Accounts workspace"
-                                            : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : "My account"}
+                                            : view === "control-centre" ? "Control Centre" : view === "project-tracking" ? "Project Tracking" : view === "receivables" ? "Receivables" : view === "item-prices" ? "Price list" : "My account"}
                   </h1>
                 </div>
                 {(isCoordinator&&view==="dashboard"||view==="replacements"||view==="team"&&session.user.role==="Management")&&<div className="page-heading-actions" ref={setHeadingActions}/>}
@@ -1397,6 +1401,7 @@ export function Dashboard({
               {view === "operations" && (
                 <Operations session={session} initialIpoId={operationsIpoId} portal={departmentView==='operations'} initialAdvanceReference={advanceToOpen} advanceNonce={advanceOpenNonce} />
               )}
+              {view === "item-prices" && session.user.role === "Management" && <ManagementPriceList session={session}/>}
               {view === "team" && session.user.role === "Management" && <ManagementTeam session={session} slot={headingActions}/>}
               {view === "team" && session.user.role !== "Management" && (
                 <>
