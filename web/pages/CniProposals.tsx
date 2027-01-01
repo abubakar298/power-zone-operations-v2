@@ -106,6 +106,19 @@ export function CniProposals({
   const saveKey = useRef<string|undefined>(undefined);
   // From a reviewed survey the customer and site code are the survey's own and cannot change.
   const fromSurveyLocked = !editing && !!initialContext?.workflowRecordId;
+  // An open survey request of the same site is linked when the quotation is saved (31 December 2026).
+  const [openSurvey, setOpenSurvey] = useState<{ requestedAt: string; finished: boolean; problem: string | null } | null>(null);
+  useEffect(() => {
+    setOpenSurvey(null);
+    if (editing || fromSurveyLocked || !customerId || !siteCode.trim()) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      api<any>(`/cni/open-survey?${new URLSearchParams({ customerId, siteCode: siteCode.trim(), ...(siteName.trim() ? { siteName: siteName.trim() } : {}) })}`)
+        .then((found) => { if (live) setOpenSurvey(found.survey); })
+        .catch(() => undefined); // Saving checks it again.
+    }, 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [editing, fromSurveyLocked, customerId, siteCode, siteName]);
   const management = ["Admin", "Management"].includes(session.user.role);
   const load = async () => setRows((await api<any>("/cni")).proposals);
   useEffect(() => {
@@ -314,7 +327,7 @@ export function CniProposals({
               // Close the form: pressing the button again must not quietly make another revision.
               setEditing(undefined);
               setEditingReview(false);
-              const message = `${saved.number} saved and sent to Management for approval.${saved.snapshot?.pricing?.belowMinimumPrice ? " The price is below the minimum: only Management can approve it." : ""}${fromSurvey ? " The survey has left Design Review." : ""}`;
+              const message = `${saved.number} saved and sent to Management for approval.${saved.snapshot?.pricing?.belowMinimumPrice ? " The price is below the minimum: only Management can approve it." : ""}${fromSurvey || saved.surveyLinked === "finished" ? " The survey has left Design Review." : saved.surveyLinked ? " It is linked to the open survey request of this site." : ""}`;
               setSaved({ number: saved.number, message });
               setNotice("");
               showActionDone(message);
@@ -414,6 +427,9 @@ export function CniProposals({
                   onChange={(e) => setSiteCode(e.target.value)}
                   disabled={busy || fromSurveyLocked || (!!editing && !!current?.snapshot.siteCode)}
                 />
+                {openSurvey && <small role="status" className={openSurvey.problem ? "form-error" : undefined}>
+                  {openSurvey.problem ?? `This site has a survey request of ${displayDate(openSurvey.requestedAt)}. This quotation will be linked to it.${openSurvey.finished ? "" : " Design can carry on with the survey."}`}
+                </small>}
               </label>
               <label>
                 Cabinet quantity

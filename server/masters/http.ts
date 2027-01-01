@@ -98,6 +98,14 @@ export function mastersHttp(
     if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
     res.json(await repo.decideItemPrice(session.user.id,String(req.params.id),req.body));
   });
+  // Management's own price list: a saved price applies at once, without approval (1 January 2027).
+  router.get('/item-prices',async(req,res)=>res.json(await repo.itemPrices(req.authSession!.user.id)));
+  router.get('/item-prices/history',async(req,res)=>res.json(await repo.itemPriceHistory(req.authSession!.user.id,String(req.query.key??''))));
+  router.post('/item-prices',async(req,res)=>{
+    const session=req.authSession!;
+    if(!equalSecrets(req.get('X-CSRF-Token')??'',session.csrfToken))throw new HttpError(403,'Refresh and try again.');
+    res.status(201).json(await repo.setItemPrice(session.user.id,req.body));
+  });
   router.post("/catalogue-commercial-description", async (req, res) => {
     const session = req.authSession!;
     if (!equalSecrets(req.get("X-CSRF-Token") ?? "", session.csrfToken)) throw new HttpError(403, "Refresh and try again.");

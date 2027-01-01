@@ -1,0 +1,12 @@
+.management-team td{vertical-align:top}
+.management-team td strong,.management-team td small{display:block;line-height:20px}
+.management-team td small{color:var(--pz-muted);font-size:12px;font-weight:400}
+.management-team-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--pz-space-2)}
+.management-team-warehouses{display:grid;gap:var(--pz-space-2);margin:0;padding:0;border:0}
+.management-team-warehouses legend{margin-bottom:var(--pz-space-2);font-size:13px;font-weight:600}
+.management-team-warehouses label{display:flex;align-items:center;gap:var(--pz-space-2);min-height:44px}
+.management-team-warehouses input{width:20px;height:20px;margin:0}
+/* The 44px buttons are centred on the row's first line, level with the name and role. */
+.management-team-actions:has(.pz-button){margin-top:-12px}
+.management-team-actions .pz-button.pz-button{margin:0}
+.management-team-actions>span{line-height:20px}

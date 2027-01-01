@@ -1,0 +1,6 @@
+.management-prices td{vertical-align:top}
+.management-prices td>strong,.management-prices td>span,.management-prices td small{display:block;line-height:20px}
+.management-prices td small{color:var(--pz-muted);font-size:12px;font-weight:400}
+.management-prices .num{text-align:right;font-variant-numeric:tabular-nums}
+/* The 44px button is centred on the row's first line, level with the item and its price. */
+.management-prices .management-prices-action .pz-button{margin:-12px 0 0}

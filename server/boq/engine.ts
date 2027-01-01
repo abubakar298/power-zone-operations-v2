@@ -1,3 +1,4 @@
+import { typedCableBrand } from "./cable-brand.js";
 import {
   identifyLines,
   standardProfile,
@@ -197,6 +198,11 @@ function calculateInstallation(s: Survey, m: Masters, deferBrands = false) {
     switchgear: "Switchgear",
   })) {
     if (deferBrands || (bessOnly && field === "solar")) continue;
+    const typed = field === "cable" ? typedCableBrand(m.brands, s.cableBrandOther) : undefined;
+    if (typed && !s.brands.cable && !s.brandSelections?.cable?.length) {
+      selected[field] = { id: 0, category, name: typed, status: "Active", version: 0, notes: "", alternatives: [] };
+      continue;
+    }
     const b = m.brands.find(
       (b) =>
         b.id === s.brands[field as keyof Survey["brands"]] &&
@@ -206,12 +212,13 @@ function calculateInstallation(s: Survey, m: Masters, deferBrands = false) {
     if (!b) throw new HttpError(400, `Select an active ${category} brand.`);
     const requested=s.brandSelections?.[field as keyof NonNullable<Survey['brandSelections']>];
     const options=requested?.length?[...new Set(requested)].map(id=>{const option=m.brands.find(x=>x.id===id&&x.category===category&&x.status==='Active'&&x.name!=='Any of the Above');if(!option)throw new HttpError(400,`Choose active ${category} brand options.`);return option;}):null;
-    if(options&&(options.length>1?b.name!=='Any of the Above':b.id!==options[0].id))throw new HttpError(400,`Review the ${category} brand selection before costing.`);
+    if(typed&&!options)throw new HttpError(400,'Review the Cable brand selection before costing.');
+    if(options&&(options.length+(typed?1:0)>1?b.name!=='Any of the Above':b.id!==options[0].id))throw new HttpError(400,`Review the ${category} brand selection before costing.`);
     selected[field] = {
       ...b,
       alternatives:
         b.name === "Any of the Above"
-          ? options?options.map(x=>x.name):m.brands
+          ? options?[...options.map(x=>x.name),...(typed?[typed]:[])]:m.brands
               .filter(
                 (x) =>
                   x.category === category &&

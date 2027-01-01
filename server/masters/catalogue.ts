@@ -1,3 +1,4 @@
+import { stockBrandOf } from "../boq/cable-brand.js";
 import type { CostLine, Masters } from "../boq/engine.js";
 import type { Survey } from "../boq/schema.js";
 export interface CatalogueItem {
@@ -129,7 +130,7 @@ export function identifyLines(
     const item = selectCatalogueItem(
       m,
       line.key,
-      line.brand,
+      stockBrandOf(survey, line),
       survey.panelWattage,
     );
     if (line.itemId) {

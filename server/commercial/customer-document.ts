@@ -13,6 +13,8 @@ import { quotationDisplayRows } from "./quotation-rows.js";
  */
 const amount = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, "Enter an amount with up to two decimals.");
 const rowSchema = z.object({
+  /** The Item ID this row was filled from (1 January 2027). For the Coordinator's screen only: never printed. */
+  itemId: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().min(1, "Enter a description for every row.").max(1500),
   unit: z.string().trim().max(20),
   qty: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/, "Enter a quantity for every row."),

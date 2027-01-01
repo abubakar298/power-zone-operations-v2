@@ -153,7 +153,7 @@ export function Boqs({
         }
         if(current!==originalControlValues.current[identity])changed[section]++;
       }
-      if(section==='3')for(const group of Array.from(fieldset.querySelectorAll<HTMLElement>('[data-brand-group]'))){if(!group.querySelector('input[name^="brand-"]'))missing[section]++;if(baseRevisionId){const selected=Array.from(group.querySelectorAll<HTMLInputElement>('input[name^="brand-"]')).map(i=>Number(i.value)).sort((a,b)=>a-b);const original=JSON.parse(group.dataset.originalValues||'[]').map(Number).sort((a:number,b:number)=>a-b);if(JSON.stringify(selected)!==JSON.stringify(original))changed[section]++;}}
+      if(section==='3')for(const group of Array.from(fieldset.querySelectorAll<HTMLElement>('[data-brand-group]'))){const other=group.querySelector<HTMLInputElement>('input[name="cableBrandOther"]');if(!group.querySelector('input[name^="brand-"]')&&!other?.value.trim())missing[section]++;if(baseRevisionId){if((other?.value??'')!==(group.dataset.originalOther??''))changed[section]++;const selected=Array.from(group.querySelectorAll<HTMLInputElement>('input[name^="brand-"]')).map(i=>Number(i.value)).sort((a,b)=>a-b);const original=JSON.parse(group.dataset.originalValues||'[]').map(Number).sort((a:number,b:number)=>a-b);if(JSON.stringify(selected)!==JSON.stringify(original))changed[section]++;}}
     }
     if(baseRevisionId){
       const before=savedAdditionalItems(initial);
@@ -324,7 +324,7 @@ export function Boqs({
     if(revisionMode && !baseRevisionId){setError("Select the original final BOQ before preparing its revision.");return;}
     if (!form.current || (validate && !form.current.reportValidity())) return;
     const f = new FormData(form.current);
-    if(validate&&boqFamily!=='direct-product'){for(const [key,category]of Object.entries(brandFields)){if(boqFamily==='bess-only'&&key==='solar')continue;if(!f.getAll(`brand-${key}`).length){setError(`Select at least one ${category} brand.`);const section=form.current?.querySelector<HTMLDetailsElement>('details:has([data-survey-section="3"])');if(section)section.open=true;refreshSectionStatus();return;}}}
+    if(validate&&boqFamily!=='direct-product'){for(const [key,category]of Object.entries(brandFields)){if(boqFamily==='bess-only'&&key==='solar')continue;if(!f.getAll(`brand-${key}`).length&&!(key==='cable'&&String(f.get('cableBrandOther')??'').trim())){setError(`Select at least one ${category} brand.`);const section=form.current?.querySelector<HTMLDetailsElement>('details:has([data-survey-section="3"])');if(section)section.open=true;refreshSectionStatus();return;}}}
     return {
       ...(sourceMode === "General quotation"
         ? { sourceMode: "General quotation" }
@@ -413,7 +413,8 @@ export function Boqs({
       smartMeter: f.get("smartMeter") === "yes",
       genset: f.get("genset") === "yes",
       spIncludeEarthingBore: f.get("spIncludeEarthingBore") === "on",
-      brands: Object.fromEntries(Object.entries(brandFields).map(([key,category])=>{const ids=f.getAll(`brand-${key}`).map(Number);return[key,ids.length===1?ids[0]:ids.length>1?masters.brands.find((brand:any)=>brand.category===category&&brand.status==='Active'&&brand.name==='Any of the Above')?.id??0:0];})),
+      brands: Object.fromEntries(Object.entries(brandFields).map(([key,category])=>{const ids=f.getAll(`brand-${key}`).map(Number),several=ids.length>1||ids.length===1&&key==='cable'&&!!String(f.get('cableBrandOther')??'').trim();return[key,several?masters.brands.find((brand:any)=>brand.category===category&&brand.status==='Active'&&brand.name==='Any of the Above')?.id??0:ids[0]??0];})),
+      cableBrandOther:String(f.get('cableBrandOther')??'').trim()||undefined,
       brandSelections:Object.fromEntries(Object.keys(brandFields).map(key=>[key,f.getAll(`brand-${key}`).map(Number)])),
       preparedBy: f.get("preparedBy"),
       additionalItems: additionalItems.length
@@ -1591,7 +1592,7 @@ export function Boqs({
                         boqFamily !== "direct-product" &&
                         (boqFamily !== "bess-only" || k !== "solar"),
                     )
-                    .map(([k,category])=><BrandChoices key={k} field={k} category={category} brands={masters.brands} initial={initial} onSelectionChange={()=>{setDirty(true);setPreview(undefined);refreshSectionStatus();}}/>) }
+                    .map(([k,category])=><BrandChoices key={k} field={k} category={category} brands={masters.brands} initial={initial} otherName={k==='cable'?'cableBrandOther':undefined} onSelectionChange={()=>{setDirty(true);setPreview(undefined);refreshSectionStatus();}}/>) }
                   <label>
                     Prepared by
                     <input

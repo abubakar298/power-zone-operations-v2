@@ -5,7 +5,7 @@ export function supportRequestAllowed(url:string,method:string){
  if(/^\/api\/(?:accounts\/(?:users|invites|access)|security-events|backups|notification-admin)(?:\/|$)/.test(path))return false;
  if(/(?:standard-policy|pricing-standards|comparison\.pdf|discount-review|management-final|closure-decisions|costing|cost-history|rate-history)/i.test(path))return false;
  if(/^\/api\/accounts-workspace\/(?:job|closures|evidence|return-report|closure-queue)(?:\/|$)/.test(path))return false;
- if(/^\/api\/masters\/(?:rates|rules|specifications)(?:\/|$)/.test(path))return false;
+ if(/^\/api\/masters\/(?:rates|rules|specifications|item-prices)(?:\/|$)/.test(path))return false;
  // Raw source registers and cost-bearing originals are not a support data source.
  if(/\/api\/(?:sources|imports|exports)(?:\/|$)/.test(path))return false;
  return true;

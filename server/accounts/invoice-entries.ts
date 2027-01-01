@@ -1,4 +1,4 @@
-import {historicalInvoiceTerms, issuedInvoiceTerms, invoiceMilestones} from './invoice-milestones.js';
+import {historicalInvoiceTerms, siteInvoiceTerms, invoiceMilestones} from './invoice-milestones.js';
 import {withAccountsIpo} from '../../shared/accounts-site-reference.js';
 import {ublProgrammeLinks,withProgrammeAccounts} from '../ubl/programme-links.js';
 import {partialSolarInvoiceDate} from './partial-solar-delivery.js';
@@ -29,7 +29,7 @@ export function operationsInvoiceRows(rows:any[],registers:any[]=[],routing?:{ip
   if(isArchivedLegacySolar({...s,id:row.site_id})||s.superseded||s.cancelled||s.transferred||s.scopePending)continue;
   const exact=sourceRows.filter(r=>row.site_id==='registered-'+r.key||row.site_id===r.recordKey||!!s.sourceKey&&r.key===s.sourceKey||!!s.origin?.ipoId&&r.ipoId===s.origin.ipoId),matches=exact.length?exact:sourceRows.filter(r=>r.ipo===s.ipo&&r.site===s.name);
   const approved=matches.length===1?matches[0]:undefined;
-  const terms=routing&&(issuedInvoiceTerms(routing.ipoBySite.get(row.site_id))??historicalInvoiceTerms(exact.length===1?exact[0]:undefined));
+  const terms=routing&&(siteInvoiceTerms(s,routing.ipoBySite.get(row.site_id))??historicalInvoiceTerms(exact.length===1?exact[0]:undefined));
   const milestones=terms?invoiceMilestones(row.site_id,s,terms,routing!.filesBySite.get(row.site_id)??new Map(),approved):undefined;
   const deliveryOnly=terms ? terms==='delivery' : s.installation===false||s.projectType==='delivery-only';
   const ups=approved?.kind==='UPS'||s.projectType==='ups';
@@ -79,7 +79,7 @@ async function candidates(c:Db){
  // Scope the invoice-only link to the exact old native record and labels.
  const approvedFor=(o:any)=>{const old=operationsById.get(o.key)?.snapshot;const upgrade=o.key==='live-ipo:ddb6711e-97b3-41a2-9994-22c768cf590c'&&old?.ipo==='CHP-338 · 20/60'&&old?.name==='Consumer Hub Lahore'?'MBL:CHP-233:20-site order:2/20':undefined;const key=upgrade??(o.key.startsWith('registered-')?o.key.slice('registered-'.length):old?.sourceKey);const exact=sourceByKey.get(key)??[];return exact.length===1?exact[0]:undefined;};
  const submitted=(o:any)=>{const row=approvedFor(o);if(!row)return false;return row.program==='Solar 70'?row[o.milestone==='delivery'?'advance':'completion']?.submitted===true||row[o.milestone==='delivery'?'advance':'completion']?.received===true:row.singleInvoiceSubmitted===true||row.singlePaymentReceived===true;};
- const ipos=(await c.query(`SELECT id,jsonb_build_object('input',snapshot->'input','approvedCommercialSource',snapshot->'approvedCommercialSource','customer',jsonb_build_object('shortCode',snapshot#>>'{customer,shortCode}'),'solutionId',snapshot->'solutionId') snapshot FROM internal_purchase_orders`)).rows;
+ const ipos=(await c.query(`SELECT id,jsonb_build_object('input',snapshot->'input','approvedCommercialSource',snapshot->'approvedCommercialSource','customer',jsonb_build_object('shortCode',snapshot#>>'{customer,shortCode}'),'solutionId',snapshot->'solutionId','cniProposalId',snapshot->'cniProposalId') snapshot FROM internal_purchase_orders`)).rows;
  const ipoById=new Map(ipos.map(i=>[i.id,i.snapshot]));
  const explicitLinks=new Map<string,Set<string>>();
  for(const link of (await c.query('SELECT board_site_id,ipo_id FROM inventory_material_source_links')).rows){

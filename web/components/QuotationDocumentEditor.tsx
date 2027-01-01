@@ -9,6 +9,8 @@ import { money } from "../numbers.js";
 import { rowsFromExcel, totalInPdf, type TotalCheck } from "../quotation-document-file.js";
 import { Button } from "../ui/Button.js";
 import { DeleteButton } from "../ui/DeleteButton.js";
+import { useCatalogueEntries } from "./AdditionalItemIdField.js";
+import { ItemIdPicker } from "./ItemIdPicker.js";
 import { FileUpload } from "../ui/FileUpload.js";
 import { UploadButton } from "../ui/UploadButton.js";
 import { Loader } from "../ui/Loader.js";
@@ -18,6 +20,7 @@ type Mode = "portal" | "edited" | "attached";
 type Row = DocumentRow & { id: number; own?: string };
 type Attached = { uploadId: string; filename: string; total: string; gst: string };
 let nextId = 1;
+const none = { catalogue: [] };
 const onScreen = (rows: DocumentRow[]): Row[] => rows.map((row) => ({ ...row, id: nextId++ }));
 const plain = (value: string) => value.replace(/[,\s]/g, "");
 const cents = (value: Decimal.Value) => new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
@@ -61,6 +64,8 @@ export function QuotationDocumentEditor({ session, separate, value, draft, busy,
   const [check, setCheck] = useState<TotalCheck>();
   const excel = useRef<HTMLInputElement>(null);
   const locked = !!busy || !!working;
+  // The Items database is read only when the list is being edited.
+  const catalogue = useCatalogueEntries(mode === "edited" ? undefined : none);
 
   const edited: EditedDocument = {
     kind: "edited", showPrices,
@@ -73,7 +78,7 @@ export function QuotationDocumentEditor({ session, separate, value, draft, busy,
   // What is on screen against what the quotation uses, in one fixed shape.
   const shape = (document?: CustomerDocumentInput) => !document ? null : document.kind === "attached"
     ? [document.uploadId, Number(document.total || 0), Number(document.gst || 0)]
-    : [document.showPrices, Number(document.discount || 0), document.finalTotal ?? null, document.rows.map((r) => [r.description.trim(), r.unit.trim(), r.qty, r.together ? null : Number(r.amount ?? -1), !!r.together, r.taxRate])];
+    : [document.showPrices, Number(document.discount || 0), document.finalTotal ?? null, document.rows.map((r) => [r.description.trim(), r.unit.trim(), r.qty, r.together ? null : Number(r.amount ?? -1), !!r.together, r.taxRate, r.itemId ?? null])];
   const pending = !same(shape(current), shape(value));
   useEffect(() => { onPending(pending); }, [pending]);
 
@@ -116,7 +121,7 @@ export function QuotationDocumentEditor({ session, separate, value, draft, busy,
   function mergeRows() {
     const chosen = picks.map((index) => rows[index]), head = picks[0];
     const amount = chosen.filter((row) => !row.together).reduce((sum, row) => sum.add(row.amount || 0), new Decimal(0));
-    const merged: Row = { ...chosen[0], description: chosen.map((row) => row.description.trim()).filter(Boolean).join(", ").slice(0, 1500), unit: "Set", qty: "1", own: undefined, ...(chosen[0].together ? {} : { amount: cents(amount) }) };
+    const merged: Row = { ...chosen[0], itemId: undefined, description: chosen.map((row) => row.description.trim()).filter(Boolean).join(", ").slice(0, 1500), unit: "Set", qty: "1", own: undefined, ...(chosen[0].together ? {} : { amount: cents(amount) }) };
     let next = [...rows.slice(0, head), merged, ...rows.slice(picks.at(-1)! + 1)];
     if (chosen[0].together && amount.gt(0)) { const at = groupStart(head); next = next.map((row, i) => (i === at ? { ...row, amount: cents(new Decimal(row.amount || 0).add(amount)), own: undefined } : row)); }
     change(next); setSelected(new Set());
@@ -215,14 +220,19 @@ export function QuotationDocumentEditor({ session, separate, value, draft, busy,
           <div className="pz-table-scroll">
             <table className="quotation-document__table">
               <thead><tr>
-                <th><span className="sr-only">Select</span></th><th>SR#</th><th>Description</th><th>UOM</th><th className="numeric">Qty</th>
+                <th><span className="sr-only">Select</span></th><th>SR#</th><th>Item ID and description</th><th>UOM</th><th className="numeric">Qty</th>
                 {separate && <th>GST</th>}<th className="numeric">{separate ? "Price before GST" : "Price"}</th><th>Actions</th>
               </tr></thead>
               <tbody>{rows.map((row, index) => (
                 <tr key={row.id} className={`${row.together ? "is-together" : ""} ${selected.has(row.id) ? "is-selected" : ""}`}>
                   <td><label className="quotation-document__pick"><input type="checkbox" aria-label={`Select row ${index + 1}`} checked={selected.has(row.id)} disabled={locked} onChange={(e) => { const next = new Set(selected); if (e.target.checked) next.add(row.id); else next.delete(row.id); setSelected(next); }} /></label></td>
                   <td>{index + 1}</td>
-                  <td><textarea id={`quotation-row-${row.id}`} aria-label={`Row ${index + 1} description`} rows={2} maxLength={1500} disabled={locked} value={row.description} onChange={(e) => update(row.id, { description: e.target.value })} /></td>
+                  <td className="quotation-document__item"><ItemIdPicker label={`Row ${index + 1} Item ID`} value={row.itemId} catalogue={catalogue} disabled={locked} onPick={(item) => update(row.id, {
+                    itemId: item.item_id,
+                    description: (item.payload.commercialDescription || item.payload.technicalDescription || item.item_id).slice(0, 1500),
+                    unit: (item.payload.unit || row.unit).slice(0, 20),
+                  })} />
+                    <textarea id={`quotation-row-${row.id}`} aria-label={`Row ${index + 1} description`} rows={2} maxLength={1500} disabled={locked} value={row.description} onChange={(e) => update(row.id, { description: e.target.value })} /></td>
                   <td><input aria-label={`Row ${index + 1} UOM`} maxLength={20} disabled={locked} value={row.unit} onChange={(e) => update(row.id, { unit: e.target.value })} /></td>
                   <td><input className="numeric" inputMode="decimal" aria-label={`Row ${index + 1} quantity`} disabled={locked} value={row.qty} onChange={(e) => { const next = plain(e.target.value); if (/^\d{0,8}(\.\d{0,4})?$/.test(next)) update(row.id, { qty: next }); }} /></td>
                   {separate && <td>{row.together ? "" : <select aria-label={`Row ${index + 1} GST`} disabled={locked} value={row.taxRate} onChange={(e) => update(row.id, { taxRate: e.target.value as Row["taxRate"] })}><option value="18">18%</option><option value="10">10%</option><option value="0">0%</option></select>}</td>}

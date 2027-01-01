@@ -29,7 +29,8 @@ test('Operations handover: Hamza Mir gets Operations and keeps Procurement, Moaz
    await db.pool.query("INSERT INTO operations_board_versions(site_id,version,snapshot,action,reason,request_key,created_by) VALUES('handover-site',$1,$2,'test','',$3,$4)",[version,{ipo:'FICTIONAL',name:'Fictional site'},randomUUID(),owner]);
    await db.pool.query("INSERT INTO operations_board_events(id,site_id,site_version,kind,audiences,created_by) VALUES($1,'handover-site',$2,'Installation completed',$3,$4)",[randomUUID(),version,JSON.stringify(['operations-head']),owner]);
   };
-  const sync=async()=>{const c=await db.pool.connect();try{await c.query('BEGIN');await new OperationsNotificationProjector().sync(c,new Date().toISOString());await c.query('COMMIT');}finally{c.release();}};
+  // One second ahead: the database saves microseconds, so an event of this same millisecond would count as the future.
+  const sync=async()=>{const c=await db.pool.connect();try{await c.query('BEGIN');await new OperationsNotificationProjector().sync(c,new Date(Date.now()+1000).toISOString());await c.query('COMMIT');}finally{c.release();}};
   const noticed=async(id:string)=>(await db.pool.query('SELECT 1 FROM operations_notification_intents WHERE user_id=$1',[id])).rowCount;
   await event(1);await sync();assert.equal(await noticed(moaz),1);
 

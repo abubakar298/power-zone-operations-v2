@@ -27,6 +27,7 @@ import { CNI_CONSOLIDATED_OFFER } from "./cni-offer-consolidated.js";
 import { Decimal } from "decimal.js";
 import { cniAdditionalSchema, cniDocumentPrice, cniTotals, priceCniAdditional } from "./cni-additional.js";
 import { linkCniToSurvey, lockSurveyForCni } from "../project-workflow/cni-survey-link.js";
+import { openSurveyForCni } from "../project-workflow/survey-requests.js";
 const schema = z
   .object({
     customerId: z.number().int().nonnegative(),
@@ -128,6 +129,12 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
     );
     res.json({ proposals: rows.rows, policy: cniPolicy });
   });
+  // The site's open survey request, shown on the form before the quotation is saved and linked to it.
+  r.get("/open-survey", async (req, res) => {
+    const site = parse(z.object({ customerId: z.coerce.number().int().nonnegative(), siteCode: z.string().trim().min(1).max(40), siteName: z.string().trim().max(200).optional() }).strict(), req.query);
+    const found = await openSurveyForCni(pool, req.authSession!.user, site);
+    res.json({ survey: found ? { requestedAt: found.record.created_at, siteName: found.record.site_name, finished: found.record.stage === "design_handed_off", problem: found.problem ?? null } : null });
+  });
   r.get("/:id", async (req, res) => {
     const id = parse(z.uuid(), req.params.id);
     await own(req, id);
@@ -209,7 +216,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
           return;
         }
       }
-      const survey = v.workflowRecordId ? await lockSurveyForCni(client, actor, v.workflowRecordId) : undefined;
+      let survey = v.workflowRecordId ? await lockSurveyForCni(client, actor, v.workflowRecordId) : undefined;
       if (survey && survey.customer_id !== v.customerId)
         throw new HttpError(422, "The C&I quotation must use the survey's customer.");
       const customer = await client.query(
@@ -245,6 +252,12 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
       } else {
         const newSiteCode = survey?.site_code ?? v.siteCode;
         if (newSiteCode) await requireOneCniPerSite(client, v.customerId, v.siteName, newSiteCode);
+        // A quotation made separately belongs to the site's open survey request: link them, so Confirm Sale works.
+        if (!survey && newSiteCode) {
+          const open = await openSurveyForCni(client, actor, { customerId: v.customerId, siteName: v.siteName, siteCode: newSiteCode }, true);
+          if (open?.problem) throw new HttpError(409, open.problem);
+          survey = open?.record;
+        }
         await client.query(
           "INSERT INTO cni_proposals(id,created_by,customer_id) VALUES($1,$2,$3)",
           [id, actor.id, v.customerId],
@@ -315,7 +328,7 @@ export function cniHttp(pool: Pool, requireSession: RequestHandler) {
         [actor.id, `C&I ${number}: quotation approval requested`],
       );
       await client.query("COMMIT");
-      res.status(201).json({ id, versionId, number, version, snapshot });
+      res.status(201).json({ id, versionId, number, version, snapshot, ...(survey ? { surveyLinked: survey.stage === "design_handed_off" ? "finished" : "open" } : {}) });
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;

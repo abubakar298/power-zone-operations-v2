@@ -1,0 +1,32 @@
+import {test,expect} from '@playwright/test';
+import {actors,login} from './release-fixtures.js';
+
+test('Management changes an item price, which applies at once and is kept in the history',async({page})=>{
+ await actors(page.request);await login(page.request,'management-release@example.test');await page.goto('/dashboard');
+ await page.getByRole('navigation',{name:'Customer workspaces'}).getByRole('button',{name:'Price list',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Price list',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/^Change price of/}).first()).toBeVisible();
+ await page.screenshot({path:'test-results/prices-list.png'});
+ await page.getByLabel('Search item name or Item ID').fill('32A 2P MCB');
+ const row=page.getByRole('row').filter({hasText:'32A 2P MCB'});
+ await expect(row).toContainText('1,045');
+ await row.getByRole('button',{name:'Change price of 32A 2P MCB'}).click();
+ const dialog=page.getByRole('dialog'),save=dialog.getByRole('button',{name:'Save price'});
+ await dialog.getByLabel(/New price/).fill('1,1o0');await expect(dialog.getByText('Enter a number above zero')).toBeVisible();await expect(save).toBeDisabled();
+ await dialog.getByLabel(/New price/).fill('1,100');await expect(dialog.getByText('Up 5.3% from 1,045')).toBeVisible();await expect(save).toBeDisabled();
+ await dialog.getByLabel('Reason').fill('Supplier raised the price');
+ await expect(dialog.getByRole('region',{name:'Price history'}).getByRole('row')).toHaveCount(2);
+ await page.screenshot({path:'test-results/prices-change.png'});
+ await save.click();
+ await expect(page.getByRole('status').filter({hasText:'32A 2P MCB: 1,100 per piece is now in use.'})).toBeVisible();
+ await expect(row).toContainText('1,100');await expect(row).toContainText('Release Management');
+ await row.getByRole('button',{name:'Change price of 32A 2P MCB'}).click();
+ await expect(dialog.getByRole('region',{name:'Price history'}).getByRole('row')).toHaveCount(3);
+ await expect(dialog.getByRole('region',{name:'Price history'})).toContainText('Supplier raised the price');
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ await page.setViewportSize({width:390,height:844});await page.reload();
+ await expect(page.getByRole('heading',{name:'Price list',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/^Change price of/}).first()).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.screenshot({path:'test-results/prices-phone.png'});
+});

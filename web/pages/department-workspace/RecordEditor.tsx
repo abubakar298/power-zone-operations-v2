@@ -13,7 +13,7 @@ import { InformationalTechnicalReport } from "../../components/InformationalTech
 import { ConfirmSaleForm } from "../../components/ConfirmSaleForm.js";
 import { ReadySendReview } from "../../components/ReadySendReview.js";
 import { confirmLeaveWorkspace } from "../../hooks/useUnsavedChanges.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, type Session } from "../../api.js";
 import { Button } from "../../ui/Button.js";
 import { MiscItemsBoq } from "../procurement/MiscItemsBoq.js";
@@ -40,6 +40,7 @@ export function RecordEditor({
   onScheduled,
   onDispatched,
   onPackageSaved,
+  onRequestClosed,
   showDocumentRegister = false,
 }: any) {
   const [editingRequest, setEditingRequest] = useState(false);
@@ -189,7 +190,9 @@ export function RecordEditor({
             <CoordinationTechnicalSummary session={session} detail={detail} />
           )}
         </section>
-        {sentSurveyAwaitingDesign(r)&&<SentSurveyQuotation session={session} record={r} onOpen={onOpen}/>}
+        {sentSurveyAwaitingDesign(r)&&r.data.cniProposalId&&<section className="pz-panel"><h3>Sent survey request</h3><p>Awaiting Design. A C&amp;I quotation is linked to this request.</p></section>}
+        {sentSurveyAwaitingDesign(r)&&!r.data.cniProposalId&&<SentSurveyQuotation session={session} record={r} onOpen={onOpen}/>}
+        <CloseSurveyRequest session={session} record={r} onClosed={onRequestClosed} />
         {manager && r.stage !== "survey_requested" && <MiscItemsBoq session={session} recordId={r.id} />}
       </div>
     );
@@ -789,6 +792,7 @@ export function RecordEditor({
           </Button>
         </section>
       )}
+      {!design && <CloseSurveyRequest session={session} record={r} onClosed={onRequestClosed} />}
       {!requestReview && !["issued", "order_exception"].includes(r.stage) && (
         <Action
           title="Move Back / Undo internal handoff"
@@ -951,6 +955,27 @@ export function RecordEditor({
         <AwaitingSurveyRequests records={records} onOpen={onRequestOpen} />
       )}
     </div>
+  );
+}
+/** Coordination closes a survey request that is no longer needed; the server keeps its history. */
+export function CloseSurveyRequest({ session, record, onClosed }: { session: Session; record: any; onClosed: () => Promise<void> }) {
+  const [open, setOpen] = useState(false), key = useRef<string | undefined>(undefined);
+  if (!record.route?.startsWith("survey") || record.data.designHandoffAt ||
+      !["request_review", "survey_requested", "survey_scheduled", "commercial_revision"].includes(record.stage)) return null;
+  if (!open)
+    return <div className="pz-action-row"><Button variant="neutral" onClick={() => setOpen(true)}>Close request</Button></div>;
+  return (
+    <Action title="Close survey request" submitLabel="Close request" onSubmit={async (f) => {
+      key.current ||= crypto.randomUUID();
+      await api(`/project-workflow/${record.id}/close-request`, {
+        csrf: session.csrfToken,
+        body: { version: record.version, requestKey: key.current, reason: f.get("reason") },
+      });
+      await onClosed();
+    }}>
+      <p>Use this when the survey is no longer needed. It leaves the lists of Coordination and Design. The history is kept, and it cannot be reopened.</p>
+      <label>Reason<textarea name="reason" required maxLength={2000} autoFocus /></label>
+    </Action>
   );
 }
 export function SentSurveyQuotation({session,record,onOpen}:{session:Session;record:any;onOpen?:(task:any)=>void}){
