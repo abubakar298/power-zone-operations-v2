@@ -49,3 +49,13 @@
 @media (prefers-reduced-motion: reduce) {
  .ob-bucket.pz-button.ob-bucket-usage-due { animation: none; }
 }
+
+/* Plan a batch: select sites by voice. */
+.ob-voice{display:grid;gap:8px;justify-items:start;min-width:0}
+.ob-voice>.pz-button{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.ob-voice p{margin:0;overflow-wrap:anywhere}
+.ob-voice__live,.ob-voice__heard{color:var(--pz-muted)}
+.ob-voice__answer,.ob-voice__ask{display:grid;gap:6px;min-width:0}
+.ob-voice__answer:empty{display:none}
+.ob-voice__choices{display:flex;flex-wrap:wrap;gap:8px}
+.ob-voice__choices .pz-button{min-height:44px;max-width:100%;white-space:normal;text-align:left}
