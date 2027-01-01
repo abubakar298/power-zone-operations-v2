@@ -27,7 +27,7 @@ import {withStoredContent} from '../documents/stored-content.js';
 import {checkedSiteFile,saveSiteFile} from './site-files.js';
 import {replacementLabels} from '../replacements/labels.js';
 import {transaction} from '../db/transaction.js';
-import {installationDocumentsAtKarachi} from './batch-documents.js';
+import {deliveryOnlyDocumentsAtKarachi,installationDocumentsAtKarachi,isDeliveryOnlySite} from './batch-documents.js';
 import {undoCompletion,undoCompletionBlockers} from './undo-completion.js';
 import {undoDelivery,undoDeliveryBlockers} from './undo-delivery.js';
 import {projectOriginals} from '../accounts/site-evidence.js';
@@ -199,8 +199,12 @@ export class OperationsBoardRepository{
   const stopSites=[...new Set(rows.flatMap(r=>(r.snapshot.stops??[]).map((s:any)=>String(s.siteId))))];
   const received=new Map<string,Set<string>>();
   if(stopSites.length)for(const r of (await this.pool.query('SELECT DISTINCT site_id,document_id FROM accounts_original_receipts WHERE site_id=ANY($1::text[])',[stopSites])).rows){if(!received.has(r.site_id))received.set(r.site_id,new Set());received.get(r.site_id)!.add(r.document_id);}
+  // C&I cabinets are delivery-only on the board too; they keep the installation-documents rule.
+  const deliveryOnly=stopSites.filter(id=>isDeliveryOnlySite(sites.get(id)?.snapshot)),cni=new Set<string>();
+  if(deliveryOnly.length)for(const r of (await this.pool.query("SELECT o.site_id FROM jsonb_to_recordset($1::jsonb) o(site_id text,ipo_id text) JOIN internal_purchase_orders i ON i.id::text=o.ipo_id WHERE i.snapshot->>'cniProposalId' IS NOT NULL UNION SELECT l.board_site_id FROM inventory_material_source_links l JOIN internal_purchase_orders i ON i.id=l.ipo_id WHERE l.board_site_id=ANY($2::text[]) AND i.snapshot->>'cniProposalId' IS NOT NULL",[JSON.stringify(deliveryOnly.map(id=>({site_id:id,ipo_id:sites.get(id)?.snapshot.origin?.ipoId??null}))),deliveryOnly])).rows)cni.add(r.site_id);
+  const documentsArrived=(id:string)=>installationDocumentsAtKarachi(id,sites.get(id)?.snapshot,received.get(id))||!cni.has(id)&&deliveryOnlyDocumentsAtKarachi(id,sites.get(id)?.snapshot,received.get(id));
   return {batches:rows.filter(r=>!r.snapshot.deleted&&(['owner','head'].includes(a.kind)||a.teams.includes(r.snapshot.team))).map(r=>{
-   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:installationDocumentsAtKarachi(s.siteId,sites.get(s.siteId)?.snapshot,received.get(s.siteId))}));
+   const snapshot=r.snapshot as BatchSnapshot,stops=snapshot.stops.filter(s=>['owner','head'].includes(a.kind)||a.teams.includes(sites.get(s.siteId)?.snapshot.operationsTeam)).map(s=>({...s,siteVersion:sites.get(s.siteId)?.version,installationDocumentsAtKarachi:documentsArrived(s.siteId)}));
    return {...snapshot,version:r.version,stops,canEdit:stops.length===snapshot.stops.length};
   })};
  }

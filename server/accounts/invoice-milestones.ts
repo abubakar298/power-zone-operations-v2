@@ -21,6 +21,17 @@ export function issuedInvoiceTerms(snapshot?: any): IpoInvoiceTerms | undefined 
   if (snapshot?.customer?.shortCode === 'ELEN' && snapshot.solutionId === 'DIRECT-PRODUCT') return 'delivery';
 }
 
+/** A C&I cabinet order. The board shows it as delivery-only too, but its invoice timing stays a separate decision. */
+const isCniOrder = (snapshot?: any): boolean => Boolean(snapshot?.cniProposalId);
+/** A delivery-only site has no installation, so terms that wait for one could never open its invoice
+ * (1 Jan 2027: CHP-376 and CHP-377). It is invoiced in full on its signed delivery. The saved IPO is unchanged. */
+export function siteInvoiceTerms(site: any, ipo?: any): IpoInvoiceTerms | undefined {
+  const terms = issuedInvoiceTerms(ipo);
+  const waitsForInstallation = terms === 'completion' || terms === 'advance-received-balance-at-completion';
+  const deliveryOnly = site?.installation === false || site?.projectType === 'delivery-only';
+  return waitsForInstallation && deliveryOnly && !isCniOrder(ipo) ? 'delivery' : terms;
+}
+
 type FileIndex = Map<string, string>;
 /** Deliveries recorded after the latest return. The portal saves the recording time on the site
  * (`deliveryRecordedAt`), not on each delivery. A full return clears the earlier deliveries; a partial
