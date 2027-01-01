@@ -64,6 +64,6 @@ export async function ublSurveyComparison(c:Pool|PoolClient,r:any,basis:any){
   ['battery','Battery / BMS brand',(l:any)=>/BAT|BMS/i.test(l.key)&&l.phase==='BESS'],
   ['cable','Cable brand',(l:any)=>/Cable/.test(l.key)],
   ['switchgear','Switchgear brand',(l:any)=>/MCB|MCCB|SPD|Breaker|Fuse/.test(l.key)]
- ] as const){const expected=[...new Set(lines.filter(test).map((l:any)=>l.brand))].join(', ');const selected=brands.find(b=>b.id===s.brands?.[key])?.name;if(expected&&selected)add(label,expected,selected);}
+ ] as const){const expected=[...new Set(lines.filter(test).map((l:any)=>l.brand))].join(', ');const selected=brands.find(b=>b.id===s.brands?.[key])?.name??(key==='cable'?s.cableBrandOther:undefined);if(expected&&selected)add(label,expected,selected);}
  return {source:basis.source,rows,standardsReview:ublConfigurationReview(s,basis.boq.engineering),notes:'Panel count and wattage are assessed together against agreed PV capacity. The approved BOQ does not fix an individual panel wattage. The standard UBL smart meter is included with the inverter; Extra smart meter means an additional meter. Brand selection is completed by Atif; unselected brands are not survey discrepancies. Financial snapshots remain unchanged.'};
 }

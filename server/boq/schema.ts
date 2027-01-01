@@ -1,3 +1,4 @@
+import {typedCableBrandSchema} from "./cable-brand.js";
 import { z } from "zod";
 const quantity = z
   .string()
@@ -29,7 +30,7 @@ export const surveySchema = z
     // Direct Product Sale rows. The quotation document is editable for this document only (owner request,
     // 15 December 2026): customer wording, a selling price per unit before tax, extra rows ('custom', key = an
     // existing or new Item ID) and rows shown with the row above as one price. The Items database never changes.
-    directProducts: z.array(z.object({kind:z.enum(["item","bess","custom"]),key:z.string().trim().min(1).max(200),qty:quantity.refine(v=>Number(v)>0),brandId:z.number().int().positive().optional(),description:z.string().trim().min(1).max(1500).optional(),unitPrice:z.string().regex(/^\d{1,12}(\.\d{1,4})?$/,"Enter a price with up to four decimals.").optional(),unit:z.string().trim().min(1).max(20).optional(),withPrevious:z.boolean().optional()}).strict()).min(1).max(60).optional(),
+    directProducts: z.array(z.object({kind:z.enum(["item","bess","custom"]),key:z.string().trim().min(1).max(200),qty:quantity.refine(v=>Number(v)>0),brandId:z.number().int().positive().optional(),brandName:typedCableBrandSchema.optional(),description:z.string().trim().min(1).max(1500).optional(),unitPrice:z.string().regex(/^\d{1,12}(\.\d{1,4})?$/,"Enter a price with up to four decimals.").optional(),unit:z.string().trim().min(1).max(20).optional(),withPrevious:z.boolean().optional()}).strict()).min(1).max(60).optional(),
     saleType: z.enum(["Tax Deal", "Cash Deal"]).optional(),
     cashGstTreatment: z.enum(["Included in selling price", "No GST added"]).optional(),
     sourceMode: z.enum(["Survey", "General quotation"]).optional(),
@@ -77,6 +78,8 @@ export const surveySchema = z
       .strict(),
     preparedBy: z.string().trim().min(1).max(100),
     brandSelections:z.object({solar:z.array(z.number().int().positive()).max(30).optional(),inverter:z.array(z.number().int().positive()).max(30).optional(),battery:z.array(z.number().int().positive()).max(30).optional(),cable:z.array(z.number().int().positive()).max(30).optional(),switchgear:z.array(z.number().int().positive()).max(30).optional()}).strict().optional(),
+    /** A cable brand typed by the Coordinator, alone or beside the listed ones (server/boq/cable-brand.ts). */
+    cableBrandOther: typedCableBrandSchema.optional(),
     specifications: z
       .record(z.string().min(1).max(200), z.string().trim().min(1).max(1500))
       .optional(),

@@ -7,11 +7,12 @@ import {HttpError} from '../http/errors.js';
 import {findBess} from './bess.js';
 import {additionalItemLines,additionalItemsCombined,linkAdditionalItems} from './additional-item.js';
 import {singlePhaseConfigurations} from './equipment.js';
+import {stockBrandOf,typedCableBrand} from './cable-brand.js';
 import type {Survey} from './schema.js';
 import type {Masters,CostLine,BoqSnapshot} from './engine.js';
 export function directProductGroups(s:Survey,m:Pick<Masters,'inverters'|'catalogue'>) {
   if(!s.directProducts?.length)throw new HttpError(400,'Select at least one product or BESS package.');
-  type Component={key:string;qty:string;itemId?:string;row?:number;brandId?:number;custom?:true};
+  type Component={key:string;qty:string;itemId?:string;row?:number;brandId?:number;brandName?:string;custom?:true};
   const groups=s.directProducts.map((selection,index)=>{
     const quantity=new Decimal(selection.qty);
     if(quantity.lte(0))throw new HttpError(400,'Product quantities must be positive.');
@@ -30,7 +31,7 @@ export function directProductGroups(s:Survey,m:Pick<Masters,'inverters'|'catalog
       if(hv&&!config)throw new HttpError(422,'BESS inverter configuration is unavailable.');
       components=[{key:sp?.inverterSku??config!.sku,qty:quantity.mul(sp?.inverterQty??hv!.inverterQty).toString()},{key:sp?.batterySku??'BAT-HV-05 KW WO BMS',qty:quantity.mul(sp?.batteryModules??hv!.batteryModules).toString()},{key:sp?.bmsSku??'CH-BMS-HV',qty:quantity.mul(sp?.bmsQty??hv!.bmsQty).toString()}];
     }else {const stock=m.catalogue?.find(i=>i.item_id===selection.key);const alias=m.catalogue?.find(i=>i.item_id===(m as any).itemAliases?.find((a:any)=>a.alias===selection.key)?.item_id);components=[{key:stock?.rate_key??alias?.rate_key??selection.key,qty:quantity.toString(),itemId:stock?.item_id??alias?.item_id}];}
-    for(const component of components){component.row=index;if(selection.brandId!==undefined)component.brandId=selection.brandId;}
+    for(const component of components){component.row=index;if(selection.brandId!==undefined)component.brandId=selection.brandId;if(selection.brandName)component.brandName=selection.brandName;}
     return {id:`product-${index}`,package:selection.kind==='bess',label:selection.kind==='bess'?`BESS ID: ${selection.key.replace(/^BESS-/,'')}`:selection.kind==='custom'?selection.description!:selection.key,quantity:quantity.toString(),brandId:selection.brandId,components,...(selection.withPrevious&&index>0?{combined:true as const}:{})};
   });
   // A row marked "one price with the row above" joins that row's group: the quotation shows one amount for both.
@@ -59,17 +60,19 @@ export function calculateDirectProducts(s:Survey,m:Masters):BoqSnapshot {
     const quantity=new Decimal(component.qty),bess=/^(HYB-|BAT-|CH-BMS-|BMS-)/.test(component.key);
     if((bess||/meter|MCB|MCCB/i.test(component.key))&&!/cable/i.test(component.key)&&!quantity.isInteger())throw new HttpError(400,`Use a whole quantity for ${component.key}.`);
     const brandId=component.brandId;
-    const brand=brandId?m.brands.find(b=>b.id===brandId&&b.status==='Active'&&b.category===productBrandCategory(component.key)):undefined;
+    if(component.brandName&&(brandId||productBrandCategory(component.key)!=='Cable'))throw new HttpError(400,'A typed brand is for cables only. Choose one brand for each cable.');
+    const typed=typedCableBrand(m.brands,component.brandName);
+    const brand=typed?{name:typed}:brandId?m.brands.find(b=>b.id===brandId&&b.status==='Active'&&b.category===productBrandCategory(component.key)):undefined;
     if(brandId&&!brand)throw new HttpError(400,'Select an active brand for this product category.');
     const stock=component.itemId?m.catalogue?.find(i=>i.item_id===component.itemId):undefined;
-    if(stock&&brand&&!/Any of the Above|General/i.test(brand.name)&&stock.payload.brandCategory!==brand.name)throw new HttpError(400,'Selected Item ID and brand do not match.');
+    if(stock&&brand&&!typed&&!/Any of the Above|General/i.test(brand.name)&&stock.payload.brandCategory!==brand.name)throw new HttpError(400,'Selected Item ID and brand do not match.');
     const existing=lines.find(l=>l.key===component.key);
     if(existing&&(existing.sellingPriceOverride??null)!==(selection?.unitPrice??null))throw new HttpError(400,`${component.key} is listed twice with different prices. Use one row for it.`);
     if(existing){
       // Packages have no brand selector. Resolve their approved stock identity before
       // comparing them with explicitly branded individual additions of the same item.
-      const previous=existing.itemId?m.catalogue?.find(i=>i.item_id===existing.itemId):selectCatalogueItem(m,component.key,existing.brand,s.panelWattage);
-      const incoming=stock??selectCatalogueItem(m,component.key,brand?.name??'',s.panelWattage);
+      const previous=existing.itemId?m.catalogue?.find(i=>i.item_id===existing.itemId):selectCatalogueItem(m,component.key,stockBrandOf(s,existing),s.panelWattage);
+      const incoming=stock??selectCatalogueItem(m,component.key,stockBrandOf(s,{key:component.key,brand:brand?.name??''}),s.panelWattage);
       if(previous&&incoming&&previous.item_id!==incoming.item_id)throw new HttpError(400,'Different stock variants must be reviewed separately.');
       const sameStock=previous&&incoming&&previous.item_id===incoming.item_id;
       if(!sameStock&&existing.brand!==(brand?.name??''))throw new HttpError(400,'The same product cannot use different brands in one BOQ.');
