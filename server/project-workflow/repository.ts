@@ -47,6 +47,8 @@ import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { Decimal } from "decimal.js";
 import { transaction } from "../db/transaction.js";
+import { closeSurveyRequest, openSurveyForCni, unfinishedSurveyStages } from "./survey-requests.js";
+import { linkCniToSurvey } from "./cni-survey-link.js";
 import { HttpError } from "../http/errors.js";
 import { storeUpload, withStoredContent } from "../documents/stored-content.js";
 import { surveySchema, surveyDraftSchema } from "../boq/schema.js";
@@ -583,12 +585,14 @@ export class ProjectWorkflowRepository {
       throw new HttpError(403, "Team Tasks require Management permission.");
     const rows = (
       await this.pool.query(
-        `SELECT r.*,c.name AS customer,c.short_code,s.code AS canonical_site_code,p.display_name AS planner,t.display_name AS technical_owner,k.display_name AS coordinator FROM project_workflow_records r JOIN customers c ON c.id=r.customer_id LEFT JOIN sites s ON s.id=r.site_id LEFT JOIN users p ON p.id=r.planning_owner_id LEFT JOIN users t ON t.id=r.technical_owner_id JOIN users k ON k.id=r.coordinator_id WHERE NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.key LIKE 'LOCAL-REVIEW-SAMPLES-%' AND (a.records->'localPreviewDocumentIds' ? r.id::text)) AND r.legacy_type IS DISTINCT FROM 'ubl' AND (r.data->>'bulkHistoricalImport' IS DISTINCT FROM 'true' OR ($3='coordination' AND r.data#>>'{historicalImport,deliveredBoardSiteId}' IS NOT NULL)) AND (r.data->>'localPreviewArchived') IS DISTINCT FROM 'true' AND ($3<>'design' OR r.stage<>'request_review') AND (r.data->>'cniProposalId' IS NULL OR r.stage IN('issued','order_exception')) AND ($2 OR CASE WHEN $3='design' THEN $4 OR r.planning_owner_id=$1 OR r.technical_owner_id=$1 OR r.data->'surveyTeam' ? $1::text ELSE r.coordinator_id=$1 END) ORDER BY r.updated_at DESC`,
+        `SELECT r.*,c.name AS customer,c.short_code,s.code AS canonical_site_code,p.display_name AS planner,t.display_name AS technical_owner,k.display_name AS coordinator FROM project_workflow_records r JOIN customers c ON c.id=r.customer_id LEFT JOIN sites s ON s.id=r.site_id LEFT JOIN users p ON p.id=r.planning_owner_id LEFT JOIN users t ON t.id=r.technical_owner_id JOIN users k ON k.id=r.coordinator_id WHERE NOT EXISTS(SELECT 1 FROM test_workflow_archives a WHERE a.key LIKE 'LOCAL-REVIEW-SAMPLES-%' AND (a.records->'localPreviewDocumentIds' ? r.id::text)) AND r.legacy_type IS DISTINCT FROM 'ubl' AND (r.data->>'bulkHistoricalImport' IS DISTINCT FROM 'true' OR ($3='coordination' AND r.data#>>'{historicalImport,deliveredBoardSiteId}' IS NOT NULL)) AND (r.data->>'localPreviewArchived') IS DISTINCT FROM 'true' AND ($3<>'design' OR r.stage<>'request_review') AND (r.data->>'cniProposalId' IS NULL OR r.stage IN('issued','order_exception') OR r.stage=ANY($5::text[]) OR (r.stage='design_handed_off' AND r.data->>'noFeasibleSolution' IS NOT NULL)) AND r.data->'requestClosed' IS NULL AND ($2 OR CASE WHEN $3='design' THEN $4 OR r.planning_owner_id=$1 OR r.technical_owner_id=$1 OR r.data->'surveyTeam' ? $1::text ELSE r.coordinator_id=$1 END) ORDER BY r.updated_at DESC`,
         [
           actor,
           scope === "team" && management(u.role),
           department,
           u.role === "Design",
+          // A C&I quotation can be linked while Design still surveys: the survey stays listed until it is handed off.
+          unfinishedSurveyStages,
         ],
       )
     ).rows;
@@ -854,6 +858,7 @@ export class ProjectWorkflowRepository {
         const current=await this.decorate(r,u,c);
         return {recordId:id,draftId:existing.id,task:current.task,repeated:true};
       }
+      if(r.data.cniProposalId)throw new HttpError(409,'This survey request already has a C&I quotation. Continue with that quotation.');
       if(r.version!==input.version)throw new HttpError(409,'The survey request changed. Reload before preparing a quotation.');
       const draftId=randomUUID(),site=(await c.query('SELECT * FROM sites WHERE id=$1 AND customer_id=$2',[r.site_id,r.customer_id])).rows[0];
       if(!site)throw new HttpError(409,'The linked site is unavailable.');
@@ -3096,8 +3101,9 @@ export class ProjectWorkflowRepository {
             "This survey belongs to an approved dispatch. A controlled dispatch correction is required; its membership cannot be silently undone.",
           );
         const priorData = previous.snapshot.data ?? {};
+        const { cniProposalId } = data;
         for (const key of Object.keys(data)) delete data[key];
-        Object.assign(data, priorData);
+        Object.assign(data, priorData, cniProposalId ? { cniProposalId } : {});
         data.undoHistory = [
           ...(data.undoHistory ?? []),
           {
@@ -3993,8 +3999,11 @@ export class ProjectWorkflowRepository {
       return row;
     });
   }
+  async closeRequest(actor: string, id: string, input: unknown) {
+    return closeSurveyRequest(this.pool, actor, id, input);
+  }
   async adoptCabinet(actor: string, input: unknown) {
-    const { proposalId } = z.object({ proposalId: z.uuid() }).strict().parse(input);
+    const { proposalId, surveyNotNeeded } = z.object({ proposalId: z.uuid(), surveyNotNeeded: z.boolean().optional() }).strict().parse(input);
     return transaction(this.pool, async (c) => {
       const user = await this.user(actor, c);
       this.requireRole(user, ["Coordinator"]);
@@ -4002,22 +4011,39 @@ export class ProjectWorkflowRepository {
       const approved = await approvedCabinet(c, proposalId);
       if (!management(user.role) && approved.owner !== actor)
         throw new HttpError(404, "Cabinet quotation not available to your account.");
-      const existing = (await c.query(
+      const linkedRecord = async () => (await c.query(
         "SELECT id, stage, version, data FROM project_workflow_records WHERE data->>'cniProposalId'=$1 FOR UPDATE",
         [proposalId],
       )).rows[0];
+      let existing = await linkedRecord();
+      // The site's open survey request is this quotation's own project, also when the two were made separately.
+      const { siteCode: code, siteName: name } = approved.snapshot;
+      const survey = !existing && code?.trim()
+        ? await openSurveyForCni(c, { id: actor, role: user.role }, { customerId: approved.customer_id, siteName: name, siteCode: code }, true)
+        : undefined;
+      if (survey?.problem) throw new HttpError(409, survey.problem);
+      const surveyRecord = existing ?? survey?.record;
+      if (surveyRecord?.data.noFeasibleSolution && surveyRecord.stage === "design_handed_off")
+        throw new HttpError(409, "Design found no feasible solution for this site. Open its survey in Design Review and return it to Design first.");
+      // Confirming the sale ends an unfinished Design survey, so the Coordinator agrees to that first.
+      if (surveyRecord && unfinishedSurveyStages.includes(surveyRecord.stage) && !surveyNotNeeded)
+        return { id: surveyRecord.id, surveyOpen: true };
+      if (survey) {
+        await linkCniToSurvey(c, actor, survey.record, { id: proposalId, customerId: approved.customer_id, siteCode: code, number: approved.number });
+        existing = await linkedRecord();
+      }
       if (existing) {
         if (existing.stage === "issued") throw new HttpError(409, "This cabinet quotation already has an IPO.");
         // A C&I quotation created from a reviewed survey keeps that survey's record (cni-survey-link.ts).
         // Once the quotation is approved and sent, the record moves on to customer follow-up for Confirm Sale.
-        if (existing.stage === "design_handed_off") {
+        if (existing.stage === "design_handed_off" || unfinishedSurveyStages.includes(existing.stage)) {
           await c.query(
             "UPDATE project_workflow_records SET stage='customer_tracking',version=version+1,updated_at=now() WHERE id=$1",
             [existing.id],
           );
           await c.query(
             "INSERT INTO project_workflow_events(id,record_id,version,action,snapshot,request_key,input_fingerprint,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-            [randomUUID(), existing.id, existing.version + 1, "Opened cabinet sale confirmation", { stage: "customer_tracking", data: existing.data }, randomUUID(), fingerprint(existing.data), actor],
+            [randomUUID(), existing.id, existing.version + 1, "Opened cabinet sale confirmation", { stage: "customer_tracking", data: existing.data, ...(existing.stage === "design_handed_off" ? {} : { reason: "Sale confirmed before the Design survey was finished; the survey is not needed." }) }, randomUUID(), fingerprint(existing.data), actor],
           );
         }
         return { id: existing.id };

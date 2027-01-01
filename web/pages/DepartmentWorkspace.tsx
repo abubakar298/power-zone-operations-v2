@@ -1,3 +1,4 @@
+import { confirmRevision } from "../confirm.js";
 import {Loader} from '../ui/Loader.js';
 import {BackStep} from '../components/BackStep.js';
 import {PageHeadingActions} from '../components/PageHeadingActions.js';
@@ -235,10 +236,15 @@ export function DepartmentWorkspace({
       }
       const task = record.legacyTask;
       const cabinet = task.kind === "C&I proposal";
-      const adopted = await api<any>(cabinet ? "/project-workflow/adopt-cabinet" : "/project-workflow/adopt", {
+      const adopt = (body: object) => api<any>(cabinet ? "/project-workflow/adopt-cabinet" : "/project-workflow/adopt", {
         csrf: session.csrfToken,
-        body: cabinet ? {proposalId: task.id} : {boqRevisionId: task.boq_revision_id},
+        body,
       });
+      let adopted = await adopt(cabinet ? {proposalId: task.id} : {boqRevisionId: task.boq_revision_id});
+      if (adopted.surveyOpen) {
+        if (!await confirmRevision("Continue without the Design survey?", "Design has not finished the survey of this site. If you continue, the survey ends and leaves Design's list. Its history is kept.", "Continue to Confirm Sale")) return;
+        adopted = await adopt({proposalId: task.id, surveyNotNeeded: true});
+      }
       await load();
       await open(adopted.id, false, true, cabinet ? undefined : task.id);
     } catch (e) {
@@ -530,6 +536,11 @@ export function DepartmentWorkspace({
               ? "Report and UBL Excel sent to Management."
               : "Report and UBL Excel information saved to send together.",
           );
+        }}
+        onRequestClosed={async () => {
+          await load();
+          setDetail(undefined);
+          setNotice("Survey request closed. The site is free for new work.");
         }}
         onScheduled={async () => {
           const [saved, updatedRefs] = await Promise.all([
