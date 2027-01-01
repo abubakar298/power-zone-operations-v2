@@ -17,6 +17,7 @@ export interface AccountToken {
   used_at: Date | null;
   revoked_at: Date | null;
 }
+const adminOnly = "Only an administrator can add or change an Admin account.";
 export class AccountsRepository {
   constructor(private pool: Pool) {}
   private async lock(client: PoolClient) {
@@ -24,7 +25,7 @@ export class AccountsRepository {
       "SELECT singleton FROM admin_bootstrap WHERE singleton FOR UPDATE",
     );
   }
-  private async actor(client: PoolClient, id: string, passwordHash: string) {
+  private async actor(client: PoolClient, id: string, passwordHash: string, allowed: User["role"][] = ["Admin"]) {
     const r = await client.query<StoredUser>(
       "SELECT * FROM users WHERE id=$1 FOR UPDATE",
       [id],
@@ -32,10 +33,11 @@ export class AccountsRepository {
     const user = r.rows[0];
     if (
       !user?.active ||
-      user.role !== "Admin" ||
+      !allowed.includes(user.role) ||
       user.password_hash !== passwordHash
     )
       throw new HttpError(403, "Your account access changed. Sign in again.");
+    return user.role;
   }
   private async audit(
     client: PoolClient,
@@ -65,7 +67,7 @@ export class AccountsRepository {
   }
   async accessOptions(actorId:string){
     const actor=(await this.pool.query("SELECT role,active FROM users WHERE id=$1",[actorId])).rows[0];
-    if(!actor?.active||actor.role!=="Admin")throw new HttpError(403,"Administrator access required.");
+    if(!actor?.active||!["Admin","Management"].includes(actor.role))throw new HttpError(403,"Administrator access required.");
     return {warehouses:await this.knownWarehouses(this.pool)};
   }
   private async knownWarehouses(c:Pool|PoolClient){return (await c.query("SELECT warehouse FROM inventory_warehouse_authority_current UNION SELECT warehouse FROM inventory_material_access UNION SELECT payload->>'warehouse' AS warehouse FROM inventory_warehouse_source_balances WHERE payload->>'warehouse' IS NOT NULL ORDER BY warehouse")).rows.map(r=>r.warehouse as string);}
@@ -73,7 +75,8 @@ export class AccountsRepository {
     const users = await this.pool.query(
       `SELECT u.id,u.email,u.display_name,u.role,u.active,u.email_verified_at,u.created_at,
         (SELECT jsonb_build_object('kind',b.kind,'team',b.team,'extraTeams',COALESCE((SELECT jsonb_agg(q.team ORDER BY q.team) FROM operations_board_qc_regions q WHERE q.user_id=b.user_id AND b.kind='qc' AND q.team<>b.team),'[]'::jsonb)) FROM operations_board_access b WHERE b.user_id=u.id) AS operations_access,
-        COALESCE((SELECT jsonb_agg(jsonb_build_object('warehouse',w.warehouse,'capability',w.capability) ORDER BY w.warehouse) FROM inventory_material_access w WHERE w.user_id=u.id),'[]'::jsonb) AS warehouse_access
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('warehouse',w.warehouse,'capability',w.capability) ORDER BY w.warehouse) FROM inventory_material_access w WHERE w.user_id=u.id),'[]'::jsonb) AS warehouse_access,
+        EXISTS(SELECT 1 FROM procurement_access p WHERE p.user_id=u.id AND p.capability='buyer') AS procurement_buyer
        FROM users u ORDER BY u.created_at,u.id`,
     );
     const invitations = await this.pool
@@ -92,7 +95,8 @@ export class AccountsRepository {
   }) {
     return transaction(this.pool, async (c) => {
       await this.lock(c);
-      await this.actor(c, input.actorId, input.actorHash);
+      const actorRole=await this.actor(c, input.actorId, input.actorHash, ["Admin", "Management"]);
+      if(actorRole==="Management"&&input.role==="Admin")throw new HttpError(403,adminOnly);
       const profile=input.scopedAccess?teamAccessProfileSchema.parse(input.scopedAccess):undefined;
       if(profile&&teamProfileRole(profile)!==input.role)throw new HttpError(422,"The access profile does not match the base role.");
       if(profile?.kind==="Storekeeper"){const known=await this.knownWarehouses(c);if(profile.warehouses.some(w=>!known.includes(w)))throw new HttpError(422,"Select warehouses from the current warehouse register.");}
@@ -114,7 +118,7 @@ export class AccountsRepository {
         else await c.query('INSERT INTO operations_board_access(user_id,kind,team,granted_by) VALUES($1,$2,$3,$4)',[id,profile.kind==='QC'?'qc':'lead',profile.region,input.actorId]);
         await this.audit(c,input.actorId,'account.scoped_access.created:'+JSON.stringify(profile),id);
       }
-      await this.audit(c, input.actorId, "account.created.by_admin", id);
+      await this.audit(c, input.actorId, actorRole==="Management"?"account.created.by_management":"account.created.by_admin", id);
       return { id, email: input.email, role: input.role };
     });
   }
@@ -274,11 +278,11 @@ export class AccountsRepository {
     actorId: string,
     actorHash: string,
     targetId: string,
-    change: { role?: User["role"]; active?: boolean; revokeSessions?: boolean; qcRegion?: { team: "central" | "south"; enabled: boolean } },
+    change: { role?: User["role"]; scopedAccess?: TeamAccessProfile; active?: boolean; revokeSessions?: boolean; qcRegion?: { team: "central" | "south"; enabled: boolean } },
   ) {
     await transaction(this.pool, async (c) => {
       await this.lock(c);
-      await this.actor(c, actorId, actorHash);
+      const actorRole = await this.actor(c, actorId, actorHash, ["Admin", "Management"]);
       const target = (
         await c.query<StoredUser>(
           "SELECT * FROM users WHERE id=$1 FOR UPDATE",
@@ -286,14 +290,20 @@ export class AccountsRepository {
         )
       ).rows[0];
       if (!target) throw new HttpError(404, "Account not found.");
+      if (actorRole === "Management" && (target.role === "Admin" || change.role === "Admin"))
+        throw new HttpError(403, adminOnly);
       if (
         targetId === actorId &&
-        (change.active === false || (change.role && change.role !== "Admin"))
+        (change.active === false || (change.role && change.role !== actorRole))
       )
         throw new HttpError(
           409,
-          "You cannot disable or demote your own administrator account.",
+          actorRole === "Admin"
+            ? "You cannot disable or demote your own administrator account."
+            : "You cannot disable your own account or change its role.",
         );
+      if (change.scopedAccess || (actorRole === "Management" && change.role && change.role !== target.role))
+        await this.requireNoKeyDuty(c, target);
       if (
         target.active &&
         target.role === "Admin" &&
@@ -314,9 +324,10 @@ export class AccountsRepository {
         "UPDATE users SET role=COALESCE($1,role),active=COALESCE($2,active) WHERE id=$3",
         [change.role ?? null, change.active ?? null, targetId],
       );
+      if (change.scopedAccess) await this.replaceScopedAccess(c, actorId, targetId, change.scopedAccess);
       if (change.qcRegion) {
         const board = (await c.query("SELECT kind,team FROM operations_board_access WHERE user_id=$1 FOR UPDATE", [targetId])).rows[0];
-        if (!target.active || target.role !== "Operations" || board?.kind !== "qc")
+        if (!target.active || (change.role ?? target.role) !== "Operations" || board?.kind !== "qc")
           throw new HttpError(422, "Extra regions can be given only to an active QC account.");
         if (board.team === change.qcRegion.team)
           throw new HttpError(422, "This is already the account's main QC region.");
@@ -328,7 +339,9 @@ export class AccountsRepository {
       // Every access change revokes existing sessions and recovery links, including reactivation.
       await c.query("DELETE FROM auth_sessions WHERE user_id=$1", [targetId]);
       await this.cancelTokens(c, "user_id=$1", [targetId]);
-      const action = change.qcRegion
+      const action = change.scopedAccess
+        ? "account.scoped_access.changed:" + JSON.stringify({ ...change.scopedAccess, ...(change.qcRegion ? { qcRegion: change.qcRegion } : {}) })
+        : change.qcRegion
         ? `account.qc_region.${change.qcRegion.enabled ? "added" : "removed"}:${change.qcRegion.team}`
         : change.role
         ? "account.role.changed"
@@ -339,6 +352,34 @@ export class AccountsRepository {
           : "account.sessions.revoked";
       await this.audit(c, actorId, action, targetId);
     });
+  }
+  /** No screen can give these duties back, so a change here would leave the department without them. */
+  private async requireNoKeyDuty(c: PoolClient, target: StoredUser) {
+    if (target.role === "Operations" && (await c.query("SELECT 1 FROM operations_board_access WHERE user_id=$1 AND kind='head'", [target.id])).rowCount)
+      throw new HttpError(409, "This person is the Operations head. Ask IT to hand that duty to someone else first.");
+    if (target.role === "Inventory" && (await c.query("SELECT 1 FROM inventory_material_access WHERE user_id=$1 AND capability IN('dispatcher','head')", [target.id])).rowCount)
+      throw new HttpError(409, "This person issues warehouse material. Ask IT to hand that duty to someone else first.");
+  }
+  private async replaceScopedAccess(c: PoolClient, actorId: string, targetId: string, input: TeamAccessProfile) {
+    const profile = teamAccessProfileSchema.parse(input);
+    if (profile.kind === "Storekeeper") {
+      const known = await this.knownWarehouses(c);
+      if (profile.warehouses.some((w) => !known.includes(w))) throw new HttpError(422, "Select warehouses from the current warehouse register.");
+      await c.query("DELETE FROM inventory_material_access WHERE user_id=$1", [targetId]);
+      for (const warehouse of [...profile.warehouses].sort())
+        await c.query("INSERT INTO inventory_material_access(user_id,warehouse,capability,granted_by) VALUES($1,$2,'storekeeper',$3)", [targetId, warehouse, actorId]);
+      return;
+    }
+    const kind = profile.kind === "QC" ? "qc" : "lead";
+    const current = (await c.query("SELECT kind,team FROM operations_board_access WHERE user_id=$1 FOR UPDATE", [targetId])).rows[0];
+    if (current?.kind === kind && current.team === profile.region) return;
+    // Extra QC regions and delegated QC duty belonged to the earlier assignment.
+    await c.query("DELETE FROM operations_board_qc_regions WHERE user_id=$1", [targetId]);
+    await c.query("UPDATE operations_board_qc_delegations SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", [targetId]);
+    await c.query(
+      "INSERT INTO operations_board_access(user_id,kind,team,granted_by) VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET kind=EXCLUDED.kind,team=EXCLUDED.team,granted_by=EXCLUDED.granted_by,granted_at=now()",
+      [targetId, kind, profile.region, actorId],
+    );
   }
   async revokeInvitation(actorId: string, actorHash: string, id: string) {
     await transaction(this.pool, async (c) => {

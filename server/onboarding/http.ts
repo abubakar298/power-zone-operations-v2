@@ -31,7 +31,9 @@ export function accountsHttp(
     res.json({ message: "Verification email requested." });
   });
   r.use((req, _res, next) => {
-    if (req.authSession!.user.role !== "Admin")
+    // Management adds people and changes their access; email invitations stay with Admin.
+    const role = req.authSession!.user.role;
+    if (role !== "Admin" && !(role === "Management" && /^\/(?:|access-options|create|users\/[^/]+)$/.test(req.path)))
       throw new HttpError(403, "Administrator access required.");
     if (
       req.method !== "GET" &&

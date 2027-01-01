@@ -81,7 +81,7 @@ export class AccountsService {
     });
   }
   async accessOptions(actor:User){
-    if(actor.role!=="Admin")throw new HttpError(403,"Administrator access required.");
+    if(!["Admin","Management"].includes(actor.role))throw new HttpError(403,"Administrator access required.");
     return this.repository.accessOptions(actor.id);
   }
   async invite(body: unknown, actor: User, ip: string) {
@@ -206,6 +206,7 @@ export class AccountsService {
           "IT Support",
           ])
           .optional(),
+        scopedAccess: teamAccessProfileSchema.optional(),
         active: z.boolean().optional(),
         revokeSessions: z.literal(true).optional(),
         qcRegion: z.object({ team: z.enum(["central", "south"]), enabled: z.boolean() }).strict().optional(),
@@ -220,6 +221,8 @@ export class AccountsService {
       )
     )
       throw new HttpError(400, "Invalid account change.");
+    if (v.data.scopedAccess && teamProfileRole(v.data.scopedAccess) !== v.data.role)
+      throw new HttpError(422, "The access profile does not match the base role.");
     const a = await this.auth.findUser(actor.email);
     if (!a || !(await verifyPassword(v.data.password, a.password_hash)))
       throw new HttpError(403, "Your current password is incorrect.");

@@ -1,14 +1,13 @@
 import {test,expect} from '@playwright/test';
 import {actors,login} from './release-fixtures.js';
 
-test('Management opens the four bank programmes from one menu item and switches them with buttons; links that leave the portal say so',async({page})=>{
+test('Management opens the four bank programmes from one menu item and switches them with buttons; Operations and Inventory pages are not in the menu',async({page})=>{
  await actors(page.request);
  await login(page.request,'management-release@example.test');await page.goto('/dashboard');
  const menu=page.getByRole('navigation',{name:'Customer workspaces'});
- // Links that load another section of the site say where they go.
- await expect(menu.getByRole('button',{name:'Operations sites Opens Operations',exact:true})).toBeVisible();
- await expect(menu.getByRole('button',{name:'Inventory reconciliations Opens Inventory',exact:true})).toBeVisible();
- await expect(menu.getByRole('button',{name:'Inventory material issuance Opens Inventory',exact:true})).toBeVisible();
+ // Management opens Operations and Inventory from View as, not from its own menu (1 January 2027).
+ await expect(menu.getByRole('button',{name:'Control Centre',exact:true})).toBeVisible();
+ for(const name of [/Operations sites/,/Inventory reconciliations/,/Inventory material issuance/])await expect(menu.getByRole('button',{name})).toHaveCount(0);
  // The four programmes are no longer separate menu items.
  for(const name of ['UBL Solar','UBL UPS','MBL UPS','BAFL Solar'])await expect(menu.getByRole('button',{name,exact:true})).toHaveCount(0);
  await menu.getByRole('button',{name:'Bank programmes',exact:true}).click();
